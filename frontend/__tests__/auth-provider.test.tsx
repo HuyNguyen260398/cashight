@@ -2,6 +2,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
+import { ErrorResponse } from 'oidc-client-ts';
 import { AuthProvider, useAuth } from '../auth/auth-provider';
 import { ProtectedRoute } from '../auth/protected-route';
 import { getOidcManager } from '../auth/oidc';
@@ -126,7 +127,7 @@ describe('AuthProvider', () => {
 
   it('clears session and shows unauthenticated when silent renewal fails', async () => {
     mockGetUser.mockResolvedValue(makeUser({ expired: true }));
-    mockSigninSilent.mockRejectedValue(new Error('renewal failed'));
+    mockSigninSilent.mockRejectedValue(new ErrorResponse({ error: 'invalid_grant' }));
     mockRemoveUser.mockResolvedValue(undefined);
     render(
       <AuthProvider>
@@ -199,8 +200,31 @@ describe('AuthProvider resume refresh', () => {
     expect(mockSigninSilent).not.toHaveBeenCalled();
   });
 
+  it('keeps the stored user when renewal fails on resume because the network is down', async () => {
+    mockSigninSilent.mockRejectedValue(new TypeError('Failed to fetch'));
+    await mountAndResume(makeUser({ expires_in: 120 }));
+    await waitFor(() => expect(mockSigninSilent).toHaveBeenCalledOnce());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockRemoveUser).not.toHaveBeenCalled();
+    expect(screen.getByTestId('status').textContent).toBe('authenticated:user@test.com');
+  });
+
+  it('keeps the stored user when an expired session is restored offline', async () => {
+    mockGetUser.mockResolvedValue(makeUser({ expired: true }));
+    mockSigninSilent.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(
+      <AuthProvider>
+        <AuthStatus />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(mockSigninSilent).toHaveBeenCalledOnce());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockRemoveUser).not.toHaveBeenCalled();
+    expect(screen.getByTestId('status').textContent).toBe('authenticated:user@test.com');
+  });
+
   it('removes the user and signs out of context when renewal fails on resume', async () => {
-    mockSigninSilent.mockRejectedValue(new Error('invalid_grant'));
+    mockSigninSilent.mockRejectedValue(new ErrorResponse({ error: 'invalid_grant' }));
     mockRemoveUser.mockResolvedValue(undefined);
     await mountAndResume(makeUser({ expires_in: 120 }));
     await waitFor(() => expect(mockRemoveUser).toHaveBeenCalledOnce());

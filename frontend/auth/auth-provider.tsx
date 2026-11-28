@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { User } from 'oidc-client-ts';
+import { ErrorResponse, type User } from 'oidc-client-ts';
 import { isDevAuthBypass } from './config';
 import { getOidcManager } from './oidc';
 
@@ -57,9 +57,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!user || !(force || user.expired)) return user;
       try {
         return await manager.signinSilent();
-      } catch {
-        await manager.removeUser();
-        return null;
+      } catch (error) {
+        // Only an OIDC error response (e.g. invalid_grant) means the refresh
+        // token is dead. Network failures keep the remembered sign-in so a
+        // phone waking up offline does not force a fresh sign-in.
+        if (error instanceof ErrorResponse) {
+          await manager.removeUser();
+          return null;
+        }
+        return user;
       }
     }
 

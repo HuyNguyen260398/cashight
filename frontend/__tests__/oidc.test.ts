@@ -123,10 +123,30 @@ describe('session store', () => {
     window.sessionStorage.setItem(USER_KEY, 'x');
     window.localStorage.setItem(USER_KEY, 'y');
     window.localStorage.setItem('other', 'keep');
+    // The real manager removes the active user itself during signoutRedirect.
+    mockSignoutRedirect.mockImplementation(async () => {
+      window.sessionStorage.removeItem(USER_KEY);
+    });
     const { signOut } = await import('../auth/oidc');
     await signOut();
     expect(window.sessionStorage.getItem(USER_KEY)).toBeNull();
     expect(window.localStorage.getItem(USER_KEY)).toBeNull();
     expect(window.localStorage.getItem('other')).toBe('keep');
+  });
+
+  it('clears only the inactive store before signoutRedirect; the manager removes the active one', async () => {
+    mockIsInstalledPhoneApp.mockReturnValue(true);
+    window.sessionStorage.setItem(USER_KEY, 'old');
+    window.localStorage.setItem(USER_KEY, 'active');
+    let activeAtRedirect: string | null = null;
+    let inactiveAtRedirect: string | null = 'unset';
+    mockSignoutRedirect.mockImplementation(async () => {
+      activeAtRedirect = window.localStorage.getItem(USER_KEY);
+      inactiveAtRedirect = window.sessionStorage.getItem(USER_KEY);
+    });
+    const { signOut } = await import('../auth/oidc');
+    await signOut();
+    expect(activeAtRedirect).toBe('active');
+    expect(inactiveAtRedirect).toBeNull();
   });
 });

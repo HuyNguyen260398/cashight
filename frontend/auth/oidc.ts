@@ -81,9 +81,11 @@ export function getOidcManager(): UserManager {
 export async function signOut(): Promise<void> {
   const manager = getOidcManager();
   const config = getPublicConfig();
-  for (const store of [window.sessionStorage, window.localStorage]) {
-    for (const key of userKeys(store)) store.removeItem(key);
-  }
+  // signoutRedirect reads the user for id_token_hint and then removes it from
+  // the active store itself, so only the inactive store is cleared here.
+  const active = sessionStore();
+  const inactive = active === window.localStorage ? window.sessionStorage : window.localStorage;
+  for (const key of userKeys(inactive)) inactive.removeItem(key);
   await manager.signoutRedirect({
     extraQueryParams: {
       client_id: config.cognitoClientId,
