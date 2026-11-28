@@ -59,18 +59,25 @@ test.describe('dashboard navigation', () => {
     expect(errors).toEqual([]);
   });
 
-  test('uses the full tree in the mobile drawer and navigates from it', async ({ page }) => {
+  test('replaces the side navigation with a bottom tab bar on phones', async ({ page }) => {
     const errors = captureBrowserErrors(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/aws/billing-invoice/');
-    await page.getByRole('button', { name: 'Open side navigation' }).click();
 
-    const navigation = sideNav(page);
-    await expect(navigation.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-expanded', 'true');
-    await expect(navigation.getByRole('link', { name: 'Billing Invoice' })).toHaveAttribute('aria-current', 'page');
-    await navigation.getByRole('link', { name: 'TPB' }).click();
+    const tabs = page.getByRole('navigation', { name: 'Primary' });
+    await expect(tabs).toBeVisible();
+    await expect(tabs.getByRole('link', { name: 'AWS' })).toHaveAttribute('aria-current', 'page');
+    await expect(sideNav(page)).toHaveCount(0);
 
-    await expect(page).toHaveURL(/\?bank=TPBank(?:&|$)/);
+    await tabs.getByRole('link', { name: 'Statements' }).click();
+    await expect(page).toHaveURL(/\/statements\/$/);
+    await expect(tabs.getByRole('link', { name: 'Statements' })).toHaveAttribute('aria-current', 'page');
+
+    await page.goto('/?bank=TPBank');
+    await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('aria-current', 'page');
+    await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('href', '/?bank=TPBank');
+    await tabs.getByRole('link', { name: 'AWS' }).click();
+    await expect(page).toHaveURL(/\/aws\/cost-explorer\/$/);
     expect(errors).toEqual([]);
   });
 });
