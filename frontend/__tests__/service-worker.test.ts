@@ -90,11 +90,11 @@ describe('service worker', () => {
     expect(await res.text()).toBe('body:/offline/');
   });
 
-  it('install pre-caches / and /offline/', async () => {
+  it('install pre-caches / and /offline/ and the shell icon', async () => {
     const sw = load();
     sw.fetchMock.impl = async (req) => new Response(`body:${new URL(req.url).pathname}`);
     await sw.dispatchInstall();
-    expect(sw.fetchMock.calls.map((r) => new URL(r.url).pathname).sort()).toEqual(['/', '/offline/']);
+    expect(sw.fetchMock.calls.map((r) => new URL(r.url).pathname).sort()).toEqual(['/', '/icon.svg', '/offline/']);
     expect(await sw.caches.keys()).toEqual([CACHE]);
     const cache = await sw.caches.open(CACHE);
     expect(await (await cache.match('/'))!.text()).toBe('body:/');
@@ -106,6 +106,89 @@ describe('service worker', () => {
     sw.fetchMock.impl = async (req) =>
       new URL(req.url).pathname === '/offline/' ? new Response('nf', { status: 404 }) : new Response('ok');
     await expect(sw.dispatchInstall()).rejects.toThrow();
+  });
+
+  describe('install pre-caches the assets the shell pages reference', () => {
+    const HOME = `<!DOCTYPE html><html><head>
+      <link rel="stylesheet" href="/_next/static/chunks/home.css" data-precedence="next"/>
+      <link rel="preload" as="script" fetchPriority="low" href="/_next/static/chunks/webpack.js"/>
+      <script src="/_next/static/chunks/main-app.js" async=""></script>
+      <link rel="icon" href="/icon.svg?icon.0fr01h2wbg6bd.svg" type="image/svg+xml"/>
+      <link rel="apple-touch-icon" href="/apple-icon.png?apple-icon.3ec3.png"/>
+      <script src="https://cdn.example.com/_next/static/chunks/foreign.js"></script>
+      </head><body><script>self.__next_f.push([1,"2:I[\\"/_next/static/chunks/client-ref.js\\"]"])</script></body></html>`;
+    const OFFLINE = `<html><head><script src="/_next/static/chunks/main-app.js"></script>
+      <script src="/_next/static/chunks/offline-page.js"></script></head><body></body></html>`;
+    const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+
+    function serveShell(sw: ReturnType<typeof load>, overrides: Record<string, () => Response> = {}) {
+      sw.fetchMock.impl = async (req) => {
+        const { pathname, search } = new URL(req.url);
+        const key = pathname + search;
+        if (overrides[key]) return overrides[key]();
+        if (pathname === '/') return html(HOME);
+        if (pathname === '/offline/') return html(OFFLINE);
+        return new Response(`asset:${key}`, { headers: { 'content-type': 'application/javascript' } });
+      };
+    }
+
+    const EXPECTED_ASSETS = [
+      '/_next/static/chunks/client-ref.js',
+      '/_next/static/chunks/home.css',
+      '/_next/static/chunks/main-app.js',
+      '/_next/static/chunks/offline-page.js',
+      '/_next/static/chunks/webpack.js',
+      '/apple-icon.png?apple-icon.3ec3.png',
+      '/icon.svg',
+      '/icon.svg?icon.0fr01h2wbg6bd.svg',
+    ];
+
+    it('caches the chunks, stylesheets and icons referenced by / and /offline/', async () => {
+      const sw = load();
+      serveShell(sw);
+      await sw.dispatchInstall();
+      const cache = await sw.caches.open(CACHE);
+      for (const url of EXPECTED_ASSETS) {
+        expect(await cache.match(url), url).toBeDefined();
+      }
+      const fetched = sw.fetchMock.calls.map((r) => { const u = new URL(r.url); return u.pathname + u.search; });
+      expect(fetched.filter((u) => u !== '/' && u !== '/offline/').sort()).toEqual(EXPECTED_ASSETS);
+      expect(sw.fetchMock.calls.every((r) => new URL(r.url).origin === ORIGIN)).toBe(true);
+    });
+
+    it('serves a referenced chunk and the shell icon from the cache when offline', async () => {
+      const sw = load();
+      serveShell(sw);
+      await sw.dispatchInstall();
+      sw.fetchMock.impl = async () => { throw new TypeError('offline'); };
+      const chunk = (await sw.dispatchFetch(new Request(`${ORIGIN}/_next/static/chunks/client-ref.js`))) as Response;
+      expect(await chunk.text()).toBe('asset:/_next/static/chunks/client-ref.js');
+      const icon = (await sw.dispatchFetch(new Request(`${ORIGIN}/icon.svg`))) as Response;
+      expect(await icon.text()).toBe('asset:/icon.svg');
+      const page = (await sw.dispatchFetch(nav('/'))) as Response;
+      expect(await page.text()).toBe(HOME);
+    });
+
+    it('fails the install, caching no page, when a referenced asset is not ok', async () => {
+      const sw = load();
+      serveShell(sw, { '/_next/static/chunks/offline-page.js': () => new Response('nf', { status: 404 }) });
+      await expect(sw.dispatchInstall()).rejects.toThrow();
+      const cache = await sw.caches.open(CACHE);
+      expect(await cache.match('/')).toBeUndefined();
+      expect(await cache.match('/offline/')).toBeUndefined();
+    });
+
+    it('fails the install when a referenced asset comes back as the HTML fallback', async () => {
+      const sw = load();
+      serveShell(sw, { '/_next/static/chunks/webpack.js': () => html('<html></html>') });
+      await expect(sw.dispatchInstall()).rejects.toThrow();
+    });
+  });
+
+  it('passes through same-origin GETs that are not shell assets or navigations', async () => {
+    const sw = load();
+    expect(await sw.dispatchFetch(new Request(`${ORIGIN}/manifest.webmanifest`))).toBe('passthrough');
+    expect(await sw.dispatchFetch(new Request(`${ORIGIN}/__next._tree.txt`))).toBe('passthrough');
   });
 
   it('returns but does not cache HTML served for a missing static asset (SPA fallback)', async () => {
