@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
 import { CostExplorerDashboard } from '@/app/components/aws-cost-explorer/cost-explorer-dashboard';
+import { AwsPageSwitch } from '@/app/components/console/aws-page-switch';
 import { ProtectedRoute } from '@/frontend/auth/protected-route';
 import { isAwsCostExplorerEnabled } from '@/frontend/config/features';
 
@@ -36,6 +37,7 @@ function CostExplorerUnavailable() {
 export default function CostExplorerPage() {
   return (
     <ProtectedRoute>
+      <AwsPageSwitch />
       {isAwsCostExplorerEnabled() ? (
         <Suspense fallback={<CostExplorerPageLoading />}>
           <CostExplorerDashboard />
