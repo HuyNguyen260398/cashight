@@ -5,7 +5,12 @@ export const PHONE_MAX_WIDTH = 688;
 
 const PHONE_QUERY = `(max-width: ${PHONE_MAX_WIDTH - 1}px)`;
 
+function hasMatchMedia(): boolean {
+  return typeof window.matchMedia === 'function';
+}
+
 function subscribePhone(onChange: () => void): () => void {
+  if (!hasMatchMedia()) return () => {};
   const mql = window.matchMedia(PHONE_QUERY);
   mql.addEventListener('change', onChange);
   return () => mql.removeEventListener('change', onChange);
@@ -15,7 +20,7 @@ function subscribePhone(onChange: () => void): () => void {
 export function useIsPhone(): boolean {
   return useSyncExternalStore(
     subscribePhone,
-    () => window.matchMedia(PHONE_QUERY).matches,
+    () => hasMatchMedia() && window.matchMedia(PHONE_QUERY).matches,
     () => false,
   );
 }
