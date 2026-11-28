@@ -81,21 +81,42 @@ describe('service worker', () => {
 
   it('navigation falls back to the cached page, then /offline/, when the network fails', async () => {
     const sw = load();
+    sw.fetchMock.impl = async (req) => new Response(`body:${new URL(req.url).pathname}`);
     await sw.dispatchInstall();
     sw.fetchMock.impl = async () => {
       throw new TypeError('offline');
     };
     const res = (await sw.dispatchFetch(nav('/statements/'))) as Response;
-    expect(await res.text()).toBe('precached:/offline/');
+    expect(await res.text()).toBe('body:/offline/');
   });
 
   it('install pre-caches / and /offline/', async () => {
     const sw = load();
+    sw.fetchMock.impl = async (req) => new Response(`body:${new URL(req.url).pathname}`);
     await sw.dispatchInstall();
+    expect(sw.fetchMock.calls.map((r) => new URL(r.url).pathname).sort()).toEqual(['/', '/offline/']);
     expect(await sw.caches.keys()).toEqual([CACHE]);
     const cache = await sw.caches.open(CACHE);
-    expect(await cache.match('/')).toBeDefined();
-    expect(await cache.match('/offline/')).toBeDefined();
+    expect(await (await cache.match('/'))!.text()).toBe('body:/');
+    expect(await (await cache.match('/offline/'))!.text()).toBe('body:/offline/');
+  });
+
+  it('install fails when /offline/ is not ok', async () => {
+    const sw = load();
+    sw.fetchMock.impl = async (req) =>
+      new URL(req.url).pathname === '/offline/' ? new Response('nf', { status: 404 }) : new Response('ok');
+    await expect(sw.dispatchInstall()).rejects.toThrow();
+  });
+
+  it('returns but does not cache HTML served for a missing static asset (SPA fallback)', async () => {
+    const sw = load();
+    sw.fetchMock.impl = async () =>
+      new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    const url = `${ORIGIN}/_next/static/chunks/x.js`;
+    const res = (await sw.dispatchFetch(new Request(url))) as Response;
+    expect(await res.text()).toBe('<html></html>');
+    await sw.dispatchFetch(new Request(url));
+    expect(sw.fetchMock.calls).toHaveLength(2);
   });
 
   it('activate deletes other cashight-shell-* caches but keeps unrelated caches', async () => {

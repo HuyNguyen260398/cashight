@@ -37,7 +37,9 @@ async function cacheFirst(request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
+  // CloudFront maps missing objects to 200 /index.html; a static asset or icon is never HTML.
+  const type = response.headers.get('content-type') || '';
+  if (response.ok && !type.includes('text/html')) await cache.put(request, response.clone());
   return response;
 }
 

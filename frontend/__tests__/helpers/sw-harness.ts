@@ -14,7 +14,10 @@ export interface ServiceWorkerHarness {
   claimCalls: number;
 }
 
+type Fetcher = (input: Request | string) => Promise<Response>;
+
 class FakeCache {
+  constructor(private fetcher: Fetcher) {}
   store = new Map<string, Response>();
   private key(r: Request | string) {
     return typeof r === 'string' ? new URL(r, 'https://x.invalid').pathname + new URL(r, 'https://x.invalid').search : new URL(r.url).pathname + new URL(r.url).search;
@@ -25,21 +28,22 @@ class FakeCache {
   async put(r: Request | string, res: Response) {
     this.store.set(this.key(r), res);
   }
-  async add(r: string) {
-    this.store.set(this.key(r), new Response(`precached:${r}`));
-  }
+  // Mirrors Cache.addAll: fetch everything, reject (storing nothing) if any response is not ok.
   async addAll(rs: string[]) {
-    for (const r of rs) await this.add(r);
+    const responses = await Promise.all(rs.map((r) => this.fetcher(r)));
+    const bad = responses.find((res) => !res.ok);
+    if (bad) throw new TypeError(`addAll: bad response status ${bad.status}`);
+    rs.forEach((r, i) => this.store.set(this.key(r), responses[i]));
   }
 }
 
 export class FakeCaches {
   caches = new Map<string, FakeCache>();
-  writes = 0;
+  constructor(private fetcher: Fetcher) {}
   async open(name: string) {
     let c = this.caches.get(name);
     if (!c) {
-      c = new FakeCache();
+      c = new FakeCache(this.fetcher);
       this.caches.set(name, c);
     }
     return c;
@@ -64,7 +68,7 @@ export function loadServiceWorker(
   { origin }: { origin: string },
 ): ServiceWorkerHarness {
   const handlers: Record<string, Handler[]> = {};
-  const caches = new FakeCaches();
+  const caches = new FakeCaches((input) => fetchStub(input));
   const harness = {
     caches,
     fetchMock: {
@@ -91,7 +95,7 @@ export function loadServiceWorker(
       },
     },
   };
-  const fetchStub = (input: Request | string) => {
+  const fetchStub: Fetcher = async (input) => {
     const req = typeof input === 'string' ? new Request(new URL(input, origin)) : input;
     harness.fetchMock.calls.push(req);
     return harness.fetchMock.impl(req);
