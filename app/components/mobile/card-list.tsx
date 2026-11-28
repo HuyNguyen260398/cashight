@@ -2,7 +2,7 @@ import Box from '@cloudscape-design/components/box';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { Fragment, type ReactNode } from 'react';
 
-export type CardContent = { key: string; title: ReactNode; amount: ReactNode; detail?: ReactNode };
+export type CardContent = { key: string; title: ReactNode; amount: ReactNode; detail?: ReactNode; actions?: ReactNode };
 
 export type CardListProps<T> = {
   items: readonly T[];
@@ -35,7 +35,9 @@ function Card({ card }: { card: CardContent }) {
     <li style={{ listStyle: 'none' }}>
       <Box padding={{ vertical: 'xs' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
-          <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{card.title}</div>
+          <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <Box fontWeight="bold">{card.title}</Box>
+          </div>
           <div style={{ flexShrink: 0, textAlign: 'right' }}>{card.amount}</div>
         </div>
         {card.detail ? (
@@ -43,6 +45,7 @@ function Card({ card }: { card: CardContent }) {
             {card.detail}
           </Box>
         ) : null}
+        {card.actions ? <Box padding={{ top: 'xxs' }}>{card.actions}</Box> : null}
       </Box>
     </li>
   );

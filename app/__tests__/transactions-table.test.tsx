@@ -90,4 +90,13 @@ describe('on a phone', () => {
     select.selectOptionByValue('amountVnd:desc');
     expect(names()).toEqual(['Merchant 2', 'Merchant 1', 'Merchant 3']);
   });
+
+  it('shows no day headers under a non-date sort, and each card shows its date', () => {
+    const { container } = render(<TransactionsTable transactions={[tx(1, 5000), tx(2, 9000), tx(3, 100)]} />);
+    const select = createWrapper(container).findSelect()!;
+    select.openDropdown();
+    select.selectOptionByValue('amountVnd:desc');
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Transactions']);
+    expect(screen.getByText('Merchant 2').closest('li')).toHaveTextContent('2026-07-02');
+  });
 });

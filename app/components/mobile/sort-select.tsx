@@ -3,35 +3,37 @@ import type { TableProps } from '@cloudscape-design/components/table';
 
 type Props<T> = {
   columns: readonly TableProps.ColumnDefinition<T>[];
+  /** Declared per sorting field; anything undeclared reads as a number. */
+  kinds?: Readonly<Record<string, SortKind>>;
   sortingColumn?: TableProps.SortingColumn<T>;
   sortingDescending?: boolean;
   setSorting: (state: TableProps.SortingState<T>) => void;
 };
 
-const TIME = /date|time|period|month|year/i;
-const TEXT = /label|name|description|category|bank|merchant|service/i;
+/** How a column's directions read: time = Newest/Oldest, text = Z to A/A to Z, number (default) = Highest/Lowest. */
+export type SortKind = 'time' | 'text' | 'number';
 
 function fieldOf(col: { sortingField?: string; id?: string }): string {
   return col.sortingField ?? col.id ?? '';
 }
 
-function words(field: string, header: string): [desc: string, asc: string] {
-  if (TIME.test(field) || TIME.test(header)) return ['Newest', 'Oldest'];
-  if (TEXT.test(field) || TEXT.test(header)) return ['Z to A', 'A to Z'];
-  return ['Highest', 'Lowest'];
-}
+const WORDS: Record<SortKind, [desc: string, asc: string]> = {
+  time: ['Newest', 'Oldest'],
+  text: ['Z to A', 'A to Z'],
+  number: ['Highest', 'Lowest'],
+};
 
 /**
  * Phone replacement for clickable column headers: one option per sortable
  * column and direction, e.g. "Date: Newest", "Amount: Lowest". Descending
  * comes first, matching the tables' descending-first behaviour.
  */
-export function SortSelect<T>({ columns, sortingColumn, sortingDescending, setSorting }: Props<T>) {
+export function SortSelect<T>({ columns, kinds, sortingColumn, sortingDescending, setSorting }: Props<T>) {
   const sortable = columns.filter((c) => c.sortingField || c.sortingComparator);
   const options: SelectProps.Option[] = sortable.flatMap((c) => {
     const field = fieldOf(c);
     const header = typeof c.header === 'string' ? c.header : field;
-    const [desc, asc] = words(field, header);
+    const [desc, asc] = WORDS[kinds?.[field] ?? 'number'];
     return [
       { value: `${field}:desc`, label: `${header}: ${desc}` },
       { value: `${field}:asc`, label: `${header}: ${asc}` },

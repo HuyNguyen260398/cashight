@@ -3,6 +3,8 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { CardList, formatDayHeader } from '../components/mobile/card-list';
+import { SortSelect } from '../components/mobile/sort-select';
+import createWrapper from '@cloudscape-design/components/test-utils/dom';
 
 afterEach(cleanup);
 
@@ -32,4 +34,42 @@ it('renders empty when there are no items', () => {
 
 it('formats day headers in English using UTC', () => {
   expect(formatDayHeader('2026-05-28')).toBe('Thu 28 May');
+});
+
+it('renders the title bold', () => {
+  render(<CardList items={[{ id: '1', day: 'd', name: 'Alpha' }]} cardFor={cardFor} empty="x" />);
+  expect(screen.getByText('Alpha').closest('[style*="font-weight"], b, strong, [class*="font-weight-heavy"], [class*="font-weight-bold"]')).not.toBeNull();
+});
+
+it('renders actions below the detail line', () => {
+  render(
+    <CardList
+      items={[{ id: '1', day: 'd', name: 'Alpha' }]}
+      cardFor={(i) => ({ ...cardFor(i), actions: <button>Download</button> })}
+      empty="x"
+    />,
+  );
+  const li = screen.getByText('Alpha').closest('li')!;
+  const detail = within(li).getByText('detail 1');
+  const action = within(li).getByRole('button', { name: 'Download' });
+  expect(detail.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('labels sort directions only from the declared kind, defaulting to numeric', () => {
+  const columns = [
+    { id: 'm', header: 'Change vs last month', cell: () => null, sortingField: 'm' },
+    { id: 'd', header: 'Billed', cell: () => null, sortingField: 'd' },
+  ];
+  const { container } = render(
+    <SortSelect columns={columns} kinds={{ d: 'time' }} sortingColumn={columns[0]} sortingDescending setSorting={() => {}} />,
+  );
+  const select = createWrapper(container).findSelect()!;
+  select.openDropdown();
+  const labels = select.findDropdown().findOptions().map((o) => o.getElement().textContent);
+  expect(labels).toEqual([
+    'Change vs last month: Highest',
+    'Change vs last month: Lowest',
+    'Billed: Newest',
+    'Billed: Oldest',
+  ]);
 });

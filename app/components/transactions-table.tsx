@@ -16,6 +16,7 @@ import { descendingFirst } from './table-sorting';
 import { useIsPhone } from '@/frontend/lib/device';
 
 const PAGE_SIZE = 10;
+const SORT_KINDS = { date: 'time', category: 'text', amountVnd: 'number' } as const;
 
 const COLUMNS: TableProps.ColumnDefinition<Transaction>[] = [
   { id: 'date', header: 'Date', cell: (t) => t.date, sortingField: 'date' },
@@ -43,11 +44,12 @@ export function TransactionsTable({ transactions }: { transactions: Transaction[
   const isPhone = useIsPhone();
 
   if (isPhone) {
+    const byDate = collectionProps.sortingColumn?.sortingField === 'date';
     const description = 'Recent statement lines for the selected period.';
     return (
       <CardList
         items={items}
-        groupBy={(t) => formatDayHeader(t.date)}
+        groupBy={byDate ? (t) => formatDayHeader(t.date) : undefined}
         cardFor={(t) => ({
           key: `${t.date}|${t.description}|${t.amountVnd}|${items.indexOf(t)}`,
           title: t.description,
@@ -56,7 +58,12 @@ export function TransactionsTable({ transactions }: { transactions: Transaction[
               {formatVND(t.amountVnd)}
             </Box>
           ),
-          detail: <CategoryLabel category={t.category} />,
+          detail: (
+            <>
+              <CategoryLabel category={t.category} />
+              {byDate ? null : ` · ${t.date}`}
+            </>
+          ),
         })}
         empty={<Box textAlign="center" color="inherit">No transactions in this period</Box>}
         header={
@@ -64,6 +71,7 @@ export function TransactionsTable({ transactions }: { transactions: Transaction[
             <Header description={description}>Transactions</Header>
             <SortSelect
               columns={COLUMNS}
+              kinds={SORT_KINDS}
               sortingColumn={collectionProps.sortingColumn}
               sortingDescending={collectionProps.sortingDescending}
               setSorting={actions.setSorting}
