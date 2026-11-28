@@ -24,6 +24,7 @@ vi.mock('@/app/components/console/visual-settings', async (importOriginal) => {
   };
 });
 
+import { DEFAULT_BANK } from '@cashight/domain/banks';
 import { disableMotion } from '@cloudscape-design/global-styles';
 import { AwsPageSwitch } from '@/app/components/console/aws-page-switch';
 import { activeTabFor, tabsFor } from '@/app/components/console/bottom-tabs';
@@ -102,6 +103,13 @@ describe('ConsoleShell bottom tabs', () => {
     expect(screen.queryByTestId('console-side-navigation')).toBeNull();
     expect(screen.getByRole('link', { name: /Banks/ })).toHaveAttribute('href', '/?bank=VIB');
     expect(screen.getByRole('link', { name: /Banks/ })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('links Banks to the default bank when the page has no ?bank=', () => {
+    stubPhone(true);
+    pathname = '/statements/';
+    renderShell();
+    expect(screen.getByRole('link', { name: /Banks/ })).toHaveAttribute('href', `/?bank=${DEFAULT_BANK}`);
   });
 
   it('on desktop renders the side navigation and no Primary nav', () => {

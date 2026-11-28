@@ -7,6 +7,7 @@ import {
   colorTextBodySecondary,
   colorTextLinkDefault,
 } from '@cloudscape-design/design-tokens';
+import { DEFAULT_BANK } from '@cashight/domain/banks';
 import Icon, { type IconProps } from '@cloudscape-design/components/icon';
 
 import { isAwsBillingInvoiceEnabled, isAwsCostExplorerEnabled } from '@/frontend/config/features';
@@ -50,7 +51,7 @@ export function BottomTabs({ onFollow }: { onFollow: (event: CustomEvent<FollowL
   const bank = searchParams.get('bank');
   const active = activeTabFor(pathname);
   const tabs = tabsFor({ costExplorer: isAwsCostExplorerEnabled(), billingInvoice: isAwsBillingInvoiceEnabled() }).map(
-    (tab) => (tab.id === 'banks' && bank ? { ...tab, href: `/?bank=${encodeURIComponent(bank)}` } : tab),
+    (tab) => (tab.id === 'banks' ? { ...tab, href: `/?bank=${encodeURIComponent(bank ?? DEFAULT_BANK)}` } : tab),
   );
 
   return (

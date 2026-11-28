@@ -73,7 +73,10 @@ test.describe('dashboard navigation', () => {
     await expect(page).toHaveURL(/\/statements\/$/);
     await expect(tabs.getByRole('link', { name: 'Statements' })).toHaveAttribute('aria-current', 'page');
 
-    await page.goto('/?bank=TPBank');
+    // Next's dev-only indicator badge overlays the first tab at the bottom-left,
+    // so dispatch the click instead of using pointer coordinates.
+    await tabs.getByRole('link', { name: 'Banks' }).dispatchEvent('click');
+    await expect(page).toHaveURL(/\/\?bank=TPBank$/);
     await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('aria-current', 'page');
     await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('href', '/?bank=TPBank');
     await tabs.getByRole('link', { name: 'AWS' }).click();
