@@ -9,6 +9,7 @@
     "dev:local:reset": "tsx scripts/local/reset.ts",
     "build": "NODE_OPTIONS=--disable-warning=DEP0205 next build",
     "verify:static": "node scripts/verify-static-export.mjs",
+    "icons:generate": "node scripts/generate-pwa-icons.mjs",
     "build:lambdas": "node scripts/build-lambdas.mjs",
     "start": "next start",
     "lint": "eslint",
@@ -76,6 +77,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
     "jsdom": "^29.1.1",
+    "sharp": "0.35.5",
     "tsx": "^4.23.1",
     "typescript": "^5",
     "vitest": "^4.1.12"

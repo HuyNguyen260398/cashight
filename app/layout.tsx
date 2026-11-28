@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   colorBackgroundLayoutMain,
   colorTextBodyDefault,
@@ -22,6 +22,19 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Cashight",
   description: "Cashight — parse, categorize, and track spending from your credit card statements.",
+  appleWebApp: {
+    capable: true,
+    title: "Cashight",
+    statusBarStyle: "black-translucent",
+  },
+};
+
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#121212" },
+  ],
 };
 
 /**
