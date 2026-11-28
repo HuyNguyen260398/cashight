@@ -1,6 +1,7 @@
 'use client';
 
 import Alert from '@cloudscape-design/components/alert';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -21,6 +22,7 @@ export function BankStatementHistory({ items, bank, loading, error, onRetry, onD
   onRetry: () => void;
   onDelete: (id: string) => Promise<void>;
 }) {
+  const offline = useIsOffline();
   const rows = bank ? statementRows(items, bank) : [];
   return (
     <section id="statement-history" aria-labelledby="statement-history-heading" className="console-anchor">
@@ -34,7 +36,9 @@ export function BankStatementHistory({ items, bank, loading, error, onRetry, onD
             {bank ? `${bankShortName(bank)} statement history` : 'Statement history'}
           </span>
         </Header>
-        {error ? (
+        {error && offline ? (
+          <OfflineNotice />
+        ) : error ? (
           <div role="alert">
             <Alert type="error" action={<Button onClick={onRetry}>Retry history</Button>}>
               Could not refresh statement history: {error}

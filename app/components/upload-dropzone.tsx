@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import Alert from '@cloudscape-design/components/alert';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -31,6 +32,7 @@ export function UploadDropzone({ bank, onSucceeded }: {
   onSucceeded?: (job: UploadJob) => void;
 } = {}) {
   const { state, start, reset } = useUploadJob(onSucceeded);
+  const offline = useIsOffline();
 
   const isWorking = state.phase === 'working';
 
@@ -86,7 +88,7 @@ export function UploadDropzone({ bank, onSucceeded }: {
           </Box>
         </FileDropzone>
 
-        {state.phase === 'failed' && <Alert type="error">{state.error}</Alert>}
+        {state.phase === 'failed' && (offline ? <OfflineNotice /> : <Alert type="error">{state.error}</Alert>)}
       </SpaceBetween>
 
       {pendingConflict ? (

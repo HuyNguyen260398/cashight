@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { notify } from '@/app/components/console/notifications';
 import Alert from '@cloudscape-design/components/alert';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
@@ -44,6 +45,7 @@ export function BankStatementDashboard() {
 }
 
 function BankDashboardContent() {
+  const offline = useIsOffline();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const router = useRouter();
@@ -157,6 +159,8 @@ function BankDashboardContent() {
             emptyCollection ? <EmptyState /> : history.error ? null : <DashboardSkeleton />
           ) : dashboardLoading ? (
             <DashboardSkeleton />
+          ) : error && offline ? (
+            <OfflineNotice />
           ) : error ? (
             <div role="alert">
               <Alert

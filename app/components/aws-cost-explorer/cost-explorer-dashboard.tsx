@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { CostExplorerReportRequest } from '@cashight/domain/aws-cost-explorer';
 import Alert from '@cloudscape-design/components/alert';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -91,10 +92,13 @@ function AccessState({
   error?: string | null;
   onRetry?: () => void;
 }) {
+  const offline = useIsOffline();
   return (
     <div aria-busy={!error}>
       <ContentLayout header={<Header variant="h1">{PAGE_TITLE}</Header>}>
-        {error ? (
+        {error && offline ? (
+          <OfflineNotice />
+        ) : error ? (
           <Alert type="error" action={onRetry ? <Button onClick={onRetry}>Try again</Button> : undefined}>
             {label}
           </Alert>
@@ -122,6 +126,7 @@ function useRefreshCooldown(until: string | null): boolean {
 }
 
 function NativeCostExplorerDashboard() {
+  const offline = useIsOffline();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const initialRequest = useMemo(
@@ -270,7 +275,9 @@ function NativeCostExplorerDashboard() {
         </SpaceBetween>
       }
     >
-      {state.status === 'error' ? (
+      {state.status === 'error' && offline ? (
+        <OfflineNotice />
+      ) : state.status === 'error' ? (
         <Alert type="error" header={<AlertHeading>Couldn&apos;t load Cost Explorer</AlertHeading>}>
           {state.error?.message ?? 'The AWS cost query failed. Adjust the report or try again.'}
         </Alert>
