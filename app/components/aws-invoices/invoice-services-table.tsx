@@ -9,9 +9,14 @@ import Pagination from '@cloudscape-design/components/pagination';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 
 import { PAGINATION_LABELS } from '@/app/components/table-labels';
+import { CardList } from '@/app/components/mobile/card-list';
+import { SortSelect } from '@/app/components/mobile/sort-select';
+import { useIsPhone } from '@/frontend/lib/device';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { formatInvoiceMoney } from './invoice-format';
 
 const PAGE_SIZE = 10;
+const SORT_KINDS = { name: 'text', charges: 'number', tax: 'number', total: 'number' } as const;
 
 const byName = (a: AwsInvoiceService, b: AwsInvoiceService) => a.name.localeCompare(b.name);
 const byNumber = (key: 'charges' | 'tax' | 'total') => (a: AwsInvoiceService, b: AwsInvoiceService) =>
@@ -49,6 +54,39 @@ export function InvoiceServicesTable({
     pagination: { pageSize: PAGE_SIZE },
   });
 
+  const isPhone = useIsPhone();
+  const header = <Header variant="h2">Service details</Header>;
+  const empty = <Box textAlign="center" color="inherit">No billed service data</Box>;
+  const pagination = services.length ? <Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} /> : undefined;
+
+  if (isPhone) {
+    return (
+      <CardList
+        items={items}
+        cardFor={(service) => ({
+          key: service.name,
+          title: service.name,
+          amount: <Box fontWeight="bold">{formatInvoiceMoney(service.total, currency)}</Box>,
+          detail: `Charges ${formatInvoiceMoney(service.charges, currency)} · Tax ${formatInvoiceMoney(service.tax, currency)}`,
+        })}
+        empty={empty}
+        header={
+          <SpaceBetween size="xs">
+            {header}
+            <SortSelect
+              columns={columns}
+              kinds={SORT_KINDS}
+              sortingColumn={collectionProps.sortingColumn}
+              sortingDescending={collectionProps.sortingDescending}
+              setSorting={actions.setSorting}
+            />
+            {pagination}
+          </SpaceBetween>
+        }
+      />
+    );
+  }
+
   return (
     <Table
       {...collectionProps}
@@ -64,9 +102,9 @@ export function InvoiceServicesTable({
       columnDefinitions={columns}
       items={items}
       trackBy="name"
-      header={<Header variant="h2">Service details</Header>}
-      empty={<Box textAlign="center" color="inherit">No billed service data</Box>}
-      pagination={services.length ? <Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} /> : undefined}
+      header={header}
+      empty={empty}
+      pagination={pagination}
     />
   );
 }
