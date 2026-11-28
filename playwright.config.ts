@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 const localAppPort = process.env.E2E_APP_PORT ?? '3100';
 const localApiPort = process.env.E2E_API_PORT ?? '8887';
@@ -14,6 +14,18 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
   reporter: process.env.CI ? 'github' : 'list',
+  // Phone specs live in mobile.spec.ts and run once per phone profile. The
+  // sandbox has no WebKit, so the iPhone profile keeps its viewport, DPR and
+  // touch emulation but runs on Chromium.
+  projects: [
+    { name: 'desktop', testIgnore: /mobile\.spec\.ts$/ },
+    { name: 'mobile', testMatch: /mobile\.spec\.ts$/, use: { ...devices['Pixel 7'] } },
+    {
+      name: 'mobile-iphone',
+      testMatch: /mobile\.spec\.ts$/,
+      use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' },
+    },
+  ],
   metadata: {
     e2eUsernameConfigured: Boolean(process.env.E2E_USERNAME),
     e2ePasswordConfigured: Boolean(process.env.E2E_PASSWORD),
@@ -39,7 +51,7 @@ export default defineConfig({
           timeout: 120_000,
         },
         {
-          command: `NEXT_DIST_DIR=.next-e2e NEXT_PUBLIC_DEV_AUTH_BYPASS=true NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER=true NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE=true NEXT_PUBLIC_API_BASE_URL=${localApiUrl} NEXT_PUBLIC_COGNITO_AUTHORITY=${localApiUrl}/_oidc NEXT_PUBLIC_COGNITO_CLIENT_ID=e2e-public-client NEXT_PUBLIC_APP_ORIGIN=${localBaseUrl} NODE_OPTIONS=--disable-warning=DEP0205 ./node_modules/.bin/next dev --port ${localAppPort}`,
+          command: `NEXT_E2E=1 NEXT_DIST_DIR=.next-e2e NEXT_PUBLIC_DEV_AUTH_BYPASS=true NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER=true NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE=true NEXT_PUBLIC_API_BASE_URL=${localApiUrl} NEXT_PUBLIC_COGNITO_AUTHORITY=${localApiUrl}/_oidc NEXT_PUBLIC_COGNITO_CLIENT_ID=e2e-public-client NEXT_PUBLIC_APP_ORIGIN=${localBaseUrl} NODE_OPTIONS=--disable-warning=DEP0205 ./node_modules/.bin/next dev --port ${localAppPort}`,
           url: localBaseUrl,
           reuseExistingServer: false,
           timeout: 120_000,

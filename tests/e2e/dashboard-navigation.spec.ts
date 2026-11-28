@@ -69,14 +69,17 @@ test.describe('dashboard navigation', () => {
     await expect(tabs.getByRole('link', { name: 'AWS' })).toHaveAttribute('aria-current', 'page');
     await expect(sideNav(page)).toHaveCount(0);
 
-    await tabs.getByRole('link', { name: 'Statements' }).click();
-    await expect(page).toHaveURL(/\/statements\/$/);
-    await expect(tabs.getByRole('link', { name: 'Statements' })).toHaveAttribute('aria-current', 'page');
+    // Pages canonicalise their own URL with router.replace once data loads
+    // (invoice month, bank period). A tap that lands before that replace is
+    // clobbered by it, so wait for each page's settled URL before tapping.
+    await expect(page).toHaveURL(/\/aws\/billing-invoice\/\?year=\d+&month=\d+$/);
 
-    // Next's dev-only indicator badge overlays the first tab at the bottom-left,
-    // so dispatch the click instead of using pointer coordinates.
-    await tabs.getByRole('link', { name: 'Banks' }).dispatchEvent('click');
-    await expect(page).toHaveURL(/\/\?bank=TPBank$/);
+    // /statements/ is a redirect to the dashboard's history section.
+    await tabs.getByRole('link', { name: 'Statements' }).click();
+    await expect(page).toHaveURL(/\/\?bank=TPBank&period=month&year=\d+&month=\d+#statement-history$/);
+
+    await tabs.getByRole('link', { name: 'Banks' }).click();
+    await expect(page).toHaveURL(/\/\?bank=TPBank&period=month&year=\d+&month=\d+$/);
     await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('aria-current', 'page');
     await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('href', '/?bank=TPBank');
     await tabs.getByRole('link', { name: 'AWS' }).click();
@@ -86,6 +89,13 @@ test.describe('dashboard navigation', () => {
     await page.getByText('Report parameters').first().click();
     await expect(textInputFontSize(page)).resolves.toBe('16px');
     expect(errors).toEqual([]);
+  });
+
+  test('keeps the side navigation and no tab bar at desktop width', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/aws/billing-invoice/');
+    await expect(sideNav(page).getByRole('link', { name: 'Billing Invoice' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
   });
 
   test('leaves text input size to Cloudscape on desktop', async ({ page }) => {
