@@ -74,14 +74,17 @@ describe('tabsFor', () => {
 
 describe('activeTabFor', () => {
   it.each([
-    ['/', 'banks'],
-    ['/statements/', 'statements'],
-    ['/upload/', 'upload'],
-    ['/aws/cost-explorer/', 'aws'],
-    ['/aws/billing-invoice/', 'aws'],
-    ['/nope/', undefined],
-  ])('%s -> %s', (path, id) => {
-    expect(activeTabFor(path)).toBe(id);
+    ['/', '', 'banks'],
+    ['/', '#statement-history', 'statements'],
+    ['/', '#statement-upload', 'upload'],
+    ['/', '#something-else', 'banks'],
+    ['/statements/', '', 'statements'],
+    ['/upload/', '', 'upload'],
+    ['/aws/cost-explorer/', '', 'aws'],
+    ['/aws/billing-invoice/', '', 'aws'],
+    ['/nope/', '', undefined],
+  ])('%s%s -> %s', (path, hash, id) => {
+    expect(activeTabFor(path, hash)).toBe(id);
   });
 });
 
@@ -110,6 +113,39 @@ describe('ConsoleShell bottom tabs', () => {
     pathname = '/statements/';
     renderShell();
     expect(screen.getByRole('link', { name: /Banks/ })).toHaveAttribute('href', `/?bank=${DEFAULT_BANK}`);
+  });
+
+  it('points Statements and Upload at the current bank\'s dashboard sections', () => {
+    stubPhone(true);
+    search = 'bank=VIB&period=month&year=2026&month=6';
+    renderShell();
+    expect(screen.getByRole('link', { name: /Statements/ })).toHaveAttribute('href', '/?bank=VIB#statement-history');
+    expect(screen.getByRole('link', { name: /Upload/ })).toHaveAttribute('href', '/?bank=VIB#statement-upload');
+  });
+
+  it('points Statements and Upload at the default bank when the page has no ?bank=', () => {
+    stubPhone(true);
+    pathname = '/aws/cost-explorer/';
+    renderShell();
+    expect(screen.getByRole('link', { name: /Statements/ })).toHaveAttribute('href', `/?bank=${DEFAULT_BANK}#statement-history`);
+    expect(screen.getByRole('link', { name: /Upload/ })).toHaveAttribute('href', `/?bank=${DEFAULT_BANK}#statement-upload`);
+  });
+
+  it('highlights the tab named by the dashboard hash, and follows hash changes', async () => {
+    stubPhone(true);
+    search = 'bank=VIB';
+    window.history.replaceState(null, '', '/?bank=VIB#statement-upload');
+    try {
+      renderShell();
+      expect(screen.getByRole('link', { name: /Upload/ })).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByRole('link', { name: /Banks/ })).not.toHaveAttribute('aria-current');
+
+      window.history.replaceState(null, '', '/?bank=VIB#statement-history');
+      await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+      expect(screen.getByRole('link', { name: /Statements/ })).toHaveAttribute('aria-current', 'page');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('on desktop renders the side navigation and no Primary nav', () => {

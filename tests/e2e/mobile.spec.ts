@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DEFAULT_BANK } from '@cashight/domain/banks';
 
 // Runs in the `mobile` (Pixel 7) and `mobile-iphone` (iPhone 13) projects.
 const API_URL = `http://localhost:${process.env.E2E_API_PORT ?? '8887'}`;
@@ -50,19 +51,21 @@ test('bottom tabs are visible, the side navigation is gone, and the tabs reach a
   await expect(page).toHaveURL(/\/aws\/billing-invoice\/\?year=\d+&month=\d+$/);
 
   await tabs(page).getByRole('link', { name: 'Statements' }).click();
-  await expect(page).toHaveURL(/#statement-history$/);
-  await expect(page.locator('#statement-history')).toBeVisible();
+  await expect(page).toHaveURL(/\/\?bank=\w+&period=month&year=\d+&month=\d+#statement-history$/);
+  await expect(page.locator('#statement-history')).toBeInViewport();
+  await expect(tabs(page).getByRole('link', { name: 'Statements' })).toHaveAttribute('aria-current', 'page');
 
   await tabs(page).getByRole('link', { name: 'Upload' }).click();
-  await expect(page).toHaveURL(/#statement-upload$/);
-  await expect(page.locator('#statement-upload')).toBeVisible();
+  await expect(page).toHaveURL(/\/\?bank=\w+&period=month&year=\d+&month=\d+#statement-upload$/);
+  await expect(page.locator('#statement-upload')).toBeInViewport();
+  await expect(tabs(page).getByRole('link', { name: 'Upload' })).toHaveAttribute('aria-current', 'page');
 
   await tabs(page).getByRole('link', { name: 'AWS' }).click();
   await expect(page).toHaveURL(/\/aws\/cost-explorer\/$/);
   await expect(page.getByRole('heading', { name: 'AWS Cost Explorer' })).toBeVisible();
 
   await tabs(page).getByRole('link', { name: 'Banks' }).click();
-  await expect(page).toHaveURL(/\/\?bank=TPBank&period=month/);
+  await expect(page).toHaveURL(new RegExp(`/\\?bank=${DEFAULT_BANK}&period=month`));
   await expect(tabs(page).getByRole('link', { name: 'Banks' })).toHaveAttribute('aria-current', 'page');
 });
 
@@ -75,6 +78,20 @@ test('the Banks tab keeps ?bank=VIB', async ({ page }) => {
   await tabs(page).getByRole('link', { name: 'Banks' }).click();
   await expect(page).toHaveURL(/bank=VIB/);
   await expect(tabs(page).getByRole('link', { name: 'Banks' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('the Statements and Upload tabs stay on the bank being viewed', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/?bank=VIB&period=month&year=2026&month=6');
+  await expect(page.getByText('Grab ride')).toBeVisible();
+  await expect(tabs(page).getByRole('link', { name: 'Statements' })).toHaveAttribute('href', '/?bank=VIB#statement-history');
+  await expect(tabs(page).getByRole('link', { name: 'Upload' })).toHaveAttribute('href', '/?bank=VIB#statement-upload');
+
+  await tabs(page).getByRole('link', { name: 'Statements' }).click();
+  await expect(page).toHaveURL(/\/\?bank=VIB&period=month&year=2026&month=6#statement-history$/);
+  await expect(page.locator('#statement-history')).toBeInViewport();
+  await expect(tabs(page).getByRole('link', { name: 'Statements' })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs(page).getByRole('link', { name: 'Banks' })).not.toHaveAttribute('aria-current', 'page');
 });
 
 test('transactions render as cards grouped by day, and the dashboard does not scroll sideways', async ({ page }) => {

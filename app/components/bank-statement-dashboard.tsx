@@ -39,6 +39,33 @@ function DashboardSkeleton() {
   );
 }
 
+/** The dashboard sections a URL hash (and the phone tab bar) can target. */
+const SECTION_HASHES = new Set(['#statement-history', '#statement-upload']);
+
+/**
+ * Scroll the hash's section into view once the async content above it has
+ * rendered. A scroll on navigation alone lands too high: the analytics load
+ * after it and push the section down. Runs once per URL and hash, so a later
+ * refresh does not yank the page back.
+ */
+function useScrollToSectionWhenReady(ready: boolean, search: string) {
+  const scrolledFor = useRef<string | null>(null);
+  const [hashChanges, setHashChanges] = useState(0);
+  useEffect(() => {
+    const onHashChange = () => setHashChanges((n) => n + 1);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!ready || !SECTION_HASHES.has(hash)) return;
+    const key = `${search}${hash}:${hashChanges}`;
+    if (scrolledFor.current === key) return;
+    scrolledFor.current = key;
+    document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [ready, search, hashChanges]);
+}
+
 export function BankStatementDashboard() {
   const search = useSearchParams();
   // A different bank gets fresh mutation state and cancels the old data lifecycle.
@@ -62,6 +89,8 @@ function BankDashboardContent() {
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const activeSearch = useRef<string | null>(search);
   const uploadNavigation = useRef(false);
+  const contentReady = !history.loading && (hasPeriod ? !dashboardLoading : emptyCollection || Boolean(history.error));
+  useScrollToSectionWhenReady(contentReady, search);
 
   // A retry belongs to the view where the upload finished. Reset it before
   // rendering a different period so it cannot block later initial navigation.

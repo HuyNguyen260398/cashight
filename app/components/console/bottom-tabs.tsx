@@ -11,6 +11,8 @@ import { DEFAULT_BANK } from '@cashight/domain/banks';
 import Icon, { type IconProps } from '@cloudscape-design/components/icon';
 
 import { isAwsBillingInvoiceEnabled, isAwsCostExplorerEnabled } from '@/frontend/config/features';
+import { useLocationHash } from '@/frontend/hooks/use-location-hash';
+import { legacyStatementHref } from '@/frontend/lib/dashboard-routes';
 import { shouldHandleClientSide, type FollowLike } from './follow';
 
 export interface BottomTab {
@@ -37,8 +39,16 @@ export function tabsFor(flags: { costExplorer: boolean; billingInvoice: boolean 
   return tabs;
 }
 
-export function activeTabFor(pathname: string): BottomTab['id'] | undefined {
-  if (pathname === '/') return 'banks';
+/**
+ * Statements and Upload are sections of the bank dashboard at `/`, so on `/`
+ * the hash decides which tab is lit.
+ */
+export function activeTabFor(pathname: string, hash = ''): BottomTab['id'] | undefined {
+  if (pathname === '/') {
+    if (hash === '#statement-history') return 'statements';
+    if (hash === '#statement-upload') return 'upload';
+    return 'banks';
+  }
   if (pathname.startsWith('/statements')) return 'statements';
   if (pathname.startsWith('/upload')) return 'upload';
   if (pathname.startsWith('/aws/')) return 'aws';
@@ -49,9 +59,18 @@ export function BottomTabs({ onFollow }: { onFollow: (event: CustomEvent<FollowL
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const bank = searchParams.get('bank');
-  const active = activeTabFor(pathname);
+  const [hash, reportHash] = useLocationHash();
+  const active = activeTabFor(pathname, hash);
+  // Banks, Statements and Upload all open the current bank's dashboard, so a
+  // tap never switches bank.
+  const bankSearch = () => new URLSearchParams({ bank: bank ?? DEFAULT_BANK });
   const tabs = tabsFor({ costExplorer: isAwsCostExplorerEnabled(), billingInvoice: isAwsBillingInvoiceEnabled() }).map(
-    (tab) => (tab.id === 'banks' ? { ...tab, href: `/?bank=${encodeURIComponent(bank ?? DEFAULT_BANK)}` } : tab),
+    (tab) => {
+      if (tab.id === 'banks') return { ...tab, href: `/?bank=${encodeURIComponent(bank ?? DEFAULT_BANK)}` };
+      if (tab.id === 'statements') return { ...tab, href: legacyStatementHref(bankSearch(), 'statement-history') };
+      if (tab.id === 'upload') return { ...tab, href: legacyStatementHref(bankSearch(), 'statement-upload') };
+      return tab;
+    },
   );
 
   return (
@@ -71,6 +90,9 @@ export function BottomTabs({ onFollow }: { onFollow: (event: CustomEvent<FollowL
             if (!shouldHandleClientSide({ detail, ctrlKey, metaKey, shiftKey, altKey, button })) return;
             // The shell's follow() preventDefaults and pushes; hand it the real click.
             onFollow(Object.assign(event, { detail }) as unknown as CustomEvent<FollowLike['detail']>);
+            // A push that only changes the hash fires no event; report it.
+            const hashAt = tab.href.indexOf('#');
+            reportHash(hashAt === -1 ? '' : tab.href.slice(hashAt));
           }}
         >
           <Icon name={tab.iconName} />

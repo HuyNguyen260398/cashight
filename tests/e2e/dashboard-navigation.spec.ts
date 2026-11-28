@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DEFAULT_BANK } from '@cashight/domain/banks';
 
 function captureBrowserErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -74,14 +75,15 @@ test.describe('dashboard navigation', () => {
     // clobbered by it, so wait for each page's settled URL before tapping.
     await expect(page).toHaveURL(/\/aws\/billing-invoice\/\?year=\d+&month=\d+$/);
 
-    // /statements/ is a redirect to the dashboard's history section.
+    // Statements opens the dashboard's history section for the default bank.
     await tabs.getByRole('link', { name: 'Statements' }).click();
-    await expect(page).toHaveURL(/\/\?bank=TPBank&period=month&year=\d+&month=\d+#statement-history$/);
+    await expect(page).toHaveURL(/\/\?bank=\w+&period=month&year=\d+&month=\d+#statement-history$/);
+    await expect(tabs.getByRole('link', { name: 'Statements' })).toHaveAttribute('aria-current', 'page');
 
     await tabs.getByRole('link', { name: 'Banks' }).click();
-    await expect(page).toHaveURL(/\/\?bank=TPBank&period=month&year=\d+&month=\d+$/);
+    await expect(page).toHaveURL(/\/\?bank=\w+&period=month&year=\d+&month=\d+$/);
     await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('aria-current', 'page');
-    await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('href', '/?bank=TPBank');
+    await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('href', `/?bank=${DEFAULT_BANK}`);
     await tabs.getByRole('link', { name: 'AWS' }).click();
     await expect(page).toHaveURL(/\/aws\/cost-explorer\/$/);
 
