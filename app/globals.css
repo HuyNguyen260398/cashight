@@ -100,11 +100,13 @@ body.awsui-dark-mode #console-top-navigation {
   font-weight: 700;
 }
 
-/* Phones: iOS Safari zooms the page when a focused text field is under 16px. */
+/* Phones: iOS Safari zooms the page when a focused text field is under 16px.
+   Cloudscape sets its input font size on `.awsui_input_xxx:not(#\9)`, i.e. an id
+   plus a class. A doubled `:not(#\9)` is two ids, which wins regardless of order. */
 @media (max-width: 687px) {
-  input,
-  select,
-  textarea {
+  input:not(#\9):not(#\9),
+  textarea:not(#\9):not(#\9),
+  select:not(#\9):not(#\9) {
     font-size: 16px;
   }
 }

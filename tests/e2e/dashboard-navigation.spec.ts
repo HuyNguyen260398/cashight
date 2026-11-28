@@ -81,6 +81,26 @@ test.describe('dashboard navigation', () => {
     await expect(tabs.getByRole('link', { name: 'Banks' })).toHaveAttribute('href', '/?bank=TPBank');
     await tabs.getByRole('link', { name: 'AWS' }).click();
     await expect(page).toHaveURL(/\/aws\/cost-explorer\/$/);
+
+    // iOS zooms on focus below 16px; computed style needs a real browser.
+    await page.getByText('Report parameters').first().click();
+    await expect(textInputFontSize(page)).resolves.toBe('16px');
     expect(errors).toEqual([]);
   });
+
+  test('leaves text input size to Cloudscape on desktop', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/aws/cost-explorer/');
+    await expect(textInputFontSize(page)).resolves.not.toBe('16px');
+  });
 });
+
+/** Computed font size of the first visible Cloudscape text input on the page. */
+async function textInputFontSize(page: Page): Promise<string> {
+  const input = page
+    .locator('input:not([type="file"]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"])')
+    .locator('visible=true')
+    .first();
+  await input.waitFor({ state: 'visible' });
+  return input.evaluate((el) => getComputedStyle(el).fontSize);
+}
