@@ -5,7 +5,7 @@ import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/re
 import { ErrorResponse } from 'oidc-client-ts';
 import { AuthProvider, useAuth } from '../auth/auth-provider';
 import { ProtectedRoute } from '../auth/protected-route';
-import { getOidcManager } from '../auth/oidc';
+import { ensureFreshUser, getOidcManager } from '../auth/oidc';
 import CallbackPage from '../../app/auth/callback/page';
 
 // ── mocks ──────────────────────────────────────────────────────────────────
@@ -24,17 +24,34 @@ const mockSigninRedirect = vi.fn();
 const mockSignoutRedirect = vi.fn();
 const mockSigninRedirectCallback = vi.fn();
 
-const mockManager = {
-  getUser: mockGetUser,
-  signinSilent: mockSigninSilent,
-  removeUser: mockRemoveUser,
-  signinRedirect: mockSigninRedirect,
-  signoutRedirect: mockSignoutRedirect,
-  signinRedirectCallback: mockSigninRedirectCallback,
-};
+// The real oidc.ts runs (its shared ensureFreshUser is under test); only the
+// UserManager it builds is replaced.
+vi.mock('oidc-client-ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('oidc-client-ts')>()),
+  UserManager: class {
+    getUser = mockGetUser;
+    signinSilent = mockSigninSilent;
+    removeUser = mockRemoveUser;
+    signinRedirect = mockSigninRedirect;
+    signoutRedirect = mockSignoutRedirect;
+    signinRedirectCallback = mockSigninRedirectCallback;
+  },
+  WebStorageStateStore: class {},
+}));
 
-vi.mock('../auth/oidc', () => ({
-  getOidcManager: () => mockManager,
+vi.mock('../lib/device', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/device')>()),
+  isInstalledPhoneApp: () => false,
+}));
+
+vi.mock('../auth/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../auth/config')>()),
+  getPublicConfig: () => ({
+    apiBaseUrl: 'https://api.example.com',
+    cognitoAuthority: 'https://cognito.example.com',
+    cognitoClientId: 'test-client-id',
+    appOrigin: 'https://app.example.com',
+  }),
 }));
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -63,7 +80,7 @@ function makeUser(
 
 describe('AuthProvider', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   afterEach(() => {
@@ -165,14 +182,15 @@ describe('AuthProvider', () => {
 
 describe('AuthProvider resume refresh', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
   afterEach(() => {
     cleanup();
   });
 
+  // Mount with a fresh token, then let it go stale while the app is hidden.
   async function mountAndResume(user: ReturnType<typeof makeUser>) {
-    mockGetUser.mockResolvedValue(user);
+    mockGetUser.mockResolvedValue(makeUser());
     render(
       <AuthProvider>
         <AuthStatus />
@@ -181,6 +199,7 @@ describe('AuthProvider resume refresh', () => {
     await waitFor(() =>
       expect(screen.getByTestId('status').textContent).toBe('authenticated:user@test.com'),
     );
+    mockGetUser.mockResolvedValue(user);
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       get: () => 'visible',
@@ -192,6 +211,29 @@ describe('AuthProvider resume refresh', () => {
     mockSigninSilent.mockResolvedValue(makeUser({ access_token: 'new' }));
     await mountAndResume(makeUser({ expires_in: 120 }));
     await waitFor(() => expect(mockSigninSilent).toHaveBeenCalledOnce());
+  });
+
+  it('shares one renewal between the resume handler and a request token lookup', async () => {
+    let resolveRenewal: (user: unknown) => void = () => {};
+    mockSigninSilent.mockReturnValue(new Promise((r) => { resolveRenewal = r; }));
+    const stale = makeUser({ expires_in: 120 });
+    mockGetUser.mockResolvedValue(stale);
+    render(
+      <AuthProvider>
+        <AuthStatus />
+      </AuthProvider>,
+    );
+    // Mount itself starts the shared renewal (the token is inside the window).
+    await waitFor(() => expect(mockSigninSilent).toHaveBeenCalledOnce());
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    const lookup = ensureFreshUser();
+    resolveRenewal(makeUser({ access_token: 'renewed' }));
+    expect((await lookup)?.access_token).toBe('renewed');
+    expect(mockSigninSilent).toHaveBeenCalledOnce();
   });
 
   it('does not renew on resume when the token is fresh', async () => {
@@ -238,7 +280,7 @@ describe('AuthProvider resume refresh', () => {
 
 describe('ProtectedRoute', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   afterEach(() => {
@@ -284,7 +326,7 @@ describe('AuthCallbackPage', () => {
   const originalLocation = window.location;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     Object.defineProperty(window, 'location', {
       configurable: true,
       value: { ...originalLocation, href: '' },

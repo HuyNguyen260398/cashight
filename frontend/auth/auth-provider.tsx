@@ -7,16 +7,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ErrorResponse, type User } from 'oidc-client-ts';
+import { type User } from 'oidc-client-ts';
 import { isDevAuthBypass } from './config';
-import { getOidcManager } from './oidc';
+import { ensureFreshUser } from './oidc';
 
 interface AuthState {
   user: User | null;
   loading: boolean;
 }
-
-const RESUME_REFRESH_SECONDS = 300;
 
 const AuthContext = createContext<AuthState>({ user: null, loading: true });
 
@@ -33,9 +31,10 @@ const DEV_BYPASS_USER = {
 } as unknown as User;
 
 /**
- * Wraps the app and restores the OIDC session from sessionStorage on mount.
- * If the stored user is expired it attempts a silent renewal; on failure the
- * session is cleared and the user is treated as unauthenticated.
+ * Wraps the app and restores the OIDC session on mount and on resume. Both
+ * go through the shared `ensureFreshUser()`, which renews an expired or
+ * nearly expired token and clears the session only when Cognito rejects the
+ * renewal (a network failure keeps the remembered sign-in).
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Under the local bypass the session is known up front, so it seeds the
@@ -50,54 +49,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (isDevAuthBypass()) return;
 
-    const manager = getOidcManager();
-
-    // Renew an expired user, or drop the session when renewal fails.
-    async function renewOrRemove(user: User | null, force = false): Promise<User | null> {
-      if (!user || !(force || user.expired)) return user;
+    async function syncSession() {
       try {
-        return await manager.signinSilent();
-      } catch (error) {
-        // Only an OIDC error response (e.g. invalid_grant) means the refresh
-        // token is dead. Network failures keep the remembered sign-in so a
-        // phone waking up offline does not force a fresh sign-in.
-        if (error instanceof ErrorResponse) {
-          await manager.removeUser();
-          return null;
-        }
-        return user;
-      }
-    }
-
-    async function restoreSession() {
-      try {
-        const user = await renewOrRemove(await manager.getUser());
-        setState({ user: user ?? null, loading: false });
-      } catch {
-        setState({ user: null, loading: false });
-      }
-    }
-
-    // A phone app suspended for hours resumes with a stale access token;
-    // refresh it before the first request 401s.
-    async function refreshOnResume() {
-      if (document.visibilityState !== 'visible') return;
-      try {
-        const current = await manager.getUser();
-        if (!current) return;
-        if ((current.expires_in ?? Infinity) >= RESUME_REFRESH_SECONDS) return;
-        const user = await renewOrRemove(current, true);
+        const user = await ensureFreshUser();
         setState({ user, loading: false });
       } catch {
         setState({ user: null, loading: false });
       }
     }
 
-    function onVisibilityChange() {
-      void refreshOnResume();
+    // A phone app suspended for hours resumes with a stale access token;
+    // refresh it before the first request 401s. API requests share the same
+    // in-flight renewal, so a tap right after resume does not race it.
+    function refreshOnResume() {
+      if (document.visibilityState !== 'visible') return;
+      void syncSession();
     }
 
-    void restoreSession();
+    function onVisibilityChange() {
+      refreshOnResume();
+    }
+
+    void syncSession();
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, []);

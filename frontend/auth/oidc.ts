@@ -1,4 +1,4 @@
-import { UserManager, WebStorageStateStore } from 'oidc-client-ts';
+import { ErrorResponse, UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
 import { getPublicConfig } from './config';
 import { isInstalledPhoneApp } from '../lib/device';
 
@@ -63,6 +63,66 @@ export function getOidcManager(): UserManager {
   });
 
   return _manager;
+}
+
+/** Renew a token that has less than this many seconds left. */
+export const REFRESH_WINDOW_SECONDS = 300;
+
+let _renewal: Promise<User | null> | null = null;
+
+function needsRenewal(user: User): boolean {
+  return user.expired === true || (user.expires_in ?? Infinity) < REFRESH_WINDOW_SECONDS;
+}
+
+async function renew(manager: UserManager, stored: User): Promise<User | null> {
+  try {
+    return (await manager.signinSilent()) ?? stored;
+  } catch (error) {
+    // Only an OIDC error response (e.g. invalid_grant) means the refresh
+    // token is dead. Network failures keep the remembered sign-in so a phone
+    // waking up offline does not force a fresh sign-in.
+    if (error instanceof ErrorResponse) {
+      await manager.removeUser();
+      return null;
+    }
+    return stored;
+  }
+}
+
+export interface EnsureFreshUserOptions {
+  /**
+   * Renew even when the stored token looks valid — the API rejected it. When
+   * `rejectedToken` is given, the renewal is skipped if the stored token has
+   * already changed (another caller renewed it in the meantime).
+   */
+  force?: boolean;
+  rejectedToken?: string | null;
+}
+
+/**
+ * Return a user whose access token is good for at least a few minutes.
+ *
+ * Renews with `signinSilent()` when the stored user is expired or about to
+ * be; concurrent callers share one renewal. The user is removed only when
+ * Cognito rejects the refresh (`ErrorResponse`); on a network failure the
+ * stored user is returned unchanged. Returns null when there is no session.
+ */
+export async function ensureFreshUser(
+  options: EnsureFreshUserOptions = {},
+): Promise<User | null> {
+  if (_renewal) return _renewal;
+  const manager = getOidcManager();
+  const stored = await manager.getUser();
+  if (_renewal) return _renewal;
+  if (!stored) return null;
+  const forced =
+    options.force === true &&
+    (options.rejectedToken == null || stored.access_token === options.rejectedToken);
+  if (!forced && !needsRenewal(stored)) return stored;
+  _renewal = renew(manager, stored).finally(() => {
+    _renewal = null;
+  });
+  return _renewal;
 }
 
 /**
