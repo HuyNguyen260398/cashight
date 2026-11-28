@@ -47,10 +47,11 @@ function AuthStatus() {
 }
 
 function makeUser(
-  overrides?: Partial<{ expired: boolean; access_token: string }>,
+  overrides?: Partial<{ expired: boolean; access_token: string; expires_in: number }>,
 ) {
   return {
     expired: false,
+    expires_in: 3600,
     access_token: 'access-token',
     profile: { email: 'user@test.com', sub: 'sub-123' },
     ...overrides,
@@ -158,6 +159,54 @@ describe('AuthProvider', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(mockSignoutRedirect).toHaveBeenCalledOnce());
+  });
+});
+
+describe('AuthProvider resume refresh', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(() => {
+    cleanup();
+  });
+
+  async function mountAndResume(user: ReturnType<typeof makeUser>) {
+    mockGetUser.mockResolvedValue(user);
+    render(
+      <AuthProvider>
+        <AuthStatus />
+      </AuthProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('status').textContent).toBe('authenticated:user@test.com'),
+    );
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+
+  it('renews once on resume when the token expires in under 5 minutes', async () => {
+    mockSigninSilent.mockResolvedValue(makeUser({ access_token: 'new' }));
+    await mountAndResume(makeUser({ expires_in: 120 }));
+    await waitFor(() => expect(mockSigninSilent).toHaveBeenCalledOnce());
+  });
+
+  it('does not renew on resume when the token is fresh', async () => {
+    await mountAndResume(makeUser({ expires_in: 3600 }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockSigninSilent).not.toHaveBeenCalled();
+  });
+
+  it('removes the user and signs out of context when renewal fails on resume', async () => {
+    mockSigninSilent.mockRejectedValue(new Error('invalid_grant'));
+    mockRemoveUser.mockResolvedValue(undefined);
+    await mountAndResume(makeUser({ expires_in: 120 }));
+    await waitFor(() => expect(mockRemoveUser).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(screen.getByTestId('status').textContent).toBe('unauthenticated'),
+    );
   });
 });
 

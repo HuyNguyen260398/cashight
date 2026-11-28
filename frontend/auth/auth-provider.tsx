@@ -16,6 +16,8 @@ interface AuthState {
   loading: boolean;
 }
 
+const RESUME_REFRESH_SECONDS = 300;
+
 const AuthContext = createContext<AuthState>({ user: null, loading: true });
 
 /**
@@ -50,26 +52,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const manager = getOidcManager();
 
+    // Renew an expired user, or drop the session when renewal fails.
+    async function renewOrRemove(user: User | null, force = false): Promise<User | null> {
+      if (!user || !(force || user.expired)) return user;
+      try {
+        return await manager.signinSilent();
+      } catch {
+        await manager.removeUser();
+        return null;
+      }
+    }
+
     async function restoreSession() {
       try {
-        let user = await manager.getUser();
-
-        if (user?.expired) {
-          try {
-            user = await manager.signinSilent();
-          } catch {
-            await manager.removeUser();
-            user = null;
-          }
-        }
-
+        const user = await renewOrRemove(await manager.getUser());
         setState({ user: user ?? null, loading: false });
       } catch {
         setState({ user: null, loading: false });
       }
     }
 
+    // A phone app suspended for hours resumes with a stale access token;
+    // refresh it before the first request 401s.
+    async function refreshOnResume() {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const current = await manager.getUser();
+        if (!current) return;
+        if ((current.expires_in ?? Infinity) >= RESUME_REFRESH_SECONDS) return;
+        const user = await renewOrRemove(current, true);
+        setState({ user, loading: false });
+      } catch {
+        setState({ user: null, loading: false });
+      }
+    }
+
+    function onVisibilityChange() {
+      void refreshOnResume();
+    }
+
     void restoreSession();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, []);
 
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
