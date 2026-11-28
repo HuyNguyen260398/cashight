@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import Button from '@cloudscape-design/components/button';
 import Flashbar, { type FlashbarProps } from '@cloudscape-design/components/flashbar';
 
 export type NotificationType = 'success' | 'error' | 'info' | 'warning';
@@ -9,6 +10,9 @@ export interface NotificationInput {
   type: NotificationType;
   content: string;
   id?: string;
+  /** Stays until dismissed, whatever the type. */
+  persistent?: boolean;
+  action?: { text: string; onClick: () => void };
 }
 
 const AUTO_DISMISS_MS = 5_000;
@@ -31,7 +35,7 @@ function dismiss(id: string) {
  * (hooks, event handlers), replacing sonner's `toast.*`. Errors stay until
  * dismissed; everything else clears after 5 s.
  */
-export function notify({ type, content, id }: NotificationInput): void {
+export function notify({ type, content, id, persistent, action }: NotificationInput): void {
   const key = id ?? `notification-${(counter += 1)}`;
   const item: FlashbarProps.MessageDefinition = {
     id: key,
@@ -40,10 +44,11 @@ export function notify({ type, content, id }: NotificationInput): void {
     dismissible: true,
     dismissLabel: 'Dismiss',
     onDismiss: () => dismiss(key),
+    ...(action && { action: <Button onClick={action.onClick}>{action.text}</Button> }),
   };
   items = [...items.filter((existing) => existing.id !== key), item];
   emit();
-  if (type !== 'error') setTimeout(() => dismiss(key), AUTO_DISMISS_MS);
+  if (type !== 'error' && !persistent) setTimeout(() => dismiss(key), AUTO_DISMISS_MS);
 }
 
 export function clearNotifications(): void {

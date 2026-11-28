@@ -7,7 +7,7 @@
     "dev:api-proxy": "node scripts/dev-api-proxy.mjs",
     "dev:local": "tsx scripts/dev-server.ts",
     "dev:local:reset": "tsx scripts/local/reset.ts",
-    "build": "NODE_OPTIONS=--disable-warning=DEP0205 next build",
+    "build": "NODE_OPTIONS=--disable-warning=DEP0205 next build && node scripts/stamp-sw.mjs",
     "verify:static": "node scripts/verify-static-export.mjs",
     "icons:generate": "node scripts/generate-pwa-icons.mjs",
     "build:lambdas": "node scripts/build-lambdas.mjs",

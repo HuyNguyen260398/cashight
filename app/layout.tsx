@@ -10,6 +10,7 @@ import { AuthProvider } from "@/frontend/auth/auth-provider";
 import { Nav } from "./components/nav";
 import { ScrollToTop } from "./components/scroll-to-top";
 import { CloudscapeProvider } from "./components/console/cloudscape-provider";
+import { ServiceWorkerRegistration } from "./components/pwa/service-worker-registration";
 import { VisualSettingsScript } from "./components/console/visual-settings-script";
 // Cloudscape's global styles; the app font (Inter) is self-hosted via
 // globals.css, so the static export has no web-font network dependency.
@@ -65,6 +66,7 @@ export default function RootLayout({
           <AuthProvider>
             <Nav>{children}</Nav>
             <ScrollToTop />
+            <ServiceWorkerRegistration />
           </AuthProvider>
         </CloudscapeProvider>
       </body>
