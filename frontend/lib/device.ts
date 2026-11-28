@@ -25,6 +25,24 @@ export function useIsPhone(): boolean {
   );
 }
 
+const COARSE_QUERY = '(pointer: coarse)';
+
+function subscribeCoarse(onChange: () => void): () => void {
+  if (!hasMatchMedia()) return () => {};
+  const mql = window.matchMedia(COARSE_QUERY);
+  mql.addEventListener('change', onChange);
+  return () => mql.removeEventListener('change', onChange);
+}
+
+/** True when the primary pointer is a finger. False on the server and before hydration. */
+export function useIsCoarsePointer(): boolean {
+  return useSyncExternalStore(
+    subscribeCoarse,
+    () => hasMatchMedia() && window.matchMedia(COARSE_QUERY).matches,
+    () => false,
+  );
+}
+
 function isStandalone(): boolean {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||

@@ -53,3 +53,19 @@ it('rejects PDFs over 5 MB', async () => {
   expect(start).not.toHaveBeenCalled();
   expect(notify).toHaveBeenCalledWith({ type: 'error', content: 'File is too large (max 5 MB).' });
 });
+
+it('on a touch device shows only the file input button, without drop copy', () => {
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query === '(pointer: coarse)', media: query,
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+  try {
+    render(<UploadDropzone bank="TPBank" />);
+    expect(screen.queryByText(/Drag a/)).toBeNull();
+    expect(screen.queryByText(/drop/i)).toBeNull();
+    expect(screen.getByLabelText('Statement PDF')).toHaveAttribute('accept', 'application/pdf,.pdf');
+  } finally {
+    window.matchMedia = original;
+  }
+});

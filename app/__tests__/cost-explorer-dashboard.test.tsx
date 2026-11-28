@@ -769,3 +769,28 @@ describe('Cognito re-auth return state', () => {
     );
   });
 });
+
+describe('Report parameters on a phone', () => {
+  const original = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+
+  it('wraps the parameters in a collapsed expandable section', () => {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === '(max-width: 687px)', media: query,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    const { container } = render(<CostExplorerDashboard />);
+    const section = createWrapper(container).findExpandableSection()!;
+    expect(section).not.toBeNull();
+    expect(section.findHeader().getElement().textContent).toContain('Report parameters');
+    expect(section.findExpandedContent()).toBeNull();
+    expect(screen.queryByRole('button', { name: /report parameters$/ })).toBeNull();
+  });
+
+  it('desktop has no expandable section', () => {
+    const { container } = render(<CostExplorerDashboard />);
+    expect(createWrapper(container).findExpandableSection()).toBeNull();
+  });
+});

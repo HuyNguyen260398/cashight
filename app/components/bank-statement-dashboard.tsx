@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { notify } from '@/app/components/console/notifications';
 import Alert from '@cloudscape-design/components/alert';
+import { IosInstallHint, IOS_INSTALL_HINT_ENABLED } from '@/app/components/pwa/ios-install-hint';
 import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -137,6 +138,7 @@ function BankDashboardContent() {
         }
       >
         <SpaceBetween size="l">
+          <IosInstallHint enabled={IOS_INSTALL_HINT_ENABLED} />
           <section id="statement-upload" aria-label="Upload statement" className="console-anchor">
             <UploadDropzone bank={effectiveBank ?? undefined} onSucceeded={handleUploadSucceeded} />
           </section>

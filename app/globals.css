@@ -99,3 +99,12 @@ body.awsui-dark-mode #console-top-navigation {
 .bottom-tabs__tab[aria-current='page'] {
   font-weight: 700;
 }
+
+/* Phones: iOS Safari zooms the page when a focused text field is under 16px. */
+@media (max-width: 687px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

@@ -11,6 +11,7 @@ import FileInput from '@cloudscape-design/components/file-input';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import { useIsCoarsePointer } from '@/frontend/lib/device';
 import { notify } from '@/app/components/console/notifications';
 import { bankShortName, type BankCode } from '@/lib/banks';
 import type { UploadJob } from '@/frontend/api/contracts';
@@ -33,6 +34,7 @@ export function UploadDropzone({ bank, onSucceeded }: {
 } = {}) {
   const { state, start, reset } = useUploadJob(onSucceeded);
   const offline = useIsOffline();
+  const touch = useIsCoarsePointer();
 
   const isWorking = state.phase === 'working';
 
@@ -68,6 +70,8 @@ export function UploadDropzone({ bank, onSucceeded }: {
           <Box textAlign="center" padding={{ vertical: 'l' }}>
             {isWorking ? (
               <StatusIndicator type="loading">{workingMessage}</StatusIndicator>
+            ) : touch ? (
+              <StatusIndicator type="success">Card data is masked before storage</StatusIndicator>
             ) : (
               <SpaceBetween size="s" alignItems="center">
                 <Box variant="h3" tagOverride="p">
