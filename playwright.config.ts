@@ -14,6 +14,11 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
   reporter: process.env.CI ? 'github' : 'list',
+  // The e2e app runs under `next dev`, which compiles each route on first
+  // visit. On a 2-core GitHub runner that, plus the data load that precedes a
+  // page's router.replace, outlasts the 5s/30s defaults; locally it does not.
+  timeout: process.env.CI ? 90_000 : 30_000,
+  expect: { timeout: process.env.CI ? 20_000 : 5_000 },
   // Phone specs live in mobile.spec.ts and run once per phone profile. The
   // sandbox has no WebKit, so the iPhone profile keeps its viewport, DPR and
   // touch emulation but runs on Chromium.
