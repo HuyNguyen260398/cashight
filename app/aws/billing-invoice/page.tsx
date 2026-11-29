@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
 import { AwsInvoiceDashboard } from '@/app/components/aws-invoices/aws-invoice-dashboard';
+import { AwsPageSwitch } from '@/app/components/console/aws-page-switch';
 import { ProtectedRoute } from '@/frontend/auth/protected-route';
 import { isAwsBillingInvoiceEnabled } from '@/frontend/config/features';
 
@@ -36,6 +37,7 @@ function InvoicePageUnavailable() {
 export default function AwsBillingInvoicePage() {
   return (
     <ProtectedRoute>
+      <AwsPageSwitch />
       {isAwsBillingInvoiceEnabled() ? (
         <Suspense fallback={<InvoicePageLoading />}>
           <AwsInvoiceDashboard />

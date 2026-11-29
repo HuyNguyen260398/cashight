@@ -700,6 +700,54 @@ describe('Cost Explorer panel states', () => {
   });
 });
 
+function stubPhone(isPhone: boolean) {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: isPhone && query === '(max-width: 687px)',
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    onchange: null,
+    dispatchEvent: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+}
+
+describe('Cost breakdown on a phone', () => {
+  // The rest of this file runs without matchMedia (the dashboard's own
+  // breakpoints default to wide), so restore that rather than stub desktop.
+  const original = window.matchMedia;
+  beforeEach(() => stubPhone(true));
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+
+  it('renders group cards with their totals, no table, and re-sorts from the select', () => {
+    const { container } = render(<CostBreakdown request={request} result={result} comparison={null} />);
+    expect(container.querySelector('table')).toBeNull();
+    // Pagination's page numbers are list items too; cards carry an amount.
+    const cards = () => screen.getAllByRole('listitem').filter((li) => li.textContent?.includes('$'));
+    expect(cards()).toHaveLength(10);
+    expect(cards()[0]).toHaveTextContent('Amazon EC2');
+    expect(cards()[0]).toHaveTextContent('$10.50');
+    const select = createWrapper(container).findSelect()!;
+    select.openDropdown();
+    select.selectOptionByValue('total:desc');
+    expect(cards()[0]).toHaveTextContent('Service 12');
+    expect(cards()[0]).toHaveTextContent('$120.50');
+  });
+
+  it('keeps the difference as card detail in comparison mode', () => {
+    const { container } = render(
+      <CostBreakdown request={{ ...request, mode: 'COMPARISON' }} result={null} comparison={comparison} />,
+    );
+    expect(container.querySelector('table')).toBeNull();
+    const card = screen.getAllByRole('listitem').find((li) => li.textContent?.includes('Amazon EC2'))!;
+    expect(card).toHaveTextContent('$125.50');
+    expect(card).toHaveTextContent('+$25.50');
+  });
+});
+
 describe('Cognito re-auth return state', () => {
   it('renders as a Cloudscape warning alert with a heading', () => {
     const { container } = render(<CognitoReauthWarning />);
@@ -719,5 +767,30 @@ describe('Cognito re-auth return state', () => {
     expect(mockSigninRedirect.mock.calls[0][0]).not.toHaveProperty(
       'extraQueryParams.identity_provider',
     );
+  });
+});
+
+describe('Report parameters on a phone', () => {
+  const original = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+
+  it('wraps the parameters in a collapsed expandable section', () => {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === '(max-width: 687px)', media: query,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    const { container } = render(<CostExplorerDashboard />);
+    const section = createWrapper(container).findExpandableSection()!;
+    expect(section).not.toBeNull();
+    expect(section.findHeader().getElement().textContent).toContain('Report parameters');
+    expect(section.findExpandedContent()).toBeNull();
+    expect(screen.queryByRole('button', { name: /report parameters$/ })).toBeNull();
+  });
+
+  it('desktop has no expandable section', () => {
+    const { container } = render(<CostExplorerDashboard />);
+    expect(createWrapper(container).findExpandableSection()).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { YearMonthSchema, type YearMonth } from '@cashight/domain/aws-invoices';
 import Alert from '@cloudscape-design/components/alert';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -65,6 +66,7 @@ function InvoiceDashboardSkeleton() {
 }
 
 export function AwsInvoiceDashboard() {
+  const offline = useIsOffline();
   const searchParams = useSearchParams();
   const router = useRouter();
   const requestedMonth = parseInvoiceYearMonth(searchParams);
@@ -155,6 +157,8 @@ export function AwsInvoiceDashboard() {
 
           {!requestedMonth || (loading && !dashboard) ? (
             <InvoiceDashboardSkeleton />
+          ) : error && !dashboard && offline ? (
+            <OfflineNotice />
           ) : error && !dashboard ? (
             <div role="alert">
               <Alert type="error" header={<AlertHeading>Couldn&apos;t load AWS invoices</AlertHeading>}>

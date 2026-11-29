@@ -1,11 +1,15 @@
+'use client';
+
 import Box from '@cloudscape-design/components/box';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import { useIsPhone } from '@/frontend/lib/device';
 import type { AggregatedView } from '@/lib/aggregations';
 import { formatDate, formatVND } from '@/lib/format';
 
 export function KpiCards({ view }: { view: AggregatedView }) {
+  const phone = useIsPhone();
   const { totals, byCategory, latestStatement } = view;
   const software =
     byCategory.find((c) => c.category === 'Software & Subscriptions')?.value ?? 0;
@@ -29,7 +33,7 @@ export function KpiCards({ view }: { view: AggregatedView }) {
 
   return (
     <Container fitHeight header={<Header variant="h2">Overview</Header>}>
-      <ColumnLayout columns={2} variant="text-grid" minColumnWidth={180}>
+      <ColumnLayout columns={2} variant="text-grid" minColumnWidth={phone ? 120 : 180}>
         {cards.map((card) => (
           <div key={card.title}>
             <Box variant="awsui-key-label">{card.title}</Box>

@@ -326,10 +326,10 @@ test.describe('AWS Cost Explorer browser parity', () => {
     await expect(legendItems.first()).toHaveAttribute('aria-pressed', 'true');
     await expect(legendItems.nth(1)).toHaveAttribute('aria-pressed', 'false');
 
-    // On a phone the breakdown table scrolls inside its container instead of
-    // widening the page.
+    // On a phone the breakdown becomes a card list rather than a table, and
+    // the page does not widen.
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByTestId('desktop-cost-breakdown')).toBeVisible();
+    await expect(page.getByTestId('desktop-cost-breakdown')).toHaveCount(0);
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
       .toBe(true);
@@ -424,7 +424,9 @@ test.describe('AWS Cost Explorer browser parity', () => {
     page,
   }) => {
     const panel = page.locator('#cost-report-parameters');
-    const viewport = { width: 390, height: 844 };
+    // Phones (< 688px) get an inline expandable section instead (mobile.spec.ts);
+    // the drawer serves the tablet band up to the 1280px sidebar breakpoint.
+    const viewport = { width: 800, height: 900 };
     // The panel slides, so poll until the transition settles rather than
     // reading the box once and racing the animation.
     const panelLeft = () =>

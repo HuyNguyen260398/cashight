@@ -156,4 +156,22 @@ describe('notifications', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByText('Could not delete statement')).not.toBeInTheDocument();
   });
+
+  it('keeps a persistent item past the auto-dismiss window and runs its action', () => {
+    vi.useFakeTimers();
+    const onClick = vi.fn();
+    renderShell();
+    act(() =>
+      notify({
+        type: 'info',
+        content: 'New version',
+        persistent: true,
+        action: { text: 'Reload', onClick },
+      }),
+    );
+    act(() => vi.advanceTimersByTime(6_000));
+    expect(screen.getByText('New version')).toBeInTheDocument();
+    act(() => screen.getByRole('button', { name: 'Reload' }).click());
+    expect(onClick).toHaveBeenCalledOnce();
+  });
 });

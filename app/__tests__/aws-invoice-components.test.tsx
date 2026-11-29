@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import createWrapper from '@cloudscape-design/components/test-utils/dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AwsInvoiceDashboard } from '@cashight/domain/aws-invoices';
 
 import { InvoiceKpiCards } from '@/app/components/aws-invoices/invoice-kpi-cards';
@@ -24,6 +24,21 @@ vi.mock('@/frontend/hooks/use-aws-invoice-upload', () => ({
 vi.mock('@/app/components/charts/use-highcharts', () => ({ useHighcharts: () => null }));
 
 afterEach(() => cleanup());
+// Desktop by default; the phone describe below overrides.
+beforeEach(() => stubPhone(false));
+
+function stubPhone(isPhone: boolean) {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: isPhone && query === '(max-width: 687px)',
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    onchange: null,
+    dispatchEvent: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+}
 
 const selected = {
   seller: 'Amazon Web Services, Inc.' as const,
@@ -196,6 +211,54 @@ describe('AWS invoice tables', () => {
     fireEvent.click(screen.getByRole('button', { name: /delete July 2026/i }));
     expect(screen.getByText('Delete July 2026 invoice?')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/accountId|invoiceNumber|billTo/i);
+  });
+});
+
+describe('AWS invoice tables on a phone', () => {
+  beforeEach(() => stubPhone(true));
+  afterEach(() => stubPhone(false));
+
+  const history = [
+    { yearMonth: '2026-06' as const, currency: 'USD' as const, amountDue: 100, tax: 10, serviceCount: 2, linkedAccountCount: 1, uploadedAt: '2026-07-03T12:00:00.000Z' },
+    { yearMonth: '2026-07' as const, currency: 'USD' as const, amountDue: 127, tax: 12, serviceCount: 2, linkedAccountCount: 1, uploadedAt: '2026-08-03T12:00:00.000Z' },
+  ];
+
+  it('renders service cards, no table, largest total first', () => {
+    const services = Array.from({ length: 12 }, (_, index) => ({
+      name: `Service ${String(index + 1).padStart(2, '0')}`,
+      charges: index + 1,
+      tax: 1,
+      total: index + 2,
+    }));
+    const { container } = render(<InvoiceServicesTable services={services} currency="USD" />);
+    expect(container.querySelector('table')).toBeNull();
+    // Pagination's page numbers are list items too; cards carry an amount.
+    const cards = screen.getAllByRole('listitem').filter((li) => li.textContent?.includes('$'));
+    expect(cards).toHaveLength(10);
+    expect(cards[0]).toHaveTextContent('Service 12');
+    expect(cards[0]).toHaveTextContent('$13.00');
+  });
+
+  it('renders history cards, newest month first, no table', () => {
+    const { container } = render(
+      <InvoiceHistory items={history} selectedYearMonth="2026-07" onSelect={vi.fn()} onDelete={vi.fn()} />,
+    );
+    expect(container.querySelector('table')).toBeNull();
+    const cards = screen.getAllByRole('listitem');
+    expect(cards[0]).toHaveTextContent('July 2026');
+    expect(cards[0]).toHaveTextContent('$127.00');
+    expect(cards[1]).toHaveTextContent('June 2026');
+  });
+
+  it('views and deletes from a card through the same handlers as the desktop row', async () => {
+    const onSelect = vi.fn();
+    const onDelete = vi.fn().mockResolvedValue(undefined);
+    render(<InvoiceHistory items={history} selectedYearMonth={null} onSelect={onSelect} onDelete={onDelete} />);
+    fireEvent.click(screen.getByRole('button', { name: /view June 2026/i }));
+    expect(onSelect).toHaveBeenCalledWith('2026-06');
+    fireEvent.click(screen.getByRole('button', { name: /delete June 2026/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete invoice' }));
+    await waitFor(() => expect(onDelete).toHaveBeenCalledWith('2026-06'));
   });
 });
 

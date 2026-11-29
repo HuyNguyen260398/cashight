@@ -10,6 +10,7 @@ import FileInput from '@cloudscape-design/components/file-input';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import { useIsCoarsePointer } from '@/frontend/lib/device';
 import { notify } from '@/app/components/console/notifications';
 import { pickPdf } from '@/app/components/pdf-file';
 import { useAwsInvoiceUpload } from '@/frontend/hooks/use-aws-invoice-upload';
@@ -17,6 +18,7 @@ import { formatInvoiceMonth } from './invoice-format';
 
 export function AwsInvoiceUpload() {
   const { state, start, reset } = useAwsInvoiceUpload();
+  const touch = useIsCoarsePointer();
   const isWorking = state.phase === 'working';
 
   useEffect(() => {
@@ -47,6 +49,8 @@ export function AwsInvoiceUpload() {
               <div role="status">
                 <StatusIndicator type="loading">{state.message}</StatusIndicator>
               </div>
+            ) : touch ? (
+              <StatusIndicator type="success">Private header and account data are removed</StatusIndicator>
             ) : (
               <SpaceBetween size="s" alignItems="center">
                 <Box variant="h3" tagOverride="p">

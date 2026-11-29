@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { notify } from '@/app/components/console/notifications';
 import Alert from '@cloudscape-design/components/alert';
+import { IosInstallHint, IOS_INSTALL_HINT_ENABLED } from '@/app/components/pwa/ios-install-hint';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
@@ -37,6 +39,33 @@ function DashboardSkeleton() {
   );
 }
 
+/** The dashboard sections a URL hash (and the phone tab bar) can target. */
+const SECTION_HASHES = new Set(['#statement-history', '#statement-upload']);
+
+/**
+ * Scroll the hash's section into view once the async content above it has
+ * rendered. A scroll on navigation alone lands too high: the analytics load
+ * after it and push the section down. Runs once per URL and hash, so a later
+ * refresh does not yank the page back.
+ */
+function useScrollToSectionWhenReady(ready: boolean, search: string) {
+  const scrolledFor = useRef<string | null>(null);
+  const [hashChanges, setHashChanges] = useState(0);
+  useEffect(() => {
+    const onHashChange = () => setHashChanges((n) => n + 1);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!ready || !SECTION_HASHES.has(hash)) return;
+    const key = `${search}${hash}:${hashChanges}`;
+    if (scrolledFor.current === key) return;
+    scrolledFor.current = key;
+    document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [ready, search, hashChanges]);
+}
+
 export function BankStatementDashboard() {
   const search = useSearchParams();
   // A different bank gets fresh mutation state and cancels the old data lifecycle.
@@ -44,6 +73,7 @@ export function BankStatementDashboard() {
 }
 
 function BankDashboardContent() {
+  const offline = useIsOffline();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const router = useRouter();
@@ -59,6 +89,8 @@ function BankDashboardContent() {
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const activeSearch = useRef<string | null>(search);
   const uploadNavigation = useRef(false);
+  const contentReady = !history.loading && (hasPeriod ? !dashboardLoading : emptyCollection || Boolean(history.error));
+  useScrollToSectionWhenReady(contentReady, search);
 
   // A retry belongs to the view where the upload finished. Reset it before
   // rendering a different period so it cannot block later initial navigation.
@@ -135,6 +167,7 @@ function BankDashboardContent() {
         }
       >
         <SpaceBetween size="l">
+          <IosInstallHint enabled={IOS_INSTALL_HINT_ENABLED} />
           <section id="statement-upload" aria-label="Upload statement" className="console-anchor">
             <UploadDropzone bank={effectiveBank ?? undefined} onSucceeded={handleUploadSucceeded} />
           </section>
@@ -157,6 +190,8 @@ function BankDashboardContent() {
             emptyCollection ? <EmptyState /> : history.error ? null : <DashboardSkeleton />
           ) : dashboardLoading ? (
             <DashboardSkeleton />
+          ) : error && offline ? (
+            <OfflineNotice />
           ) : error ? (
             <div role="alert">
               <Alert

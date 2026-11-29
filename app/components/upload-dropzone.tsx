@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import Alert from '@cloudscape-design/components/alert';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -10,6 +11,7 @@ import FileInput from '@cloudscape-design/components/file-input';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import { useIsCoarsePointer } from '@/frontend/lib/device';
 import { notify } from '@/app/components/console/notifications';
 import { bankShortName, type BankCode } from '@/lib/banks';
 import type { UploadJob } from '@/frontend/api/contracts';
@@ -31,6 +33,8 @@ export function UploadDropzone({ bank, onSucceeded }: {
   onSucceeded?: (job: UploadJob) => void;
 } = {}) {
   const { state, start, reset } = useUploadJob(onSucceeded);
+  const offline = useIsOffline();
+  const touch = useIsCoarsePointer();
 
   const isWorking = state.phase === 'working';
 
@@ -66,6 +70,8 @@ export function UploadDropzone({ bank, onSucceeded }: {
           <Box textAlign="center" padding={{ vertical: 'l' }}>
             {isWorking ? (
               <StatusIndicator type="loading">{workingMessage}</StatusIndicator>
+            ) : touch ? (
+              <StatusIndicator type="success">Card data is masked before storage</StatusIndicator>
             ) : (
               <SpaceBetween size="s" alignItems="center">
                 <Box variant="h3" tagOverride="p">
@@ -86,7 +92,7 @@ export function UploadDropzone({ bank, onSucceeded }: {
           </Box>
         </FileDropzone>
 
-        {state.phase === 'failed' && <Alert type="error">{state.error}</Alert>}
+        {state.phase === 'failed' && (offline ? <OfflineNotice /> : <Alert type="error">{state.error}</Alert>)}
       </SpaceBetween>
 
       {pendingConflict ? (

@@ -17,6 +17,9 @@ import type {
   CostExplorerCompleteResult,
 } from '@/frontend/api/contracts';
 import { PAGINATION_LABELS } from '@/app/components/table-labels';
+import { CardList } from '@/app/components/mobile/card-list';
+import { SortSelect } from '@/app/components/mobile/sort-select';
+import { useIsPhone } from '@/frontend/lib/device';
 import {
   decimalNumber,
   displayGroupValues,
@@ -27,6 +30,7 @@ import {
 } from './cost-format';
 
 const PAGE_SIZE = 10;
+const SORT_KINDS = { group: 'text', total: 'number' } as const;
 
 interface StandardRow {
   id: string;
@@ -192,48 +196,91 @@ export function CostBreakdown({
     }
   };
 
+  const isPhone = useIsPhone();
+  const header = (
+    <Header
+      variant="h2"
+      description="Complete grouped results. Values retain AWS precision in CSV exports."
+      actions={
+        onExportCsv ? (
+          <Button iconName="download" loading={exporting} onClick={() => void exportReport()}>
+            {exporting ? 'Preparing CSV…' : 'Export CSV'}
+          </Button>
+        ) : undefined
+      }
+    >
+      Cost and usage breakdown
+    </Header>
+  );
+  const empty = <Box textAlign="center" color="inherit">No breakdown rows for this report.</Box>;
+  const pagination = rows.length ? <Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} /> : undefined;
+  const footer = exportError ? (
+    <div role="alert">
+      <StatusIndicator type="error">{exportError}</StatusIndicator>
+    </div>
+  ) : undefined;
+
   return (
     <SpaceBetween size="l">
-      <Table
-        {...collectionProps}
-        // Group starts ascending, totals start largest-first, as before.
-        onSortingChange={({ detail }) => {
-          const sameColumn = detail.sortingColumn.sortingComparator === collectionProps.sortingColumn?.sortingComparator;
-          actions.setSorting({
-            sortingColumn: detail.sortingColumn,
-            isDescending: sameColumn ? detail.isDescending : detail.sortingColumn.sortingComparator === byTotal,
-          });
-        }}
-        data-testid="desktop-cost-breakdown"
-        variant="container"
-        columnDefinitions={columns}
-        items={items}
-        trackBy="id"
-        header={
-          <Header
-            variant="h2"
-            description="Complete grouped results. Values retain AWS precision in CSV exports."
-            actions={
-              onExportCsv ? (
-                <Button iconName="download" loading={exporting} onClick={() => void exportReport()}>
-                  {exporting ? 'Preparing CSV…' : 'Export CSV'}
-                </Button>
-              ) : undefined
-            }
-          >
-            Cost and usage breakdown
-          </Header>
-        }
-        empty={<Box textAlign="center" color="inherit">No breakdown rows for this report.</Box>}
-        pagination={rows.length ? <Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} /> : undefined}
-        footer={
-          exportError ? (
-            <div role="alert">
-              <StatusIndicator type="error">{exportError}</StatusIndicator>
-            </div>
-          ) : undefined
-        }
-      />
+      {isPhone ? (
+        <CardList
+          items={items}
+          cardFor={(row) =>
+            row.kind === 'standard'
+              ? {
+                  key: row.id,
+                  title: row.label || 'Total',
+                  amount: <Box fontWeight="bold">{formatCostValue(row.total, unit)}</Box>,
+                  detail: row.estimated ? <Box variant="small" color="text-status-warning">Estimated</Box> : undefined,
+                }
+              : {
+                  key: row.id,
+                  title: row.label || 'Total',
+                  amount: <Box fontWeight="bold">{formatCostValue(row.comparison, row.unit)}</Box>,
+                  // The table's Difference column, with its percentage.
+                  detail: `${formatCostValue(row.difference, row.unit, { signDisplay: 'exceptZero' })} ${
+                    percentageFromDifference(row.baseline, row.difference) ?? '—'
+                  }`,
+                }
+          }
+          empty={empty}
+          header={
+            <SpaceBetween size="xs">
+              {header}
+              <SortSelect
+                columns={columns}
+                kinds={SORT_KINDS}
+                sortingColumn={collectionProps.sortingColumn}
+                sortingDescending={collectionProps.sortingDescending}
+                setSorting={actions.setSorting}
+              />
+              {pagination}
+            </SpaceBetween>
+          }
+          footer={footer}
+        />
+      ) : (
+        <Table
+          {...collectionProps}
+          // Group starts ascending, totals start largest-first, as before.
+          onSortingChange={({ detail }) => {
+            const sameColumn = detail.sortingColumn.sortingComparator === collectionProps.sortingColumn?.sortingComparator;
+            actions.setSorting({
+              sortingColumn: detail.sortingColumn,
+              isDescending: sameColumn ? detail.isDescending : detail.sortingColumn.sortingComparator === byTotal,
+            });
+          }}
+          data-testid="desktop-cost-breakdown"
+          variant="container"
+          columnDefinitions={columns}
+          items={items}
+          trackBy="id"
+          header={header}
+          empty={empty}
+          pagination={pagination}
+          footer={footer}
+        />
+      )}
         {comparison?.drivers.length ? (
           <section aria-labelledby="cost-drivers-heading">
             <Header variant="h3">

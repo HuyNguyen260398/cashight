@@ -7,7 +7,9 @@ import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import SideNavigation from '@cloudscape-design/components/side-navigation';
 import TopNavigation, { type TopNavigationProps } from '@cloudscape-design/components/top-navigation';
 
+import { useIsPhone } from '@/frontend/lib/device';
 import { DEFAULT_DASHBOARD_HREF } from '@/frontend/lib/dashboard-routes';
+import { BottomTabs } from './bottom-tabs';
 import { shouldHandleClientSide, type FollowLike } from './follow';
 import { NAV_ITEMS, activeHrefFor, pageLabelFor } from './nav-model';
 import { ConsoleNotifications } from './notifications';
@@ -91,6 +93,7 @@ export function ConsoleShell({
   children: ReactNode;
 }) {
   const isClient = useIsClient();
+  const isPhone = useIsPhone();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -118,7 +121,7 @@ export function ConsoleShell({
   if (!isClient) return <>{children}</>;
 
   return (
-    <>
+    <div className={isPhone ? 'has-bottom-tabs' : undefined}>
       <div id="console-top-navigation" style={{ position: 'sticky', top: 0, zIndex: 1002 }}>
         <TopNavigation
           identity={{ href: '/', title: 'Cashight', logo: { src: '/icon.svg', alt: 'Cashight' }, onFollow: follow }}
@@ -128,6 +131,7 @@ export function ConsoleShell({
       <AppLayout
         headerSelector="#console-top-navigation"
         toolsHide
+        navigationHide={isPhone}
         navigation={
           <div data-testid="console-side-navigation">
             <SideNavigation items={NAV_ITEMS} activeHref={activeHref} onFollow={follow} />
@@ -147,6 +151,7 @@ export function ConsoleShell({
         notifications={<ConsoleNotifications />}
         content={children}
       />
-    </>
+      {isPhone ? <BottomTabs onFollow={follow} /> : null}
+    </div>
   );
 }

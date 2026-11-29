@@ -5,6 +5,9 @@ import type { YearMonth } from '@cashight/domain/aws-invoices';
 import { notify } from '@/app/components/console/notifications';
 
 import type { AwsInvoiceListItem } from '@/frontend/api/contracts';
+import { useCollection } from '@cloudscape-design/collection-hooks';
+import { CardList } from '@/app/components/mobile/card-list';
+import { useIsPhone } from '@/frontend/lib/device';
 import Badge from '@cloudscape-design/components/badge';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
@@ -13,6 +16,10 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { formatInvoiceDate, formatInvoiceMoney, formatInvoiceMonth } from './invoice-format';
+
+const byMonth = (a: AwsInvoiceListItem, b: AwsInvoiceListItem) => a.yearMonth.localeCompare(b.yearMonth);
+// Newest first. Not a column: the desktop table keeps its fixed order with no sortable headers.
+const NEWEST_FIRST = { sortingColumn: { sortingComparator: byMonth }, isDescending: true };
 
 export function InvoiceHistory({
   items,
@@ -27,7 +34,8 @@ export function InvoiceHistory({
 }) {
   const [openMonth, setOpenMonth] = useState<AwsInvoiceListItem | null>(null);
   const [deletingMonth, setDeletingMonth] = useState<YearMonth | null>(null);
-  const sorted = [...items].sort((a, b) => b.yearMonth.localeCompare(a.yearMonth));
+  const { items: sorted } = useCollection(items, { sorting: { defaultState: NEWEST_FIRST } });
+  const isPhone = useIsPhone();
 
   async function deleteMonth(yearMonth: YearMonth) {
     setDeletingMonth(yearMonth);
@@ -46,19 +54,39 @@ export function InvoiceHistory({
       {content}
     </Box>
   );
+  // The month on screen keeps the old row's aria-current cue, as a badge.
+  const viewingBadge = (item: AwsInvoiceListItem) =>
+    item.yearMonth === selectedYearMonth ? (
+      <span aria-current="true">
+        <Badge color="blue">Viewing</Badge>
+      </span>
+    ) : null;
+  const rowActions = (item: AwsInvoiceListItem) => {
+    const label = formatInvoiceMonth(item.yearMonth);
+    return (
+      <SpaceBetween direction="horizontal" size="xs">
+        <Button iconName="search" ariaLabel={`View ${label}`} onClick={() => onSelect(item.yearMonth)}>
+          View
+        </Button>
+        <Button
+          iconName="remove"
+          ariaLabel={`Delete ${label}`}
+          disabled={deletingMonth === item.yearMonth}
+          onClick={() => setOpenMonth(item)}
+        >
+          Delete
+        </Button>
+      </SpaceBetween>
+    );
+  };
   const columns: TableProps.ColumnDefinition<AwsInvoiceListItem>[] = [
     {
       id: 'month',
       header: 'Month',
-      // The month on screen keeps the old row's aria-current cue, as a badge.
       cell: (item) => (
         <SpaceBetween direction="horizontal" size="xs">
           <Box fontWeight="bold">{formatInvoiceMonth(item.yearMonth)}</Box>
-          {item.yearMonth === selectedYearMonth ? (
-            <span aria-current="true">
-              <Badge color="blue">Viewing</Badge>
-            </span>
-          ) : null}
+          {viewingBadge(item)}
         </SpaceBetween>
       ),
     },
@@ -70,40 +98,45 @@ export function InvoiceHistory({
     {
       id: 'actions',
       header: 'Actions',
-      cell: (item) => {
-        const label = formatInvoiceMonth(item.yearMonth);
-        return (
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button iconName="search" ariaLabel={`View ${label}`} onClick={() => onSelect(item.yearMonth)}>
-              View
-            </Button>
-            <Button
-              iconName="remove"
-              ariaLabel={`Delete ${label}`}
-              disabled={deletingMonth === item.yearMonth}
-              onClick={() => setOpenMonth(item)}
-            >
-              Delete
-            </Button>
-          </SpaceBetween>
-        );
-      },
+      cell: rowActions,
     },
   ];
+  const header = <Header variant="h2">Invoice history</Header>;
+  const empty = <Box textAlign="center" color="inherit">No invoice history yet</Box>;
   const pendingLabel = openMonth ? formatInvoiceMonth(openMonth.yearMonth) : '';
   const deleting = openMonth !== null && deletingMonth === openMonth.yearMonth;
 
   return (
     <>
-      <Table
-        variant="container"
-        header={<Header variant="h2">Invoice history</Header>}
-        columnDefinitions={columns}
-        items={sorted}
-        trackBy="yearMonth"
-        empty={<Box textAlign="center" color="inherit">No invoice history yet</Box>}
-        ariaLabels={{ tableLabel: 'Invoice history' }}
-      />
+      {isPhone ? (
+        <CardList
+          items={sorted}
+          cardFor={(item) => ({
+            key: item.yearMonth,
+            title: (
+              <SpaceBetween direction="horizontal" size="xs">
+                <span>{formatInvoiceMonth(item.yearMonth)}</span>
+                {viewingBadge(item)}
+              </SpaceBetween>
+            ),
+            amount: <Box fontWeight="bold">{formatInvoiceMoney(item.amountDue, item.currency)}</Box>,
+            detail: `Tax ${formatInvoiceMoney(item.tax, item.currency)} · ${item.serviceCount} services · Uploaded ${formatInvoiceDate(item.uploadedAt)}`,
+            actions: rowActions(item),
+          })}
+          empty={empty}
+          header={header}
+        />
+      ) : (
+        <Table
+          variant="container"
+          header={header}
+          columnDefinitions={columns}
+          items={sorted}
+          trackBy="yearMonth"
+          empty={empty}
+          ariaLabels={{ tableLabel: 'Invoice history' }}
+        />
+      )}
       {openMonth ? (
         <Modal
           visible

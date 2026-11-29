@@ -4,10 +4,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { CostExplorerReportRequest } from '@cashight/domain/aws-cost-explorer';
 import Alert from '@cloudscape-design/components/alert';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
@@ -19,6 +21,7 @@ import { CostOverview } from './cost-overview';
 import { CostUsageGraph } from './cost-usage-graph';
 import { CognitoReauthWarning } from './cognito-reauth-warning';
 import { useCostExplorer } from '@/frontend/hooks/use-cost-explorer';
+import { useIsPhone } from '@/frontend/lib/device';
 import { useSessionCapabilities } from '@/frontend/hooks/use-session-capabilities';
 import {
   createDefaultCostReportRequest,
@@ -91,10 +94,13 @@ function AccessState({
   error?: string | null;
   onRetry?: () => void;
 }) {
+  const offline = useIsOffline();
   return (
     <div aria-busy={!error}>
       <ContentLayout header={<Header variant="h1">{PAGE_TITLE}</Header>}>
-        {error ? (
+        {error && offline ? (
+          <OfflineNotice />
+        ) : error ? (
           <Alert type="error" action={onRetry ? <Button onClick={onRetry}>Try again</Button> : undefined}>
             {label}
           </Alert>
@@ -122,6 +128,7 @@ function useRefreshCooldown(until: string | null): boolean {
 }
 
 function NativeCostExplorerDashboard() {
+  const offline = useIsOffline();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const initialRequest = useMemo(
@@ -143,6 +150,7 @@ function NativeCostExplorerDashboard() {
     deleteReport,
     exportCsv,
   } = useCostExplorer();
+  const phone = useIsPhone();
   const cooldownActive = useRefreshCooldown(state.refreshCooldownUntil);
   /**
    * Open by default only where it is a sidebar. As a drawer it overlays the
@@ -229,56 +237,25 @@ function NativeCostExplorerDashboard() {
     );
   }
 
-  const panelStyle = parametersVisible
-    ? { background: colorBackgroundLayoutMain, boxShadow: shadowContainerActive }
-    : { background: colorBackgroundLayoutMain };
+  const parameters = (
+          <ReportParameters
+            initialRequest={initialRequest}
+            granularDataEnabled={false}
+            compact
+            onApply={run}
+            savedReports={reports}
+            reportsLoading={reportsLoading}
+            reportsError={reportsError}
+            onSaveReport={saveReport}
+            onDeleteReport={deleteReport}
+            chartStyle={chartStyle}
+            onChartStyleChange={changeChartStyle}
+          />
+  );
 
-  return (
-    <PageShell
-      actions={
-        <SpaceBetween direction="horizontal" size="xs" alignItems="start">
-          <SpaceBetween size="xxs">
-            <Button
-              iconName="refresh"
-              loading={state.status === 'loading'}
-              disabled={cooldownActive}
-              onClick={refresh}
-              ariaLabel="Refresh from AWS"
-            >
-              Refresh from AWS
-            </Button>
-            {cooldownActive ? (
-              <Box variant="small" color="text-body-secondary">
-                Manual refresh available after{' '}
-                {new Intl.DateTimeFormat('en-US', {
-                  hour: 'numeric',
-                  minute: '2-digit',
-                  timeZone: 'UTC',
-                }).format(new Date(state.refreshCooldownUntil!))}{' '}
-                UTC
-              </Box>
-            ) : null}
-          </SpaceBetween>
-          <Button
-            iconName={parametersVisible ? 'angle-right-double' : 'angle-left-double'}
-            ariaExpanded={parametersVisible}
-            ariaControls={PARAMETERS_PANEL_ID}
-            onClick={() => setParametersVisible((visible) => !visible)}
-          >
-            {parametersVisible ? 'Hide report parameters' : 'Show report parameters'}
-          </Button>
-        </SpaceBetween>
-      }
-    >
-      {state.status === 'error' ? (
-        <Alert type="error" header={<AlertHeading>Couldn&apos;t load Cost Explorer</AlertHeading>}>
-          {state.error?.message ?? 'The AWS cost query failed. Adjust the report or try again.'}
-        </Alert>
-      ) : null}
-
-      <div className={parametersVisible ? styles.withSidebar : styles.layout}>
-        {/* One report column, so the sidebar starts level with the overview and
-            the breakdown stays directly under its own chart. */}
+  // One report column, so the sidebar starts level with the overview and the
+  // breakdown stays directly under its own chart.
+  const report = (
         <div className={styles.report}>
           {/* SpaceBetween spaces its direct children only — it does not look
               inside fragments — so each panel must be a separate child. */}
@@ -316,6 +293,67 @@ function NativeCostExplorerDashboard() {
             </SpaceBetween>
           ) : null}
         </div>
+  );
+
+  const panelStyle = parametersVisible
+    ? { background: colorBackgroundLayoutMain, boxShadow: shadowContainerActive }
+    : { background: colorBackgroundLayoutMain };
+
+  return (
+    <PageShell
+      actions={
+        <SpaceBetween direction="horizontal" size="xs" alignItems="start">
+          <SpaceBetween size="xxs">
+            <Button
+              iconName="refresh"
+              loading={state.status === 'loading'}
+              disabled={cooldownActive}
+              onClick={refresh}
+              ariaLabel="Refresh from AWS"
+            >
+              Refresh from AWS
+            </Button>
+            {cooldownActive ? (
+              <Box variant="small" color="text-body-secondary">
+                Manual refresh available after{' '}
+                {new Intl.DateTimeFormat('en-US', {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  timeZone: 'UTC',
+                }).format(new Date(state.refreshCooldownUntil!))}{' '}
+                UTC
+              </Box>
+            ) : null}
+          </SpaceBetween>
+          {phone ? null : <Button
+            iconName={parametersVisible ? 'angle-right-double' : 'angle-left-double'}
+            ariaExpanded={parametersVisible}
+            ariaControls={PARAMETERS_PANEL_ID}
+            onClick={() => setParametersVisible((visible) => !visible)}
+          >
+            {parametersVisible ? 'Hide report parameters' : 'Show report parameters'}
+          </Button>}
+        </SpaceBetween>
+      }
+    >
+      {state.status === 'error' && offline ? (
+        <OfflineNotice />
+      ) : state.status === 'error' ? (
+        <Alert type="error" header={<AlertHeading>Couldn&apos;t load Cost Explorer</AlertHeading>}>
+          {state.error?.message ?? 'The AWS cost query failed. Adjust the report or try again.'}
+        </Alert>
+      ) : null}
+
+      {phone ? (
+        <SpaceBetween size="l">
+          <ExpandableSection variant="container" headerText="Report parameters" defaultExpanded={false}>
+            {parameters}
+          </ExpandableSection>
+          {report}
+        </SpaceBetween>
+      ) : (
+      <div className={parametersVisible ? styles.withSidebar : styles.layout}>
+        {report}
 
         {/* Tap-outside scrim for the drawer; hidden at the sidebar width. */}
         {parametersVisible ? (
@@ -346,21 +384,10 @@ function NativeCostExplorerDashboard() {
               onClick={() => setParametersVisible(false)}
             />
           </div>
-          <ReportParameters
-            initialRequest={initialRequest}
-            granularDataEnabled={false}
-            compact
-            onApply={run}
-            savedReports={reports}
-            reportsLoading={reportsLoading}
-            reportsError={reportsError}
-            onSaveReport={saveReport}
-            onDeleteReport={deleteReport}
-            chartStyle={chartStyle}
-            onChartStyleChange={changeChartStyle}
-          />
+          {parameters}
         </aside>
       </div>
+      )}
     </PageShell>
   );
 }
