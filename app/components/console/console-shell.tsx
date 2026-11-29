@@ -10,6 +10,7 @@ import TopNavigation, { type TopNavigationProps } from '@cloudscape-design/compo
 import { useIsPhone } from '@/frontend/lib/device';
 import { DEFAULT_DASHBOARD_HREF } from '@/frontend/lib/dashboard-routes';
 import { BottomTabs } from './bottom-tabs';
+import { TOP_NAVIGATION_BACKGROUND } from './console-theme';
 import { shouldHandleClientSide, type FollowLike } from './follow';
 import { NAV_ITEMS, activeHrefFor, pageLabelFor } from './nav-model';
 import { ConsoleNotifications } from './notifications';
@@ -122,7 +123,10 @@ export function ConsoleShell({
 
   return (
     <div className={isPhone ? 'has-bottom-tabs' : undefined}>
-      <div id="console-top-navigation" style={{ position: 'sticky', top: 0, zIndex: 1002 }}>
+      <div
+        id="console-top-navigation"
+        style={{ position: 'sticky', top: 0, zIndex: 1002, backgroundColor: TOP_NAVIGATION_BACKGROUND }}
+      >
         <TopNavigation
           identity={{ href: '/', title: 'Cashight', logo: { src: '/icon.svg', alt: 'Cashight' }, onFollow: follow }}
           utilities={utilities}
