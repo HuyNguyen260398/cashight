@@ -63,7 +63,7 @@
   - `default function manifest(): MetadataRoute.Manifest`, emitted at `/manifest.webmanifest`;
   - `export const viewport: Viewport` in `app/layout.tsx`.
 
-- [ ] **Step 1: Write the failing tests.** In `app/__tests__/manifest.test.ts`:
+- [x] **Step 1: Write the failing tests.** In `app/__tests__/manifest.test.ts`:
 
 ```ts
 import manifest from '@/app/manifest';
@@ -93,16 +93,16 @@ it('sets iOS web-app metadata and safe-area viewport', () => {
 });
 ```
 
-- [ ] **Step 2: Run** `pnpm test app/__tests__/manifest.test.ts`. Expected: FAIL (`app/manifest` not found).
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run** `pnpm test app/__tests__/manifest.test.ts`. Expected: FAIL (`app/manifest` not found).
+- [x] **Step 3: Implement.**
   - `app/manifest.ts`: the values from Global Constraints, with icon `src`s under `/icons/`.
   - `scripts/generate-pwa-icons.mjs`: uses `sharp` (add it as a devDependency) to render `app/icon.svg`.
     - `any` icons: the full-bleed artwork at 192 and 512.
     - `maskable` icons: the artwork scaled to 80% and centred on a `#121212` square, at 192 and 512.
   - `package.json`: add `"icons:generate": "node scripts/generate-pwa-icons.mjs"`, run it, and commit the PNGs.
   - `app/layout.tsx`: add the `viewport` export and `metadata.appleWebApp`.
-- [ ] **Step 4: Run** `pnpm test app/__tests__/manifest.test.ts`, then `pnpm build && ls out/manifest.webmanifest out/icons`. Expected: PASS, and both paths listed.
-- [ ] **Step 5: Commit:** `feat(pwa): web app manifest, icons and iOS metadata`.
+- [x] **Step 4: Run** `pnpm test app/__tests__/manifest.test.ts`, then `pnpm build && ls out/manifest.webmanifest out/icons`. Expected: PASS, and both paths listed.
+- [x] **Step 5: Commit:** `feat(pwa): web app manifest, icons and iOS metadata`.
 
 ---
 
@@ -129,16 +129,16 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - `export function isInstalledPhoneApp(): boolean`: `(display-mode: standalone)` or `navigator.standalone === true`, **and** `(pointer: coarse)`. Returns `false` when `window` is undefined.
   - `export function isIosSafari(): boolean`: an iPhone/iPad user agent, not standalone. Used by Task 11.
 
-- [ ] **Step 1: Write the failing tests** (jsdom, with `window.matchMedia` stubbed by a helper that lets the test flip `matches` and fire `change`):
+- [x] **Step 1: Write the failing tests** (jsdom, with `window.matchMedia` stubbed by a helper that lets the test flip `matches` and fire `change`):
   - `useIsPhone` returns `false` on the server render and `true` after mount when the query matches.
   - It flips `true` → `false` when the stub fires `change` with `matches: false`. This is Review Focus 4.
   - `isInstalledPhoneApp()` is `true` only for standalone + coarse.
   - It is `false` for standalone + fine pointer (a desktop install), and `false` for a browser tab + coarse.
   - It is `true` for `navigator.standalone === true` + coarse.
-- [ ] **Step 2: Run** `pnpm test frontend/__tests__/device.test.tsx`. Expected: FAIL (module not found).
-- [ ] **Step 3: Implement** `frontend/lib/device.ts` with `useSyncExternalStore` over `matchMedia`, following `useIsClient` in `console-shell.tsx`.
-- [ ] **Step 4: Run** the same test. Expected: PASS.
-- [ ] **Step 5: Commit:** `feat(mobile): phone and installed-app device signals`.
+- [x] **Step 2: Run** `pnpm test frontend/__tests__/device.test.tsx`. Expected: FAIL (module not found).
+- [x] **Step 3: Implement** `frontend/lib/device.ts` with `useSyncExternalStore` over `matchMedia`, following `useIsClient` in `console-shell.tsx`.
+- [x] **Step 4: Run** the same test. Expected: PASS.
+- [x] **Step 5: Commit:** `feat(mobile): phone and installed-app device signals`.
 
 ---
 
@@ -157,7 +157,7 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - `getOidcManager()` uses `new WebStorageStateStore({ store: sessionStore() })`.
   - `signOut()` removes `oidc.user:*` keys from **both** storages before redirecting.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - **`oidc.test.ts`:**
     - with `isInstalledPhoneApp` mocked `true`, `WebStorageStateStore` is constructed with `{ store: window.localStorage }`;
     - with it `false`, the store is `window.sessionStorage`;
@@ -167,12 +167,12 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
     - with a user whose `expires_in` is 120 s, firing `visibilitychange` with `document.visibilityState = 'visible'` calls `signinSilent()` once;
     - with `expires_in` of 3600 s, it does not;
     - when `signinSilent` rejects, `removeUser()` is called and the context user becomes `null`.
-- [ ] **Step 2: Run** `pnpm test frontend/__tests__/oidc.test.ts frontend/__tests__/auth-provider.test.tsx`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run** `pnpm test frontend/__tests__/oidc.test.ts frontend/__tests__/auth-provider.test.tsx`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement.**
   - **`oidc.ts`:** add `sessionStore()`. Run a one-time migration before constructing the manager: copy every `oidc.user:*` key from `sessionStorage` to `localStorage` when installed and absent there. Make `signOut()` clear both stores.
   - **`auth-provider.tsx`:** add a `visibilitychange` listener in the existing effect. On `visible`, call `manager.getUser()`. If the user is `null`, do nothing; if `expires_in < 300`, run the same renew-or-remove path as on mount. Remove the listener on cleanup.
-- [ ] **Step 4: Run** the same tests, then `pnpm test frontend`. Expected: all PASS.
-- [ ] **Step 5: Commit:** `feat(auth): remember sign-in for the installed phone app, refresh on resume`.
+- [x] **Step 4: Run** the same tests, then `pnpm test frontend`. Expected: all PASS.
+- [x] **Step 5: Commit:** `feat(auth): remember sign-in for the installed phone app, refresh on resume`.
 
 ---
 
@@ -191,7 +191,7 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - It runs the file in `node:vm` with a fake `self` (an `addEventListener` registry, `skipWaiting`, `clients.claim`), an in-memory `caches` (`open`/`match`/`put`/`keys`/`delete`) and a stubbed `fetch`.
   - It returns `{ dispatchFetch(request): Promise<Response | 'passthrough'>, dispatchInstall(), dispatchActivate(), caches }`.
 
-- [ ] **Step 1: Write the failing tests** in `service-worker.test.ts`, each loading `public/sw.js`. The test names are the assertions:
+- [x] **Step 1: Write the failing tests** in `service-worker.test.ts`, each loading `public/sw.js`. The test names are the assertions:
   - `passes through cross-origin requests (API, S3, Cognito)`: `https://api.cashight.nghuy.link/dashboard` → `'passthrough'`, and nothing written to `caches`.
   - `passes through non-GET same-origin requests`.
   - `serves /_next/static/* cache-first and stores misses`: the second fetch is served without calling `fetch`.
@@ -201,10 +201,10 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - `install pre-caches / and /offline/`.
   - `activate deletes other cashight-shell-* caches but keeps unrelated caches`.
   - `SKIP_WAITING message calls skipWaiting`.
-- [ ] **Step 2: Run** `pnpm test frontend/__tests__/service-worker.test.ts`. Expected: FAIL (file missing).
-- [ ] **Step 3: Implement `public/sw.js`.** A navigation is `request.mode === 'navigate'`. Only `response.ok` responses are cached.
-- [ ] **Step 4: Run** the same test. Expected: PASS.
-- [ ] **Step 5: Commit:** `feat(pwa): service worker caching the app shell only`.
+- [x] **Step 2: Run** `pnpm test frontend/__tests__/service-worker.test.ts`. Expected: FAIL (file missing).
+- [x] **Step 3: Implement `public/sw.js`.** A navigation is `request.mode === 'navigate'`. Only `response.ok` responses are cached.
+- [x] **Step 4: Run** the same test. Expected: PASS.
+- [x] **Step 5: Commit:** `feat(pwa): service worker caching the app shell only`.
 
 ---
 
@@ -230,7 +230,7 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - **`<ServiceWorkerRegistration />`** registers `/sw.js` in production. When `registration.waiting` exists, or an `installing` worker reaches `installed` while a controller exists, it calls `notify({ id: 'sw-update', type: 'info', persistent: true, content: 'A new version of Cashight is available.', action: { text: 'Reload', onClick } })`. `onClick` posts `SKIP_WAITING`, then reloads on `controllerchange`.
   - **Deploy:** `sw.js` and `manifest.webmanifest` get `Cache-Control: no-cache`. The invalidation paths gain `/sw.js`, `/manifest.webmanifest`, `/offline/*` and `/aws/*`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - **`stamp-sw.test.ts`:** stamping a temp `sw.js` replaces every `__BUILD_ID__` with `abc123`. A file without the placeholder throws `/placeholder/`.
   - **`notifications` (extend the existing console tests):** a `persistent` info item is still present after `vi.advanceTimersByTime(6000)`, and its action button calls `onClick`.
   - **`service-worker-registration.test.tsx`:**
@@ -238,10 +238,10 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
     - with it stubbed to `production` and a fake registration whose `waiting` is set, the `sw-update` notice is emitted;
     - clicking Reload posts `{ type: 'SKIP_WAITING' }` to the waiting worker.
   - **`deploy-frontend` (unit-test its `classify` and a new exported `cacheControlFor(path)`):** `cacheControlFor('sw.js') === 'no-cache'` and `cacheControlFor('manifest.webmanifest') === 'no-cache'`. `cacheControlFor('icons/icon-192.png') === 'public, max-age=60'`. The invalidation list contains `/sw.js` and `/aws/*`.
-- [ ] **Step 2: Run** `pnpm test scripts app/__tests__/service-worker-registration.test.tsx app/__tests__/console-shell.test.tsx`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement** the interfaces above. Export `cacheControlFor` and `INVALIDATION_PATHS` from `scripts/deploy-frontend.mjs` without changing its CLI behaviour; guard `main()` so it doesn't run on import.
-- [ ] **Step 4: Run** the same tests, then `pnpm build && grep -c __BUILD_ID__ out/sw.js`. Expected: PASS, and `0`.
-- [ ] **Step 5: Commit:** `feat(pwa): stamp each build into the worker and offer an update reload`.
+- [x] **Step 2: Run** `pnpm test scripts app/__tests__/service-worker-registration.test.tsx app/__tests__/console-shell.test.tsx`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement** the interfaces above. Export `cacheControlFor` and `INVALIDATION_PATHS` from `scripts/deploy-frontend.mjs` without changing its CLI behaviour; guard `main()` so it doesn't run on import.
+- [x] **Step 4: Run** the same tests, then `pnpm build && grep -c __BUILD_ID__ out/sw.js`. Expected: PASS, and `0`.
+- [x] **Step 5: Commit:** `feat(pwa): stamp each build into the worker and offer an update reload`.
 
 ---
 
@@ -259,14 +259,14 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - **`app/offline/page.tsx`:** static, needs no auth. Cloudscape `ContentLayout` with header "You're offline", the body "Cashight needs a connection to load your data.", and a "Retry" `Button` that calls `location.reload()`.
   - **`<OfflineNotice />`:** an `Alert type="warning"` with the same copy, rendered in place of a page's error when `navigator.onLine === false`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - the offline page renders the exact header and body copy, and Retry calls a stubbed `location.reload`;
   - a page error branch with `navigator.onLine` stubbed `false` renders the `OfflineNotice` copy, not the generic error;
   - with `onLine` `true`, it renders the generic error, unchanged.
-- [ ] **Step 2: Run** `pnpm test app/__tests__/offline.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Make sure `/offline/` is not wrapped by the auth guard in `app/components/nav.tsx`.
-- [ ] **Step 4: Run** `pnpm test app`. Expected: PASS.
-- [ ] **Step 5: Commit:** `feat(pwa): offline page and offline-aware error states`.
+- [x] **Step 2: Run** `pnpm test app/__tests__/offline.test.tsx`. Expected: FAIL.
+- [x] **Step 3: Implement.** Make sure `/offline/` is not wrapped by the auth guard in `app/components/nav.tsx`.
+- [x] **Step 4: Run** `pnpm test app`. Expected: PASS.
+- [x] **Step 5: Commit:** `feat(pwa): offline page and offline-aware error states`.
 
 ---
 
@@ -293,16 +293,16 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - **CSS:** `.has-bottom-tabs` pads the content bottom by `calc(56px + env(safe-area-inset-bottom))`. The tab bar pads by `env(safe-area-inset-bottom)`; the top navigation pads by `env(safe-area-inset-top)`.
   - **`<AwsPageSwitch />`:** a Cloudscape `SegmentedControl` with only the enabled pages, rendered only on phones when both are enabled.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - **`tabsFor`:** both flags on gives 4 tabs ending with `aws` → `/aws/cost-explorer/`. Only invoice on → `aws` → `/aws/billing-invoice/`. Both off gives 3 tabs, with no `aws` (Review Focus 5).
   - **`activeTabFor`:** each route above, plus `/aws/billing-invoice/` → `aws`.
   - **Shell, phone** (matchMedia stub matches): renders `nav[aria-label="Primary"]` and does not render `[data-testid="console-side-navigation"]`. On `/?bank=VIB`, the Banks link href is `/?bank=VIB`.
   - **Shell, desktop:** renders the side navigation and no `Primary` nav. The existing `console-shell.test.tsx` passes unchanged.
   - **`AwsPageSwitch`:** both enabled → 2 options; one enabled → renders nothing.
-- [ ] **Step 2: Run** `pnpm test app/__tests__/bottom-tabs.test.tsx app/__tests__/console-shell.test.tsx`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement** the interfaces above. Clicks go through the shell's existing `follow`, so the Next router handles them client-side.
-- [ ] **Step 4: Run** the same tests. Expected: PASS.
-- [ ] **Step 5: Commit:** `feat(mobile): bottom tab bar and AWS page switch on phones`.
+- [x] **Step 2: Run** `pnpm test app/__tests__/bottom-tabs.test.tsx app/__tests__/console-shell.test.tsx`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement** the interfaces above. Clicks go through the shell's existing `follow`, so the Next router handles them client-side.
+- [x] **Step 4: Run** the same tests. Expected: PASS.
+- [x] **Step 5: Commit:** `feat(mobile): bottom tab bar and AWS page switch on phones`.
 
 ---
 
@@ -344,7 +344,7 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
 
     On desktop it renders the unchanged `Table`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - **`card-list.test.tsx`:**
     - items in two dates render two group headers, in order, with the right cards under each;
     - an empty list renders `empty`;
@@ -353,10 +353,10 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
     - phone: a credit of `-519020` renders in a card with the success colour class, and no `table` element exists;
     - phone: choosing "Amount: Highest" in `SortSelect` reorders the cards;
     - desktop: the existing assertions pass unchanged.
-- [ ] **Step 2: Run** `pnpm test app/__tests__/card-list.test.tsx app/__tests__/transactions-table.test.tsx`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement** the interfaces above.
-- [ ] **Step 4: Run** the same tests. Expected: PASS.
-- [ ] **Step 5: Commit:** `feat(mobile): card list, with transactions grouped by day on phones`.
+- [x] **Step 2: Run** `pnpm test app/__tests__/card-list.test.tsx app/__tests__/transactions-table.test.tsx`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement** the interfaces above.
+- [x] **Step 4: Run** the same tests. Expected: PASS.
+- [x] **Step 5: Commit:** `feat(mobile): card list, with transactions grouped by day on phones`.
 
 ---
 
@@ -379,11 +379,11 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - **Invoice services:** title = service; amount = cost.
   - **Shared sorting.** Cost breakdown and both invoice tables move their sorting and paging into `useCollection`, keeping their current comparators (`byLabel`, `byTotal`) as `sortingComparator`. Table and cards then share one state; desktop output is unchanged.
 
-- [ ] **Step 1: Write the failing tests.** One phone case per table: it renders cards with the expected title and amount text, and no `table`. For invoice history, the delete action on a card calls the same handler as the desktop row action. Existing desktop tests stay unchanged.
-- [ ] **Step 2: Run** `pnpm test app`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement** the interfaces above.
-- [ ] **Step 4: Run** `pnpm test`. Expected: all PASS.
-- [ ] **Step 5: Commit:** `feat(mobile): statements, cost and invoice tables as cards on phones`.
+- [x] **Step 1: Write the failing tests.** One phone case per table: it renders cards with the expected title and amount text, and no `table`. For invoice history, the delete action on a card calls the same handler as the desktop row action. Existing desktop tests stay unchanged.
+- [x] **Step 2: Run** `pnpm test app`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement** the interfaces above.
+- [x] **Step 4: Run** `pnpm test`. Expected: all PASS.
+- [x] **Step 5: Commit:** `feat(mobile): statements, cost and invoice tables as cards on phones`.
 
 ---
 
@@ -408,7 +408,7 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - **`<IosInstallHint enabled />`:** a dismissible `Alert` reading "Install Cashight: tap Share, then Add to Home Screen". It shows only when `enabled && isIosSafari() && !isInstalledPhoneApp()` and `localStorage['cashight.iosInstallHint.dismissed']` is unset. Dismissing it sets that key.
   - **Mount:** on the dashboard with `enabled={IOS_INSTALL_HINT_ENABLED}`, a constant in `ios-install-hint.tsx`. Its value is `true`, or `false` if Task 2 recorded iOS sign-in as broken.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - **Hint:**
     - it shows for iOS Safari, not installed, not dismissed;
     - it is hidden when installed, when dismissed, on Android, or when `enabled={false}`;
@@ -416,10 +416,10 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
   - **Upload:** with coarse pointer, no "Drop" copy is rendered and the file input button remains.
   - **Cost Explorer:** phone renders the parameters inside a collapsed expandable section; desktop is unchanged.
   - **Dashboard:** phone renders the KPI container with 2 columns; desktop keeps its current column count. Add this to `app/__tests__/dashboard-layout.test.tsx`.
-- [ ] **Step 2: Run** `pnpm test app/__tests__/ios-install-hint.test.tsx app/__tests__/upload-dropzone.test.tsx app/__tests__/cost-explorer-parameters.test.tsx`. Expected: the new cases FAIL.
-- [ ] **Step 3: Implement** the interfaces above. Set `IOS_INSTALL_HINT_ENABLED` from Task 2's recorded outcome.
-- [ ] **Step 4: Run** `pnpm test`. Expected: PASS.
-- [ ] **Step 5: Commit:** `feat(mobile): phone-width pass for upload, Cost Explorer and inputs; iOS install hint`.
+- [x] **Step 2: Run** `pnpm test app/__tests__/ios-install-hint.test.tsx app/__tests__/upload-dropzone.test.tsx app/__tests__/cost-explorer-parameters.test.tsx`. Expected: the new cases FAIL.
+- [x] **Step 3: Implement** the interfaces above. Set `IOS_INSTALL_HINT_ENABLED` from Task 2's recorded outcome.
+- [x] **Step 4: Run** `pnpm test`. Expected: PASS.
+- [x] **Step 5: Commit:** `feat(mobile): phone-width pass for upload, Cost Explorer and inputs; iOS install hint`.
 
 ---
 
@@ -429,14 +429,16 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
 - Modify: `playwright.config.ts` (add a `mobile` project using `devices['iPhone 13']` and `devices['Pixel 7']`)
 - Create: `tests/e2e/mobile.spec.ts`
 
-- [ ] **Step 1: Write the e2e specs** (mobile project; local dev server with the auth bypass):
+- [x] **Step 1: Write the e2e specs** (mobile project; local dev server with the auth bypass):
   - bottom tabs are visible and reach all four pages;
   - the Banks tab keeps `?bank=VIB`;
   - transactions render as cards grouped by day;
   - no horizontal scroll on the dashboard (`document.documentElement.scrollWidth <= innerWidth`);
   - the desktop project still shows the sidebar.
-- [ ] **Step 2: Run** `pnpm test:e2e --project=mobile` and then the default project. Expected: all pass, and the desktop specs are unchanged.
-- [ ] **Step 3: Run the full checks:** `pnpm test`, `pnpm tsc --noEmit`, `pnpm lint`, `pnpm build`, and `cd terraform && terraform test`. Expected: all green, Terraform 62/62. Open the PR into `main`, listing spec acceptance items 1–11 as a checklist.
+- [x] **Step 2: Run** `pnpm test:e2e --project=mobile` and then the default project. Expected: all pass, and the desktop specs are unchanged.
+  - *Result (2026-11-29, on `main` at 8f9f90b):* 38 passed, 3 skipped, 1 failed. All 10 mobile cases pass on `mobile` (Pixel 7) and `mobile-iphone`. The one failure is `visual-settings.spec.ts:52`, which expects `Open Sans` while the installed Cloudscape uses `Amazon Ember`. It fails the same way at a467fd4, before the PWA merge, so it predates this plan.
+- [x] **Step 3: Run the full checks:** `pnpm test`, `pnpm tsc --noEmit`, `pnpm lint`, `pnpm build`, and `cd terraform && terraform test`. Expected: all green, Terraform 62/62. Open the PR into `main`, listing spec acceptance items 1–11 as a checklist.
+  - *Result:* CI on PR #164 ran test, tsc, lint and build, all green. `terraform test` run locally on 2026-11-29: 62 passed, 0 failed. PR #164 was merged into `main`.
 - [ ] **Step 4: Verify on the devices after deploy** (manual, both phones):
   1. Lighthouse shows the app as installable.
   2. Install, launch standalone, sign in.
