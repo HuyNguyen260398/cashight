@@ -55,6 +55,9 @@ Cashight is a **static SPA plus serverless microservices**. The Next.js app is a
 
 > The diagram above is generated from [`docs/diagrams/build.mjs`](docs/diagrams/build.mjs); the editable source is
 > [`docs/diagrams/cashight-aws-architecture.drawio`](docs/diagrams/cashight-aws-architecture.drawio).
+>
+> More focused views — system overview, upload pipeline, read path and CI/CD — live in
+> [`docs/diagrams/architecture-views.md`](docs/diagrams/architecture-views.md).
 
 ```
 PDF upload (browser SPA)
