@@ -74,6 +74,15 @@ describe('ConsoleShell', () => {
     expect(screen.queryByText(/amazon|aws console/i)).not.toBeInTheDocument();
   });
 
+  it('paints the top bar wrapper so the status-bar inset is not see-through', () => {
+    // Installed on iOS (black-translucent), the wrapper's safe-area padding sits
+    // under the status bar; without a background, scrolled content shows there.
+    renderShell();
+    const wrapper = document.getElementById('console-top-navigation');
+    expect(wrapper).not.toBeNull();
+    expect(wrapper!.style.backgroundColor).toBe('rgb(18, 18, 18)');
+  });
+
   it('marks the bank leaf from ?bank= on /', () => {
     pathname = '/';
     search = 'bank=VIB&period=month&year=2026&month=7';

@@ -39,6 +39,12 @@ const c = {
   accentHover: { light: '#0a4fb8', dark: '#8ab6ff' },
 };
 
+/**
+ * The top bar's colour in both modes. The shell paints its sticky wrapper with
+ * it too, so the safe-area padding under an iOS status bar is not see-through.
+ */
+export const TOP_NAVIGATION_BACKGROUND = c.canvas.dark;
+
 export const consoleTheme: Theme = {
   tokens: {
     // ── Typography ─────────────────────────────────────────────────────────
@@ -190,7 +196,7 @@ export const consoleTheme: Theme = {
     // dark page by a hairline (globals.css).
     'top-navigation': {
       tokens: {
-        colorBackgroundContainerContent: c.canvas.dark,
+        colorBackgroundContainerContent: TOP_NAVIGATION_BACKGROUND,
         colorTextTopNavigationTitle: c.heading.dark,
         colorTextInteractiveDefault: c.text.dark,
         colorTextInteractiveHover: c.heading.dark,
