@@ -51,6 +51,12 @@ body.awsui-dark-mode #console-top-navigation {
   border-block-end: 1px solid #2b2b2b;
 }
 
+/* Overview KPI amounts never break between digit groups (kpi-cards.tsx). */
+.kpi-amount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
