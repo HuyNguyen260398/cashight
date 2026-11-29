@@ -83,3 +83,45 @@ jobs:
           path: out/
           retention-days: 30
           if-no-files-found: error
+
+  # Playwright against the local stack (scripts/dev-server.ts + next dev with
+  # the auth bypass): no AWS, no secrets. Runs beside `app`; because it is in
+  # the same workflow, a failure fails the CI run, and Application Deploy only
+  # deploys from a successful CI run.
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Every project runs on Chromium (the iPhone profile emulates the device
+      # on Chromium), so WebKit and Firefox are not installed.
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright
+        run: pnpm test:e2e
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-results-${{ github.sha }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
