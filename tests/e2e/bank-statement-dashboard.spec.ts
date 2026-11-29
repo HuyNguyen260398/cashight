@@ -7,13 +7,14 @@ const tpb = { ...base, statementId: '2026-07-1111', bank: 'TPBank', cardLast4: '
 const vib = { ...base, statementId: '2026-06-2222', bank: 'VIB', cardLast4: '2222', statementDate: '2026-06-01', totalSpend: 200 };
 
 async function fixture(page: Page, options: { empty?: boolean; missingId?: boolean } = {}) {
-  const state = { items: options.empty ? [] : [tpb, vib], failHistory: false, failDelete: false, dashboardRequests: 0, uploadBank: 'VIB', uploadMonth: 8, amount: 300, conflict: false };
+  const state = { items: options.empty ? [] : [tpb, vib], failHistory: false, failDelete: false, dashboardRequests: 0, apiRequests: 0, uploadBank: 'VIB', uploadMonth: 8, amount: 300, conflict: false };
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error' && !message.text().includes('status of 503') && !message.text().includes('status of 403')) errors.push(message.text()); });
   await page.route(`${API_URL}/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    state.apiRequests++;
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 });
     if (path === '/statements') {
       if (state.failHistory) return route.fulfill({ status: 503, json: { error: 'offline' } });
@@ -61,7 +62,11 @@ async function fixture(page: Page, options: { empty?: boolean; missingId?: boole
   return { state, errors };
 }
 
-async function upload(page: Page) {
+// The file input is in the server-rendered HTML before React hydrates; a file
+// set then is dropped (seen on the slower CI runner). Pages fetch from a
+// useEffect, so any API request means hydration has finished.
+async function upload(page: Page, state: { apiRequests: number }) {
+  await expect.poll(() => state.apiRequests).toBeGreaterThan(0);
   await page.getByLabel('Statement PDF').setInputFiles({ name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: PDF });
 }
 
@@ -90,7 +95,7 @@ test('bank pages keep history isolated, retain links, and support mobile/light/d
 test('follows a cross-bank upload, refreshes same-month overwrite, and deletes without navigation', async ({ page }) => {
   const { state, errors } = await fixture(page);
   await page.goto('/?bank=TPBank&period=month&year=2026&month=7');
-  await upload(page);
+  await upload(page, state);
   await expect(page).toHaveURL(/bank=VIB&period=month&year=2026&month=8/);
   const history = page.locator('#statement-history');
   await expect(history.getByRole('link', { name: '2026-08' })).toBeVisible();
@@ -98,7 +103,7 @@ test('follows a cross-bank upload, refreshes same-month overwrite, and deletes w
   const requests = state.dashboardRequests;
   state.amount = 900;
   state.conflict = true;
-  await upload(page);
+  await upload(page, state);
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: /overwrite|replace/i }).click();
   await expect(history.getByRole('row').filter({ hasText: '2026-08' })).toContainText('900');
@@ -144,10 +149,10 @@ test('a #statement-upload bookmark scrolls the upload section into view below th
 });
 
 test('allows a first upload from an empty bank and keeps saved status when completion metadata lacks an ID', async ({ page }) => {
-  await fixture(page, { empty: true, missingId: true });
+  const { state } = await fixture(page, { empty: true, missingId: true });
   await page.goto('/?bank=VIB');
   await expect(page.getByText('No VIB statements uploaded yet')).toBeVisible();
-  await upload(page);
+  await upload(page, state);
   await expect(page.getByRole('button', { name: 'Refresh saved statement' })).toBeVisible();
   await expect(page.locator('#statement-history').getByRole('link', { name: '2026-08' })).toBeVisible();
   await expect(page).toHaveURL(/\?bank=VIB$/);
@@ -161,7 +166,7 @@ test('allows a first upload from an empty bank and keeps saved status when compl
 
 
 test('does not navigate away from a new bank when an older upload finishes', async ({ page }) => {
-  await fixture(page);
+  const { state } = await fixture(page);
   let release!: () => void;
   let started!: () => void;
   const polling = new Promise<void>((resolve) => { started = resolve; });
@@ -174,7 +179,7 @@ test('does not navigate away from a new bank when an older upload finishes', asy
     } } });
   });
   await page.goto('/?bank=TPBank&period=month&year=2026&month=7');
-  await upload(page);
+  await upload(page, state);
   await polling;
   await page.locator('[data-testid="console-side-navigation"]').getByRole('link', { name: 'VIB' }).click();
   await expect(page).toHaveURL(/bank=VIB.*month=6/);
@@ -186,10 +191,10 @@ test('does not navigate away from a new bank when an older upload finishes', asy
 });
 
 test('opens the first successfully uploaded statement from an empty bank', async ({ page }) => {
-  await fixture(page, { empty: true });
+  const { state } = await fixture(page, { empty: true });
   await page.goto('/?bank=VIB');
   await expect(page.getByText('No VIB statements uploaded yet')).toBeVisible();
-  await upload(page);
+  await upload(page, state);
   await expect(page).toHaveURL(/bank=VIB&period=month&year=2026&month=8/);
   await expect(page.locator('#statement-history').getByRole('link', { name: '2026-08' })).toBeVisible();
 });
