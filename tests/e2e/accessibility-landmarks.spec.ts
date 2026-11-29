@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockBankApi } from './fixtures/bank-api';
 
 // AppLayout renders the page's <main>; pages inside the shell must not add a
 // second one. Highcharts must also have its accessibility module, or every
@@ -13,6 +14,9 @@ for (const [name, url, chartLabel] of [
     page.on('console', (message) => {
       if (message.text().includes('Highcharts warning')) warnings.push(message.text());
     });
+    // The bank dashboard needs statements; fake them rather than rely on the
+    // local data store. The AWS pages use the stack's synthetic data.
+    if (url.startsWith('/?bank=')) await mockBankApi(page);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(url);
     await expect(page.getByRole('heading', { name: chartLabel }).first()).toBeVisible();

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_BANK } from '@cashight/domain/banks';
+import { mockBankApi } from './fixtures/bank-api';
 
 function captureBrowserErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -62,6 +63,7 @@ test.describe('dashboard navigation', () => {
 
   test('replaces the side navigation with a bottom tab bar on phones', async ({ page }) => {
     const errors = captureBrowserErrors(page);
+    await mockBankApi(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/aws/billing-invoice/');
 
