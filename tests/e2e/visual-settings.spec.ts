@@ -48,7 +48,14 @@ test.describe('visual settings', () => {
     const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(background).not.toBe('rgb(255, 255, 255)');
     expect(background).not.toBe('rgba(0, 0, 0, 0)');
+    // Cloudscape's global styles must reach pages outside the shell too. Compare
+    // against a shell page rather than naming a font: Cloudscape changes its
+    // font stack between releases (Open Sans, then Amazon Ember).
     const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
-    expect(font).toContain('Open Sans');
+    await page.goto('/aws/billing-invoice/');
+    await expect(page.locator('[data-testid="console-side-navigation"]')).toBeVisible();
+    const shellFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+    expect(font).toBe(shellFont);
+    expect(font).not.toMatch(/^(serif|"?Times)/);
   });
 });
