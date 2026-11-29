@@ -8,6 +8,21 @@ import { useIsPhone } from '@/frontend/lib/device';
 import type { AggregatedView } from '@/lib/aggregations';
 import { formatDate, formatVND } from '@/lib/format';
 
+/**
+ * An amount, unbreakable, then the currency sign. formatVND joins them with a
+ * no-break space; a normal space here lets a narrow column wrap the ₫ sign
+ * rather than the digits (which otherwise broke as "24.98 / 2.379 / ₫").
+ */
+function KpiValue({ value }: { value: string }) {
+  const at = value.lastIndexOf('\u00a0');
+  if (at === -1) return <span className="kpi-amount">{value}</span>;
+  return (
+    <>
+      <span className="kpi-amount">{value.slice(0, at)}</span> {value.slice(at + 1)}
+    </>
+  );
+}
+
 export function KpiCards({ view }: { view: AggregatedView }) {
   const phone = useIsPhone();
   const { totals, byCategory, latestStatement } = view;
@@ -37,7 +52,18 @@ export function KpiCards({ view }: { view: AggregatedView }) {
         {cards.map((card) => (
           <div key={card.title}>
             <Box variant="awsui-key-label">{card.title}</Box>
-            <Box variant="awsui-value-large">{card.value}</Box>
+            {/* awsui-value-large is 42px: on a phone's half-width column even an
+                eight-digit amount does not fit, so phones use the 18px heading, where
+                one still fits on a line with its ₫ sign. */}
+            {phone ? (
+              <Box fontSize="heading-m" fontWeight="bold">
+                <KpiValue value={card.value} />
+              </Box>
+            ) : (
+              <Box variant="awsui-value-large">
+                <KpiValue value={card.value} />
+              </Box>
+            )}
             <Box variant="small" display="block" color="text-body-secondary">
               {card.helper}
             </Box>
