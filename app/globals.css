@@ -51,6 +51,22 @@ body.awsui-dark-mode #console-top-navigation {
   border-block-end: 1px solid #2b2b2b;
 }
 
+/* Phone filter bar on the bank dashboard (bank-statement-dashboard.tsx):
+   bank and period-type selects as equal halves, then the period stepper
+   across the full width with its arrows at the edges. */
+.period-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.period-filters__stepper {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+}
+
 /* Overview KPI amounts never break between digit groups (kpi-cards.tsx). */
 .kpi-amount {
   white-space: nowrap;

@@ -6,6 +6,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import createWrapper from '@cloudscape-design/components/test-utils/dom';
+
 import { PeriodSelector } from '@/app/components/period-selector';
 
 const push = vi.fn();
@@ -81,5 +83,38 @@ describe('PeriodSelector', () => {
   it('marks the current period type as pressed', () => {
     render(<PeriodSelector current={{ type: 'month', year: 2026, month: 7 }} />);
     expect(screen.getByRole('button', { name: 'Month' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  // On phones the segmented control collapsed into a select with a visible
+  // "Period type" label, so the bank and period dropdowns did not line up.
+  describe('phone layout', () => {
+    it('renders the period type as an unlabelled select, named only for assistive tech', () => {
+      const { container } = render(<PeriodSelector current={{ type: 'year', year: 2026 }} layout="phone" />);
+      const select = createWrapper(container).findSelect()!;
+      expect(select).not.toBeNull();
+      expect(select.findTrigger().getElement()).toHaveTextContent('Year');
+      expect(screen.queryByText('Period type', { ignore: '[hidden], script, style' })).toBeNull();
+      expect(screen.getAllByLabelText('Period type').length).toBeGreaterThan(0);
+    });
+
+    it('puts the stepper in its own full-width row', () => {
+      const { container } = render(<PeriodSelector current={{ type: 'year', year: 2026 }} layout="phone" />);
+      const stepper = container.querySelector('.period-filters__stepper')!;
+      expect(stepper).not.toBeNull();
+      expect(stepper).toHaveTextContent('2026');
+      expect(stepper.querySelector('[aria-label="Previous period"]')).not.toBeNull();
+      expect(stepper.querySelector('[aria-label="Next period"]')).not.toBeNull();
+    });
+
+    it('switches period type from the select and keeps the bank', async () => {
+      const { container } = render(<PeriodSelector current={{ type: 'month', year: 2026, month: 7 }} layout="phone" />);
+      const select = createWrapper(container).findSelect()!;
+      select.openDropdown();
+      select.selectOptionByValue('quarter');
+      const url = new URLSearchParams(push.mock.calls[0][0].split('?')[1]);
+      expect(url.get('period')).toBe('quarter');
+      expect(url.get('quarter')).toBe('3');
+      expect(url.get('bank')).toBe('VIB');
+    });
   });
 });

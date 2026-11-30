@@ -13,6 +13,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { DEFAULT_BANK, bankShortName, parseBankFromSearch } from '@/lib/banks';
+import { useIsPhone } from '@/frontend/lib/device';
 import { parsePeriodFromSearch } from '@/lib/period';
 import type { UploadJob } from '@/frontend/api/contracts';
 import { useBankStatements } from '@/frontend/hooks/use-bank-statements';
@@ -74,6 +75,7 @@ export function BankStatementDashboard() {
 
 function BankDashboardContent() {
   const offline = useIsOffline();
+  const phone = useIsPhone();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const router = useRouter();
@@ -156,10 +158,12 @@ function BankDashboardContent() {
             variant="h1"
             description="Upload monthly statements and review your spending, installments, and merchants."
             actions={
-              <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-                <BankSelector current={effectiveBank ?? DEFAULT_BANK} available={view?.availableBanks ?? []} />
-                <PeriodSelector current={spec} />
-              </SpaceBetween>
+              phone ? undefined : (
+                <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+                  <BankSelector current={effectiveBank ?? DEFAULT_BANK} available={view?.availableBanks ?? []} />
+                  <PeriodSelector current={spec} />
+                </SpaceBetween>
+              )
             }
           >
             {effectiveBank ? `${bankShortName(effectiveBank)} bank statements` : 'Bank statements'}
@@ -167,6 +171,14 @@ function BankDashboardContent() {
         }
       >
         <SpaceBetween size="l">
+          {/* Header actions sit between the title and its description on a
+              phone; a filter bar of its own keeps them together and aligned. */}
+          {phone && (
+            <div className="period-filters" role="group" aria-label="Statement filters">
+              <BankSelector current={effectiveBank ?? DEFAULT_BANK} available={view?.availableBanks ?? []} />
+              <PeriodSelector current={spec} layout="phone" />
+            </div>
+          )}
           <IosInstallHint enabled={IOS_INSTALL_HINT_ENABLED} />
           <section id="statement-upload" aria-label="Upload statement" className="console-anchor">
             <UploadDropzone bank={effectiveBank ?? undefined} onSucceeded={handleUploadSucceeded} />

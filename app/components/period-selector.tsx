@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import SegmentedControl from '@cloudscape-design/components/segmented-control';
+import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import {
   previousPeriod,
@@ -14,7 +15,26 @@ import {
   type PeriodType,
 } from '@/lib/period';
 
-export function PeriodSelector({ current }: { current: PeriodSpec }) {
+const PERIOD_TYPES: ReadonlyArray<{ id: PeriodType; text: string }> = [
+  { id: 'month', text: 'Month' },
+  { id: 'quarter', text: 'Quarter' },
+  { id: 'year', text: 'Year' },
+];
+
+/**
+ * `inline` (desktop, page header): segmented control and stepper in one row.
+ * `phone`: a period-type select and a full-width stepper, rendered as two
+ * cells of the parent's `.period-filters` grid beside the bank select. The
+ * segmented control collapses to a select with a visible "Period type" label
+ * on narrow screens, which left it misaligned with the unlabelled bank select.
+ */
+export function PeriodSelector({
+  current,
+  layout = 'inline',
+}: {
+  current: PeriodSpec;
+  layout?: 'inline' | 'phone';
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -62,34 +82,58 @@ export function PeriodSelector({ current }: { current: PeriodSpec }) {
     }
   }
 
+  const previous = (
+    <Button
+      variant="icon"
+      iconName="angle-left"
+      ariaLabel="Previous period"
+      onClick={() => setPeriod(previousPeriod(current))}
+    />
+  );
+  const next = (
+    <Button
+      variant="icon"
+      iconName="angle-right"
+      ariaLabel="Next period"
+      onClick={() => setPeriod(nextPeriod(current))}
+    />
+  );
+
+  if (layout === 'phone') {
+    const selected = PERIOD_TYPES.find((option) => option.id === current.type)!;
+    return (
+      <>
+        <Select
+          ariaLabel="Period type"
+          selectedOption={{ value: selected.id, label: selected.text }}
+          options={PERIOD_TYPES.map((option) => ({ value: option.id, label: option.text }))}
+          onChange={({ detail }) => setPeriod(toType(detail.selectedOption.value as PeriodType))}
+        />
+        <div className="period-filters__stepper">
+          {previous}
+          <Box fontWeight="bold" textAlign="center">
+            {periodLabel(current)}
+          </Box>
+          {next}
+        </div>
+      </>
+    );
+  }
+
   return (
     <SpaceBetween direction="horizontal" size="xs" alignItems="center">
       <SegmentedControl
         label="Period type"
         selectedId={current.type}
-        options={[
-          { id: 'month', text: 'Month' },
-          { id: 'quarter', text: 'Quarter' },
-          { id: 'year', text: 'Year' },
-        ]}
+        options={[...PERIOD_TYPES]}
         onChange={({ detail }) => setPeriod(toType(detail.selectedId as PeriodType))}
       />
       <SpaceBetween direction="horizontal" size="xxs" alignItems="center">
-        <Button
-          variant="icon"
-          iconName="angle-left"
-          ariaLabel="Previous period"
-          onClick={() => setPeriod(previousPeriod(current))}
-        />
+        {previous}
         <Box fontWeight="bold" textAlign="center" display="inline-block">
           <span style={{ display: 'inline-block', minWidth: 96 }}>{periodLabel(current)}</span>
         </Box>
-        <Button
-          variant="icon"
-          iconName="angle-right"
-          ariaLabel="Next period"
-          onClick={() => setPeriod(nextPeriod(current))}
-        />
+        {next}
       </SpaceBetween>
     </SpaceBetween>
   );
