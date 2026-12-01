@@ -59,7 +59,7 @@
   Expected: you know the billing account ID and that **no other** zonal or Autopilot cluster uses it. If one does, stop and update spec §8 (cost +$73/month) before continuing.
 - [ ] **Step 2: Write `scripts/v2-gke/bootstrap-project.sh <project-id> <billing-account>`.** It is idempotent: create the project if missing (`gcloud projects create`), link billing (`gcloud billing projects link`), enable `cloudresourcemanager.googleapis.com` and `serviceusage.googleapis.com` (Terraform enables the rest), and print `gcloud auth application-default login` + `gcloud auth application-default set-quota-project <project-id>` as next steps. `set -euo pipefail`, shellcheck-clean, no secrets printed.
 - [ ] **Step 3: Run it.** Expected: `gcloud services list --enabled --project <id>` lists both APIs.
-- [ ] **Step 4: Write `terraform.tfvars.example`** with `project_id`, `admin_principal_arns` (unused by GKE, kept out), `github_repository = "HuyNguyen260398/cashight"`, `api_dns_live = false`, `enable_budget = false`, `billing_account = ""`.
+- [ ] **Step 4: Write `terraform.tfvars.example`** with `project_id`, `github_repository = "HuyNguyen260398/cashight"`, `api_dns_live = false`, `enable_budget = false`, `billing_account = ""`.
 - [ ] **Step 5: Commit.** `git commit -m "chore(v2-gke): project bootstrap script and tfvars example"`
 
 ### Task 1: Prices recomputed before anything is billed
@@ -195,7 +195,7 @@ resource "aws_route53_record" "cert_authorization" {
 - [ ] **Step 1: Write the failing tests** `tests/v2_gke.tftest.hcl` (mock `google`, `aws`, `kubernetes`; `override_data` for the remote state):
   - exactly one `google_container_cluster`, `enable_autopilot == true`, `release_channel[0].channel == "REGULAR"`;
   - a `run` with `release_channel = "EXTENDED"` (variable) is rejected by validation (`expect_failures = [var.release_channel]`);
-  - no `google_container_node_pool`, `google_compute_router_nat`, `google_compute_router` or `google_service_account_key` resources exist in the configuration (assert through a `local` list the root exposes for tests, as `terraform/v2-minimal/tests` does);
+  - no `google_container_node_pool`, `google_compute_router_nat`, `google_compute_router` or `google_service_account_key` resources exist in the configuration (`terraform/v2-minimal/tests/v2_minimal.tftest.hcl` asserts the same kind of absence through module outputs such as `managed_node_group_count == 0` and `length(nat_gateway_ids) == 1`; expose equivalent counts as outputs here);
   - the assume-role document has exactly two conditions, both `StringEquals`, with the `sub` and `aud` values above;
   - `aws_route53_record.api` has count 0 when `api_dns_live = false`;
   - the IAM policy attached to the role equals `module.api_access.policy_json`.
