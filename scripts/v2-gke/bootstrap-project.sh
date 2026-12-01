@@ -21,7 +21,11 @@ fi
 project=$1
 billing=$2
 
-if gcloud projects describe "$project" --format='value(projectId)' >/dev/null 2>&1; then
+# projects list exits 0 with empty output when the project is missing and
+# non-zero on a real error (auth, permission, network), which set -e turns
+# into a failure instead of a bogus create.
+found=$(gcloud projects list --filter="projectId=$project" --format='value(projectId)')
+if [ -n "$found" ]; then
   log "project $project exists"
 else
   log "creating project $project"

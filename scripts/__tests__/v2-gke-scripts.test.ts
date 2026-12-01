@@ -46,11 +46,11 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function stubGcloud({ projectExists = true, billingEnabled = true } = {}) {
+function stubGcloud({ projectExists = true, billingEnabled = true, lookupFails = false } = {}) {
   stub(
     'gcloud',
     `case "$*" in
-  "projects describe"*) ${projectExists ? 'echo cashight' : 'echo "ERROR: not found" >&2; exit 1'} ;;
+  "projects list"*) ${lookupFails ? 'echo "ERROR: PERMISSION_DENIED" >&2; exit 1' : projectExists ? 'echo cashight' : 'true'} ;;
   "billing projects describe"*) echo ${billingEnabled ? 'True' : 'False'} ;;
 esac
 exit 0`,
@@ -95,5 +95,15 @@ describe('bootstrap-project.sh', () => {
     expect(
       recorded().some((l) => l.includes('billing projects link cashight') && l.includes('AAAA-BBBB-CCCC')),
     ).toBe(true);
+  });
+
+  it('fails loudly, creating and changing nothing, when the project lookup errors', () => {
+    stubGcloud({ lookupFails: true });
+    const result = run(bootstrap, ['cashight', 'AAAA-BBBB-CCCC']);
+    expect(result.status).not.toBe(0);
+    const log = recorded();
+    expect(log.some((l) => l.includes('projects create'))).toBe(false);
+    expect(log.some((l) => l.includes('billing projects link'))).toBe(false);
+    expect(log.some((l) => l.includes('services enable'))).toBe(false);
   });
 });
