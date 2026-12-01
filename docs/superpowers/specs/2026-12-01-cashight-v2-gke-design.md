@@ -61,10 +61,9 @@ All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
 `cashight-v2` at `81999f2` (v2 minimal's go-live record).
 
 - Feature branches for this migration are created from `cashight-gke`, and
-  their pull requests target `cashight-gke`. Two exceptions, both additive
-  (§4.7): the CORS origin in `terraform/v2` goes into `cashight-v2` (then
-  merged forward), and the Cognito URLs in `terraform/cognito.tf` go into
-  `main`.
+  their pull requests target `cashight-gke`. One exception, additive (§4.7):
+  the CORS origin in `terraform/v2` goes into `cashight-v2` (then merged
+  forward). Nothing goes into `main`.
 - `v2-minimal-release.yaml` triggers only on pushes to `cashight-v2` and only
   when `V2_TARGET == 'minimal'`, which is not set again (§7). Nothing merged
   into `cashight-gke` affects `cashight-v2`.
@@ -113,15 +112,17 @@ All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
 
 - Moving any data. DynamoDB `cashight-v2`, the three S3 buckets, both SQS
   queues and their DLQs, Cognito, Route 53 and the existing ACM certificates
-  stay on AWS. The only edits to them are additive: the new origin in two
-  buckets' CORS rules and the new sign-in URLs on the Cognito SPA client
-  (§4.7).
+  stay on AWS. The only changes are additive: the new origin in two
+  buckets' CORS rules, and a new, dedicated Cognito app client on the shared
+  user pool (§4.7). v1's app clients are not touched.
 - Moving the web app's hosting off AWS. It gets a new CloudFront distribution
   on AWS; `cashight-v2.nghuy.link` and its distribution are not changed.
 - Moving the parse workers. They stay SQS-triggered Lambdas (minimal §4.4).
 - Changing v1's behaviour or the ephemeral full v2 platform
-  (`terraform/platform`). The one v1 file touched is `terraform/cognito.tf`,
-  for two additive URLs (§4.7).
+  (`terraform/platform`). No v1 file is touched; in particular
+  `terraform/cognito.tf` and `main`'s security-hardening test, which keeps
+  v2 redirects out of the production SPA client (commit `50acba8`), stay as
+  they are.
 - High availability, canary releases, GitOps, in-cluster telemetry (same as
   minimal §2).
 
@@ -140,7 +141,8 @@ All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
   parse queues, the worker Lambdas and `V2_TARGET`.
 - Two Terraform roots declaring the same worker Lambdas, or two workflows
   deploying them.
-- Any v1 sign-in URL removed or changed by the Cognito edit.
+- Any change to v1's Cognito app clients (`spa`, `dev`, `smoke`), or a
+  `cashight-gcp` redirect on any client other than the dedicated one.
 
 ## 3. Constraints
 
@@ -186,7 +188,8 @@ All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
 ```
 Browser ── cashight-gcp.nghuy.link (Route 53 alias → new CloudFront
    │        distribution + S3 bucket, terraform/v2-gke AWS side)
-   │        sign-in: Cognito pool shared with v1 (terraform/cognito.tf)
+   │        sign-in: dedicated app client cashight-gcp-spa on the
+   │        Cognito pool shared with v1 (client owned by terraform/v2-gke)
    │
    └── api.cashight-gcp.nghuy.link  (Route 53 A record → global static IP)
             │
@@ -224,7 +227,7 @@ uploads bucket ─(S3→SQS)─► cashight-v2-parse ─► Lambda parser-worker
 | Hostnames | `cashight-v2.nghuy.link`, `api.cashight-v2.nghuy.link` | `cashight-gcp.nghuy.link`, `api.cashight-gcp.nghuy.link` (§4.7) |
 | Web app hosting | CloudFront + bucket in `terraform/v2` | New CloudFront + bucket in `terraform/v2-gke` (AWS side) |
 | Data, Route 53 zone | `terraform/v2` | unchanged (two CORS origins added, §4.7) |
-| Cognito SPA client | v1 root `terraform/cognito.tf` | same client, two sign-in URLs added (§4.7) |
+| Cognito SPA client | v1's `spa` client (v1 root `terraform/cognito.tf`) | dedicated client `cashight-gcp-spa` in `terraform/v2-gke`, same pool (§4.2, §4.7) |
 | CI deploy | `v2-minimal-release.yaml`, AWS OIDC | `v2-gke-release.yaml`, AWS OIDC + Google WIF |
 
 ### 4.2 New Terraform root: `terraform/v2-gke/`
@@ -311,6 +314,15 @@ AWS side (same root):
   **`us-east-1`** (an aliased `aws` provider), DNS-validated in Route 53. The
   bucket, distribution and certificate exist from the first apply; only the
   DNS alias waits for go-live.
+- **Cognito app client `cashight-gcp-spa`** on the shared v1 user pool (pool
+  ID from `terraform/v2`'s `cognito_user_pool_id` output): public PKCE client
+  (`generate_secret = false`), authorization-code flow only, the same scopes,
+  identity providers and token settings as v1's `spa` client (including
+  refresh-token rotation), callback `https://cashight-gcp.nghuy.link/auth/callback/`
+  and logout `https://cashight-gcp.nghuy.link/signin/` only. Output
+  `gcp_spa_client_id` feeds the repo variable `GKE_COGNITO_SPA_CLIENT_ID`
+  (SPA build) and the overlay's `COGNITO_CLIENT_IDS`. A Terraform test pins
+  both URL lists exactly and asserts no `localhost` or `cashight-v2` URL.
 - **Route 53 records** in `nghuy.link.`:
   - the DNS-authorization CNAME for Certificate Manager and the ACM
     validation record for the web app (from the first apply);
@@ -378,7 +390,9 @@ A copy of `overlays/v2-minimal`, then changed. It does **not** use
   - `nodeSelector: kubernetes.io/arch: amd64` (explicit; Autopilot default).
 - `env.yaml`: same keys and values as minimal's, including
   `AI_SUMMARY_ENABLED: "false"`, except
-  `ALLOWED_ORIGIN: https://cashight-gcp.nghuy.link`.
+  `ALLOWED_ORIGIN: https://cashight-gcp.nghuy.link` and
+  `COGNITO_CLIENT_IDS: <gcp_spa_client_id>,<smoke client id>` (v1's `spa`
+  client is not accepted).
 - `service.yaml`: same Service. Container-native load balancing via NEG
   (`cloud.google.com/neg: '{"ingress": true}'` is implied for Gateway on
   VPC-native clusters; set it explicitly).
@@ -456,14 +470,14 @@ The origin is baked into several places, and each gets the new one:
 | SPA build | `NEXT_PUBLIC_APP_ORIGIN=https://cashight-gcp.nghuy.link`, `NEXT_PUBLIC_API_BASE_URL=https://api.cashight-gcp.nghuy.link` | `v2-gke-release.yaml` SPA job (§6) |
 | Smoke suite | `APP_URL` / `API_URL` for the new hostnames | `v2-gke-release.yaml` |
 | S3 CORS on the uploads and cost-exports buckets (presigned PUT / GET from the browser) | `allowed_origins` becomes `[v2 origin, gcp origin]`, additive | `terraform/v2/main.tf` + `data.tf`. Made by a PR into **`cashight-v2`** and merged forward into `cashight-gke`, so applying `terraform/v2` from either branch keeps it. |
-| Cognito SPA client callback and logout URLs | add `https://cashight-gcp.nghuy.link/auth/callback/` and `https://cashight-gcp.nghuy.link/signin/`; every existing URL stays | **v1 root** `terraform/cognito.tf`, a PR into **`main`** applied with `infrastructure-deploy.yaml` (plan, then apply). The one approved exception to "v1 untouched"; `feat/cognito-v2-urls` does the same for `cashight-v2`, and whichever lands second rebases onto the other. |
+| Sign-in client | a **dedicated** app client `cashight-gcp-spa` whose only callback is `https://cashight-gcp.nghuy.link/auth/callback/` and only logout is `https://cashight-gcp.nghuy.link/signin/`; the SPA build uses its ID (`NEXT_PUBLIC_COGNITO_CLIENT_ID`), and the API accepts it (`COGNITO_CLIENT_IDS`) | `terraform/v2-gke` (§4.2), on the pool ID that `terraform/v2` already outputs. Decided with the user 2026-12-02: `main`'s security hardening (`50acba8`) keeps v2 redirects off the production `spa` client, so v1 is not edited. |
 | Uptime check | `health_url = https://api.cashight-gcp.nghuy.link/health`, `api_live = true` | `terraform/grafana` tfvars, at go-live |
 
-The Cognito and CORS edits must be live **before go-live**. A browser cannot
-be pointed at the static IP the way `curl --connect-to` can, so
-`go-live.sh` checks them with the AWS CLI (the SPA client's callback and
-logout URLs, both buckets' CORS origins) before it creates the records, and
-plan Task 11 then verifies a real sign-in and an upload in the browser.
+The dedicated client and the CORS edit must be live **before go-live**. A
+browser cannot be pointed at the static IP the way `curl --connect-to` can,
+so `go-live.sh` checks them with the AWS CLI (the dedicated client's callback
+and logout URLs, both buckets' CORS origins) before it creates the records,
+and plan Task 11 then verifies a real sign-in and an upload in the browser.
 
 ## 5. Application changes
 
@@ -528,10 +542,10 @@ order still ensures the hostnames only ever point at a verified release.
 
 | Phase | What happens | User impact | Rollback |
 |---|---|---|---|
-| **A. Foundation** | `terraform/v2-gke` applied with `dns_live = false`: cluster, API certificate (DNS authorization, `ACTIVE`), web app bucket, distribution and `us-east-1` certificate. Cross-cloud identity proven (plan Task 4). The CORS (`terraform/v2`) and Cognito (`terraform/cognito.tf`) edits are applied (§4.7). | None (no `cashight-gcp` hostname resolves yet). | `scripts/v2-gke/teardown.sh`; the CORS and Cognito additions are harmless to leave. |
+| **A. Foundation** | `terraform/v2-gke` applied with `dns_live = false`: cluster, API certificate (DNS authorization, `ACTIVE`), web app bucket, distribution and `us-east-1` certificate. Cross-cloud identity proven (plan Task 4). The dedicated Cognito client exists, and the CORS edit (`terraform/v2`) is applied (§4.7). | None (no `cashight-gcp` hostname resolves yet). | `scripts/v2-gke/teardown.sh`; the teardown also removes the dedicated client; the CORS addition is harmless to leave. |
 | **B. Workers** | `terraform/v2-workers` creates the worker Lambdas (§4.5). | None. | `terraform destroy` on `v2-workers`. |
 | **C. First release** | `workflow_dispatch` of `v2-gke-release.yaml` with `skip_spa=true` while `V2_TARGET=full`: image, workers, API, gate. Verified through `--connect-to` the static IP; the rollback drill runs here. | None. | Re-dispatch a known-good commit. |
-| **D. Go-live** | `scripts/v2-gke/go-live.sh`: checks the API certificate, `/health` through the static IP, the last release run, and the Cognito URLs and CORS origins (§4.7); sets `V2_TARGET=gke` and dispatches the release so the SPA job fills the new bucket; then applies `terraform/v2-gke` with `dns_live = true` (creates the API `A 60 → static IP` and the web app aliases), points the uptime check at the new health URL, and runs the smoke suite through DNS. | `cashight-gcp.nghuy.link` becomes reachable. | `dns_live = false` (removes both records), `V2_TARGET=full`. |
+| **D. Go-live** | `scripts/v2-gke/go-live.sh`: checks the API certificate, `/health` through the static IP, the last release run, and the dedicated client's URLs and the CORS origins (§4.7); sets `V2_TARGET=gke` and dispatches the release so the SPA job fills the new bucket; then applies `terraform/v2-gke` with `dns_live = true` (creates the API `A 60 → static IP` and the web app aliases), points the uptime check at the new health URL, and runs the smoke suite through DNS. | `cashight-gcp.nghuy.link` becomes reachable. | `dns_live = false` (removes both records), `V2_TARGET=full`. |
 | **E. Retire v2 minimal** | Nothing to destroy (torn down 2026-11-15). Confirm no leftover EKS/NAT/ALB/EIP tagged `v2-minimal`; delete `v2-minimal-release.yaml`; mark `docs/v2-minimal.md` superseded. ECR keeps its images (`terraform/v2` owns it; the full platform still uses it). | None. | `terraform/v2-minimal` code stays; re-applying it needs GKE torn down first (mutual exclusion). |
 
 `terraform/grafana`'s uptime check probes `health_url`, which defaults to
@@ -603,7 +617,8 @@ Verification (acceptance criteria):
    Uploading the TPBank and VIB sample PDFs produces statements matching the
    expected values in `CLAUDE.md` (parsed by the Lambda workers). The summary
    routes answer 404 and the SPA shows no AI summary UI. v1 sign-in at
-   `cashight.nghuy.link` still works after the Cognito edit.
+   `cashight.nghuy.link` still works, and a token minted by v1's `spa`
+   client is rejected by the GKE API.
 6. After phase B, `terraform plan` in `v2-workers` shows no changes, and no
    other root declares `aws_lambda_function` for the workers (tests in
    `v2-workers` and `v2-minimal`).
@@ -618,8 +633,8 @@ Verification (acceptance criteria):
 10. `pnpm test`, `pnpm tsc --noEmit`, `pnpm lint`, `terraform fmt/validate/test`,
     kubeconform for the new overlay (with Gateway API CRD schemas) and the
     existing platform checks pass.
-11. No change to v1 resources other than the two added Cognito URLs (the v1
-    root's plan shows exactly that one in-place update), and no change to
+11. No change to v1 resources (the v1 root's plan shows no changes; its
+    Cognito clients are untouched), and no change to
     `terraform/platform`'s planned
     behaviour.
 
@@ -639,10 +654,12 @@ Verification (acceptance criteria):
   load balancer's health checks and proxies to Pod ports; nodes expose no
   SSH. Private nodes + Cloud NAT cost ≈ $5–8/month more; that is the fallback if
   this is rejected.
-- **Sign-in URLs:** the Cognito SPA client gains `cashight-gcp.nghuy.link`
-  beside its existing redirect targets. The hostname is under `nghuy.link`,
-  which only this account controls in Route 53. The single-user allowlist
-  (`ALLOWED_EMAIL`) is unchanged.
+- **Sign-in:** `cashight-gcp.nghuy.link` signs in through its own public PKCE
+  app client (no secret) whose only redirects are the two `cashight-gcp`
+  URLs. v1's production `spa` client keeps only v1 redirects, as `main`'s
+  security-hardening test requires. The GKE API accepts tokens from the
+  dedicated client and the smoke client only, not from v1's `spa` client.
+  The single-user allowlist (`ALLOWED_EMAIL`) is unchanged.
 - **Control plane:** reachable only through the DNS-based endpoint, gated by
   IAM (`container.clusters.connect`); the IP-based endpoint is disabled (§4.2).
 - **Shared project:** `cashight` is not dedicated to v2. Terraform enables
