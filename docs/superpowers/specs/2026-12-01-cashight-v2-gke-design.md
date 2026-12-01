@@ -1,6 +1,6 @@
 # Cashight v2 on GKE Autopilot — design
 
-Date: 2026-12-01 · Branch base: `cashight-v2` · Status: draft, awaiting approval
+Date: 2026-12-01 · Branch base: `cashight-gke` (cut from `cashight-v2` at `81999f2`) · Status: draft, awaiting approval
 
 Supersedes, once accepted and live: the compute half of
 `2026-11-08-cashight-v2-minimal-design.md` (EKS on Fargate). Everything in that
@@ -30,6 +30,28 @@ A cost comparison of AWS, Google and Azure for exactly this workload
 Autopilot in `asia-southeast1` (Singapore)**. Only the API pod's compute and
 its ingress move. The data plane stays on AWS.
 
+### 1.1 Branching
+
+All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
+`cashight-v2` at `81999f2` (v2 minimal's go-live record).
+
+- Feature branches for this migration are created from `cashight-gke`, and
+  their pull requests target `cashight-gke`, never `cashight-v2` or `main`.
+- `cashight-v2` keeps deploying v2 minimal (`v2-minimal-release.yaml` triggers
+  only on pushes to `cashight-v2`), so the running EKS stack is unaffected by
+  anything merged into `cashight-gke`.
+- `v2-gke-release.yaml` triggers only on pushes to `cashight-gke` (§6), and
+  both CI identities trust only `refs/heads/cashight-gke` (§4.2, §10).
+- Fixes to v2 on `cashight-v2` are merged forward
+  (`git switch cashight-gke && git merge cashight-v2`) so the two do not
+  drift. Never merge `cashight-gke` into `cashight-v2` before decommission
+  (§7, phase E). Whether `cashight-gke` then merges back into `cashight-v2` or
+  replaces it is an open question (§12).
+- Terraform roots are applied from a workstation checkout of `cashight-gke`.
+  The `terraform/v2-minimal` edits made there (shared IAM module, `removed`
+  blocks) must keep its plan at **no changes** apart from the intended state
+  moves, so applying v2 minimal from either branch is safe.
+
 ## 2. Goals, non-goals, anti-goals
 
 **Goals**
@@ -46,8 +68,9 @@ its ingress move. The data plane stays on AWS.
 - The same release gate as minimal: deploy by digest, wait for rollout, prove
   the new revision on `/health`, run the smoke suite, roll back automatically on
   failure (minimal §6.1).
-- Keyless CI on both clouds: GitHub OIDC into AWS (existing v2 CI role) and into
-  Google Cloud (Workload Identity Federation). No long-lived keys anywhere.
+- Keyless CI on both clouds: GitHub OIDC into AWS (a new role,
+  `cashight-gke-github-ci`, §4.2) and into Google Cloud (Workload Identity
+  Federation). No long-lived keys anywhere.
 - Every piece is reproducible from Terraform and repo manifests.
 
 **Non-goals**
@@ -192,8 +215,8 @@ Google side:
 - **GitHub Workload Identity Federation:** a workload identity pool `github`
   with an OIDC provider for `https://token.actions.githubusercontent.com`, and
   an attribute condition that accepts **only**
-  `assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref == 'refs/heads/cashight-v2'`
-  (same trust as the AWS v2 CI role). A service account `cashight-v2-gke-ci`
+  `assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref == 'refs/heads/cashight-gke'`
+  (same shape as the AWS CI role trust below). A service account `cashight-v2-gke-ci`
   impersonable only from that principal set, with:
   - `roles/artifactregistry.writer` on the `cashight` repository only;
   - `roles/container.clusterViewer` on the project (enough for
@@ -221,6 +244,16 @@ AWS side (same root):
   - `api.cashight-v2.nghuy.link` A → the static IP, **only when
     `api_dns_live = true`** (cutover, §7). Until then the record belongs to
     `terraform/v2-minimal`.
+
+- **IAM role `cashight-gke-github-ci`** for the GKE release workflow, trusted
+  through the account's existing GitHub OIDC provider (the one
+  `terraform/v2/ci.tf` references) for exactly
+  `repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-gke`. Its
+  permissions are the subset of `cashight-v2-github-ci` that the workflow
+  uses: `SpaDeploy`, `SpaInvalidate`, `ReadSmokeClientSecret` and the worker
+  Lambda update/publish/alias statements. No ECR or EKS permissions (images go
+  to Artifact Registry). The existing `cashight-v2-github-ci` role is left
+  unchanged.
 
 Kubernetes bootstrap (same root, `kubernetes` provider against the new
 cluster), for the same reason as minimal §4.3 (CI's namespace-scoped rights
@@ -348,7 +381,7 @@ only when `V2_TARGET == 'gke'`. Jobs do **not** set `environment:` (minimal §6.
    `google-github-actions/auth` (WIF, service account `cashight-v2-gke-ci`),
    `gcloud auth configure-docker asia-southeast1-docker.pkg.dev`, build amd64,
    push `<sha>-amd64`, resolve the digest.
-2. **Workers:** AWS OIDC with the existing v2 CI role (`vars.V2_CI_ROLE_ARN`),
+2. **Workers:** AWS OIDC with the new GKE CI role (`vars.GKE_AWS_CI_ROLE_ARN`, §4.2),
    `pnpm build:lambdas`, `scripts/v2-workers/deploy-workers.sh` (unchanged
    logic: publish version, move `live`, record previous for rollback).
 3. **Cluster:** `google-github-actions/get-gke-credentials` with
@@ -465,9 +498,10 @@ Verification (acceptance criteria):
   one audience. Anyone who can create pods with that ServiceAccount in that
   namespace can use the role, which is the same exposure as IRSA on EKS. CI's
   `edit` rights in `cashight` include that, as they do on EKS today.
-- **GitHub → Google** is limited to the `cashight-v2` branch of this repository
-  by the WIF attribute condition, mirroring the AWS role's
-  `ref:refs/heads/cashight-v2` trust.
+- **GitHub → Google and GitHub → AWS** are both limited to the `cashight-gke`
+  branch of this repository: the WIF attribute condition and the AWS role's
+  `repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-gke` subject. The
+  existing v2 CI role (trusting `cashight-v2` only) is not widened.
 - **Public node IPs:** Autopilot nodes get external IPs so they can reach AWS
   without Cloud NAT. Google's default firewall for Autopilot only admits the
   load balancer's health checks and proxies to Pod ports; nodes expose no
@@ -495,3 +529,5 @@ Verification (acceptance criteria):
    Account Costs Manager on the billing account), or will you create it by
    hand?
 3. **Soak length:** 7 days proposed for phase D.
+4. **After decommission:** merge `cashight-gke` back into `cashight-v2`, or
+   keep `cashight-gke` as the v2 branch and retire `cashight-v2`?

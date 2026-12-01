@@ -16,14 +16,14 @@
 - **The full ephemeral v2 is untouched in behaviour.** Do not edit `terraform/platform`, `terraform/modules/platform_cluster`, `deploy/platform` or `deploy/cashight/{base,overlays/v2}`. Allowed: `scripts/platform/bring-up.sh` (mutual-exclusion guard against GKE) and `.github/workflows/v2-release.yaml` (`V2_TARGET` gate, if its condition needs `gke`).
 - **v2 minimal keeps working until Task 12.** Edits to `terraform/v2-minimal` are limited to: using `modules/cashight_api_access` (Task 2, plan must show no changes), `removed` blocks for the workers (Task 9) and the DNS record (Task 11). `v2-minimal-release.yaml` keeps working while `V2_TARGET=minimal`.
 - **No application code change** unless Task 4 proves one is needed; then only in `backend/shared/` behind configuration, with tests, preserving v1/full v2/v2 minimal behaviour.
-- **Branching:** branch from `cashight-v2`, PR into `cashight-v2`. One feature branch per phase is fine (`feat/v2-gke-infra`, `feat/v2-gke-release`, `chore/v2-gke-cutover`).
+- **Branching:** branch from **`cashight-gke`**, PR into **`cashight-gke`** (spec §1.1). Never PR into `cashight-v2` or `main`. One feature branch per phase is fine (`feat/v2-gke-infra`, `feat/v2-gke-release`, `chore/v2-gke-cutover`). Merge `cashight-v2` forward into `cashight-gke` after any v2 fix.
 - **Roots are applied from the workstation only.** CI runs `fmt`, `validate`, `test`, TFLint and Checkov, never `plan` or `apply`. State: bucket `cashight-tfstate`, keys `cashight/v2-gke/terraform.tfstate` and `cashight/v2-workers/terraform.tfstate`, KMS `alias/cashight-tfstate`, `use_lockfile = true`. Google auth on the workstation: `gcloud auth application-default login`.
 - **Regions:** Google `asia-southeast1`; AWS `ap-southeast-1`.
 - **Names:** GCP project `var.project_id` (proposed `cashight-v2`). Cluster `cashight-v2-gke`. VPC/subnet `cashight-v2-gke`. Artifact Registry repo `cashight`, image `cashight-backend`. Static IP `cashight-v2-gke-api`. Certificate map `cashight-v2-gke`, certificate `cashight-v2-gke-api`, DNS authorization `cashight-v2-gke-api`. WIF pool `github`, provider `cashight`. CI service account `cashight-v2-gke-ci`. AWS role `cashight-v2-gke-api`. Namespace `cashight`; Deployment/ServiceAccount/Service `cashight-api`; Gateway `cashight`; HTTPRoutes `cashight-api`, `https-redirect`. Lambdas unchanged: `cashight-v2-parser-worker`, `cashight-v2-invoice-parser-worker`, alias `live`.
 - **Labels/tags:** Google labels `environment = v2-gke`, `project = cashight`, `managed-by = terraform`. AWS `default_tags`: `Environment = v2-gke`, `Project = cashight`, `ManagedBy = Terraform`.
 - **Release channel `REGULAR`, never `EXTENDED`.** Asserted by `terraform test`.
 - **No long-lived keys:** no `google_service_account_key`, no AWS access keys in the cluster or in GitHub.
-- **Trust conditions are exact:** WIF accepts only `assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref == 'refs/heads/cashight-v2'`. The AWS role trusts only `sub = system:serviceaccount:cashight:cashight-api` and `aud = sts.amazonaws.com` on the GKE issuer.
+- **Trust conditions are exact:** WIF accepts only `assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref == 'refs/heads/cashight-gke'`. The AWS CI role `cashight-gke-github-ci` trusts only `repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-gke`; the existing `cashight-v2-github-ci` role is not changed. The AWS role trusts only `sub = system:serviceaccount:cashight:cashight-api` and `aud = sts.amazonaws.com` on the GKE issuer.
 - **Pod sizing:** `cashight-api` requests and limits `cpu: 250m`, `memory: 256Mi` (Autopilot ratio 1:1 is the minimum). amd64.
 - **`V2_TARGET`** gains the value `gke`. Exactly one of `v2-release.yaml` (`full`), `v2-minimal-release.yaml` (`minimal`) and `v2-gke-release.yaml` (`gke`) deploys the image and SPA for a given value.
 - PCI and AI-payload conventions in `CLAUDE.md` apply unchanged. AI summaries stay off (`AI_SUMMARY_ENABLED=false`, `NEXT_PUBLIC_ENABLE_AI_SUMMARY=false`).
@@ -222,12 +222,12 @@ resource "aws_route53_record" "cert_authorization" {
 ### Task 5: In-cluster bootstrap and CI identity
 
 **Files:**
-- Create: `terraform/v2-gke/{kubernetes.tf,ci_identity.tf}`
+- Create: `terraform/v2-gke/{kubernetes.tf,ci_identity.tf,aws_ci_role.tf}`
 - Modify: `terraform/v2-gke/tests/v2_gke.tftest.hcl`, `terraform/v2-gke/outputs.tf`
 - Modify: `terraform/v2-gke/providers.tf` (kubernetes provider from `google_container_cluster` endpoint + `data.google_client_config` token)
 
 **Interfaces:**
-- Produces outputs: `ci_service_account_email`, `wif_provider_name` (`projects/<number>/locations/global/workloadIdentityPools/github/providers/cashight`).
+- Produces outputs: `ci_service_account_email`, `wif_provider_name` (`projects/<number>/locations/global/workloadIdentityPools/github/providers/cashight`), `aws_ci_role_arn` (`cashight-gke-github-ci`).
 
 ```hcl
 # ci_identity.tf
@@ -239,16 +239,16 @@ resource "google_iam_workload_identity_pool_provider" "cashight" {
     "attribute.repository" = "assertion.repository"
     "attribute.ref"        = "assertion.ref"
   }
-  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/cashight-v2'"
+  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/cashight-gke'"
   oidc { issuer_uri = "https://token.actions.githubusercontent.com" }
 }
 ```
 
-- [ ] **Step 1: Write the failing tests:** the provider's `attribute_condition` equals exactly the string in Global Constraints; the CI service account's `roles/iam.workloadIdentityUser` binding member is `principalSet://iam.googleapis.com/<pool>/attribute.repository/HuyNguyen260398/cashight` (not `*`); Artifact Registry `writer` is bound on the repository (not the project); the project-level binding for the CI SA is `roles/container.clusterViewer` only; a `kubernetes_role_binding_v1` in `cashight` binds ClusterRole `edit` to the CI SA email; the `LimitRange` defaults are `250m`/`256Mi`.
+- [ ] **Step 1: Write the failing tests:** the provider's `attribute_condition` equals exactly the string in Global Constraints; the CI service account's `roles/iam.workloadIdentityUser` binding member is `principalSet://iam.googleapis.com/<pool>/attribute.repository/HuyNguyen260398/cashight` (not `*`); Artifact Registry `writer` is bound on the repository (not the project); the project-level binding for the CI SA is `roles/container.clusterViewer` only; a `kubernetes_role_binding_v1` in `cashight` binds ClusterRole `edit` to the CI SA email; the `LimitRange` defaults are `250m`/`256Mi`; the AWS role `cashight-gke-github-ci` trusts the existing GitHub OIDC provider with `StringEquals` on `token.actions.githubusercontent.com:sub` = `repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-gke` and `:aud` = `sts.amazonaws.com`, and its policy SIDs are exactly `SpaDeploy`, `SpaInvalidate`, `ReadSmokeClientSecret`, `DeployGkeWorkers` (no `ecr:*`, no `eks:*`).
 - [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement** `kubernetes.tf` (Namespace `cashight`, `LimitRange cashight-defaults`, `RoleBinding cashight-ci-edit`) and `ci_identity.tf` (pool `github`, provider above, SA `cashight-v2-gke-ci`, bindings).
+- [ ] **Step 3: Implement** `kubernetes.tf` (Namespace `cashight`, `LimitRange cashight-defaults`, `RoleBinding cashight-ci-edit`), `ci_identity.tf` (pool `github`, provider above, SA `cashight-v2-gke-ci`, bindings) and `aws_ci_role.tf` (copy the four statements from `terraform/v2/ci.tf`'s `cashight-v2-ci` policy — `SpaDeploy`, `SpaInvalidate`, `ReadSmokeClientSecret`, and `DeployMinimalWorkers` renamed `DeployGkeWorkers` — reading ARNs from `terraform/v2` remote state; reference the GitHub OIDC provider with a data source as `terraform/v2/ci.tf` does). `terraform/v2/ci.tf` is not edited.
 - [ ] **Step 4: Run tests and linters.** Expected: PASS.
-- [ ] **Step 5: Apply** (workstation). Set repository variables (`gh variable set`): `GKE_PROJECT_ID`, `GKE_WIF_PROVIDER`, `GKE_CI_SERVICE_ACCOUNT`, `GKE_ARTIFACT_REPOSITORY`. None of them is secret.
+- [ ] **Step 5: Apply** (workstation). Set repository variables (`gh variable set`): `GKE_PROJECT_ID`, `GKE_WIF_PROVIDER`, `GKE_CI_SERVICE_ACCOUNT`, `GKE_ARTIFACT_REPOSITORY`, `GKE_AWS_CI_ROLE_ARN`. None of them is secret.
 - [ ] **Step 6: Commit.** `git commit -m "feat(v2-gke): namespace bootstrap and keyless CI identity"`
 
 ### Task 6: Overlay `deploy/cashight/overlays/v2-gke`
@@ -349,14 +349,14 @@ spec:
 - Create: `scripts/__tests__/v2-gke-release.test.ts` (modelled on `v2-minimal-release.test.ts`); Modify: `scripts/__tests__/v2-minimal-release.test.ts` and `scripts/__tests__/v2-release-workflow.test.ts` so the three files are tested against the same `V2_TARGET` table
 
 **Interfaces:**
-- Trigger: push to `cashight-v2` on the same paths as `v2-minimal-release.yaml` plus `deploy/cashight/overlays/v2-gke/**` and `scripts/v2-gke/**`; `workflow_dispatch` with input `skip_spa` (boolean, default `false`).
+- Trigger: push to `cashight-gke` on the same paths as `v2-minimal-release.yaml` plus `deploy/cashight/overlays/v2-gke/**` and `scripts/v2-gke/**`; `workflow_dispatch` with input `skip_spa` (boolean, default `false`).
 - Jobs run only if `vars.V2_TARGET == 'gke'` **or** the run is a `workflow_dispatch` (phase A deploys beside v2 minimal before the variable flips). The SPA job additionally requires `vars.V2_TARGET == 'gke' && !inputs.skip_spa`.
 - No job sets `environment:`. Permissions `id-token: write`, `contents: read`.
 
 Steps (the deploy job), in order:
 1. `google-github-actions/auth@v2` with `workload_identity_provider: ${{ vars.GKE_WIF_PROVIDER }}`, `service_account: ${{ vars.GKE_CI_SERVICE_ACCOUNT }}`.
 2. Image job: `gcloud auth configure-docker asia-southeast1-docker.pkg.dev`; build amd64 with the existing Dockerfile; push `${GKE_ARTIFACT_REPOSITORY}/cashight-backend:<sha>-amd64`; resolve the digest.
-3. `aws-actions/configure-aws-credentials@v6` with `vars.V2_CI_ROLE_ARN`; `pnpm build:lambdas`.
+3. `aws-actions/configure-aws-credentials@v6` with `vars.GKE_AWS_CI_ROLE_ARN` (Task 5); `pnpm build:lambdas`.
 4. `google-github-actions/get-gke-credentials@v2` with `cluster_name: cashight-v2-gke`, `location: asia-southeast1`, `use_dns_based_endpoint: true`.
 5. `scripts/v2-minimal/record-revision.sh`, `scripts/v2-workers/deploy-workers.sh` (Task 9; until then `scripts/v2-minimal/deploy-workers.sh`), `scripts/platform/pin-image.sh` with the Artifact Registry name, `scripts/v2-minimal/version-release.sh`, `kubectl apply -k deploy/cashight/overlays/v2-gke`, `kubectl rollout status deployment/cashight-api -n cashight --timeout=5m`.
 6. `scripts/v2-gke/api-endpoint.sh api.cashight-v2.nghuy.link` → `connect_to`; `scripts/v2-minimal/wait-revision.sh` with it; mint the smoke token; `node scripts/smoke-serverless.mjs` with `SMOKE_EXPECT_AI_SUMMARY_DISABLED=true` and `SMOKE_API_CONNECT_TO`.
@@ -368,7 +368,7 @@ Steps (the deploy job), in order:
 - [ ] **Step 3: Implement** the workflow by copying `v2-minimal-release.yaml` and applying the steps above. Keep the job summary lines for digest and cluster.
 - [ ] **Step 4: Run tests and `actionlint`.** Expected: PASS.
 - [ ] **Step 5: Phase A live run:** with `V2_TARGET=minimal` still set, run `workflow_dispatch` with `skip_spa=true`. Expected: green; `/health` through `--connect-to` the static IP reports the new hash; smoke passes; nothing changes for users.
-- [ ] **Step 6: Rollback drill:** push a commit on a throwaway branch merged into `cashight-v2` that makes `isReady` return false (as minimal's acceptance did), dispatch the workflow. Expected: `rollout status` times out, `rollback.sh` restores the recorded revision and the Lambda aliases, the job fails, `/health` keeps serving the previous hash. Revert and dispatch again: green.
+- [ ] **Step 6: Rollback drill:** push a commit on a throwaway branch merged into `cashight-gke` that makes `isReady` return false (as minimal's acceptance did), dispatch the workflow. Expected: `rollout status` times out, `rollback.sh` restores the recorded revision and the Lambda aliases, the job fails, `/health` keeps serving the previous hash. Revert and dispatch again: green.
 - [ ] **Step 7: Commit.** `git commit -m "ci(v2-gke): release workflow with health gate and rollback"`
 
 ### Task 9: Move the worker Lambdas to `terraform/v2-workers` (no recreate)
@@ -411,7 +411,7 @@ Steps (the deploy job), in order:
 - Modify: `terraform/v2-gke/tests/v2_gke.tftest.hcl`
 
 **Interfaces:**
-- `cutover.sh` refuses unless: certificate state `ACTIVE`; `api-endpoint.sh` returns a connect-to string whose `/health` answers `ok` over TLS; the latest `v2-gke-release.yaml` run on `cashight-v2` is green; `V2_TARGET` is `minimal` (not yet switched). Then: apply `v2-minimal` (forget the records), apply `v2-gke` with `api_dns_live=true` (import A, replace alias with `A 60 <static ip>`; delete AAAA), `gh variable set V2_TARGET --body gke`, poll `dig +short api.cashight-v2.nghuy.link` until it returns the static IP, then run the smoke suite without `--connect-to`.
+- `cutover.sh` refuses unless: certificate state `ACTIVE`; `api-endpoint.sh` returns a connect-to string whose `/health` answers `ok` over TLS; the latest `v2-gke-release.yaml` run on `cashight-gke` is green; `V2_TARGET` is `minimal` (not yet switched). Then: apply `v2-minimal` (forget the records), apply `v2-gke` with `api_dns_live=true` (import A, replace alias with `A 60 <static ip>`; delete AAAA), `gh variable set V2_TARGET --body gke`, poll `dig +short api.cashight-v2.nghuy.link` until it returns the static IP, then run the smoke suite without `--connect-to`.
 
 - [ ] **Step 1: Write the failing tests:** `aws_route53_record.api` exists only when `api_dns_live = true`, type `A`, TTL 60, records = static IP; no AAAA record; `api_dns_live` output mirrors the variable.
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement.** **Step 4: Run.** Expected: PASS.
@@ -422,7 +422,7 @@ Steps (the deploy job), in order:
 ### Task 12: Soak and decommission v2 minimal (live, after 7 days)
 
 **Files:**
-- Delete: `.github/workflows/v2-minimal-release.yaml`
+- Delete: `.github/workflows/v2-minimal-release.yaml` **on `cashight-v2`** (a one-file PR into `cashight-v2`; that is the branch whose pushes trigger it) and on `cashight-gke`
 - Modify: `docs/v2-minimal.md` (banner: superseded by `docs/v2-gke.md`, with the decommission date), `CLAUDE.md` (command table row for v2 on GKE; v2-minimal row marked superseded)
 - Keep (for a future re-apply): `terraform/v2-minimal`, `deploy/cashight/overlays/v2-minimal`, `scripts/v2-minimal/*` that `v2-gke-release.yaml` still calls (`record-revision.sh`, `version-release.sh`, `wait-revision.sh`, `prune-config.sh`, `rollback.sh`). *Builder's call: move those five to `scripts/release/` in a follow-up and update both references.*
 
