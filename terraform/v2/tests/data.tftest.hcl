@@ -119,15 +119,16 @@ run "queues_mirror_v1" {
   }
 }
 
-run "cors_allows_only_the_v2_origin" {
+run "cors_allows_the_v2_and_gcp_origins" {
   command = plan
 
   assert {
     condition = (
-      one(aws_s3_bucket_cors_configuration.uploads.cors_rule).allowed_origins == toset(["https://cashight-v2.nghuy.link"]) &&
+      one(aws_s3_bucket_cors_configuration.uploads.cors_rule).allowed_origins == toset(["https://cashight-v2.nghuy.link", "https://cashight-gcp.nghuy.link"]) &&
       one(aws_s3_bucket_cors_configuration.uploads.cors_rule).allowed_methods == toset(["PUT"]) &&
-      one(aws_s3_bucket_cors_configuration.cost_exports.cors_rule).allowed_origins == toset(["https://cashight-v2.nghuy.link"])
+      one(aws_s3_bucket_cors_configuration.cost_exports.cors_rule).allowed_origins == toset(["https://cashight-v2.nghuy.link", "https://cashight-gcp.nghuy.link"]) &&
+      one(aws_s3_bucket_cors_configuration.cost_exports.cors_rule).allowed_methods == toset(["GET"])
     )
-    error_message = "v2 buckets allow only the v2 origin"
+    error_message = "v2 buckets allow only the v2 and cashight-gcp origins (uploads PUT, cost_exports GET)"
   }
 }

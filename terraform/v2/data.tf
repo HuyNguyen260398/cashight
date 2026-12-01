@@ -206,7 +206,7 @@ resource "aws_s3_bucket_cors_configuration" "uploads" {
   cors_rule {
     allowed_headers = ["*"]
     allowed_methods = ["PUT"]
-    allowed_origins = [local.v2_origin]
+    allowed_origins = [local.v2_origin, local.gcp_origin]
     expose_headers  = ["ETag"]
     max_age_seconds = 3000
   }
@@ -320,7 +320,7 @@ resource "aws_s3_bucket_cors_configuration" "cost_exports" {
   cors_rule {
     allowed_headers = ["*"]
     allowed_methods = ["GET"]
-    allowed_origins = [local.v2_origin]
+    allowed_origins = [local.v2_origin, local.gcp_origin]
     expose_headers  = ["ETag"]
     max_age_seconds = 300
   }

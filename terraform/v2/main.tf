@@ -17,6 +17,7 @@ data "terraform_remote_state" "v1" {
 locals {
   account_id = data.aws_caller_identity.current.account_id
   v2_origin  = "https://cashight-v2.nghuy.link"
+  gcp_origin = "https://cashight-gcp.nghuy.link"
   tags = {
     Project     = "cashight"
     Environment = "v2"
