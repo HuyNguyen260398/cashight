@@ -142,3 +142,50 @@ jobs:
         run: |
           pip install --disable-pip-version-check checkov==3.2.471
           checkov -d . --config-file .checkov.yml
+
+  # terraform/v2-gke-data/ holds the GKE stack's persistent AWS data plane
+  # (DynamoDB, S3, SQS), kept apart so no cluster teardown can delete it.
+  # Applied from the workstation only; mock providers keep the tests offline.
+  v2-gke-data:
+    name: v2-gke-data root - Format, Validate, Test & Lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform/v2-gke-data
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: "1.15.2"
+          terraform_wrapper: false
+
+      - name: Terraform fmt (check)
+        run: terraform fmt -check -recursive -diff
+
+      - name: Terraform init (no backend)
+        run: terraform init -backend=false
+
+      - name: Terraform validate
+        run: terraform validate -no-color
+
+      - name: Terraform test
+        run: terraform test -no-color
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6
+        with:
+          tflint_version: latest
+
+      - name: TFLint
+        run: |
+          tflint --init
+          tflint --config "$PWD/.tflint.hcl"
+
+      - name: Checkov
+        run: |
+          pip install --disable-pip-version-check checkov==3.2.471
+          checkov -d . --config-file .checkov.yml
