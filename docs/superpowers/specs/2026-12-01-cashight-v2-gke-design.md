@@ -4,7 +4,9 @@ Date: 2026-12-01 · Branch base: `cashight-gke` (cut from `cashight-v2` at `8199
 
 Revised 2026-12-01 after a live check of both clouds: v2 minimal is **not
 running** (see §1), so this is a **greenfield build** on GKE, not a migration
-from a live EKS stack. Google Cloud project: the existing **`cashight`**.
+from a live EKS stack. The GKE stack is **independent of the v2 stack**: it has
+its own AWS data plane (§4.8) and shares only the few dependencies listed in
+§4.9. Google Cloud project: the existing **`cashight`**.
 Domain: the GKE stack has its own hostnames, **`cashight-gcp.nghuy.link`** (web
 app) and **`api.cashight-gcp.nghuy.link`** (API); `cashight-v2.nghuy.link`
 stays with the full v2 platform, unchanged (§4.7).
@@ -30,7 +32,8 @@ State verified on 2026-12-01:
   intact: DynamoDB `cashight-v2`, the uploads/statements/cost-exports/frontend
   buckets, both parse queues and their DLQs, CloudFront for
   `cashight-v2.nghuy.link`, the `nghuy.link.` zone and the GitHub OIDC
-  provider.
+  provider. Of these, the GKE stack uses only the zone and the OIDC provider
+  (§4.9).
 - Google: project `cashight` (billing linked, the user is Owner) holds only
   the default VPC and the default compute service account. No GKE cluster
   exists on the billing account (its only other project, `feedzydev`, has the
@@ -52,34 +55,31 @@ Azure for exactly this workload (2026-12-01) put the same minimal setup at
 Autopilot in `asia-southeast1` (Singapore)**, in the existing project
 `cashight`, built greenfield, under the new domain **`cashight-gcp.nghuy.link`**
 (web app on AWS CloudFront, API at `api.cashight-gcp.nghuy.link` on GKE). The
-API pod's compute and ingress are on Google; the web app's hosting, the data
-plane and sign-in stay on AWS. v2 minimal on EKS is retired, not re-applied.
+API pod's compute and ingress are on Google; the web app's hosting, sign-in
+and a **data plane of its own** (DynamoDB table, S3 buckets, SQS queues and
+worker Lambdas, all named `cashight-gcp…`, §4.8) are on AWS. The stack starts
+with empty data; v2's data stays where it is. Nothing in v2 (its Terraform
+roots, data, workflows, the `V2_TARGET` variable, v2 minimal's code apart from
+the shared IAM module refactor in §4.2) is changed, and v2's lifecycle is out
+of scope.
 
 ### 1.1 Branching
 
 All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
 `cashight-v2` at `81999f2` (v2 minimal's go-live record).
 
-- Feature branches for this migration are created from `cashight-gke`, and
-  their pull requests target `cashight-gke`. Two exceptions, both additive
-  (§4.7): the CORS origin in `terraform/v2` goes into `cashight-v2` (then
-  merged forward), and the Cognito URLs in `terraform/cognito.tf` go into
-  `main`.
-- `v2-minimal-release.yaml` triggers only on pushes to `cashight-v2` and only
-  when `V2_TARGET == 'minimal'`, which is not set again (§7). Nothing merged
-  into `cashight-gke` affects `cashight-v2`.
-- `v2-gke-release.yaml` triggers only on pushes to `cashight-gke` (§6), and
-  both CI identities trust only `refs/heads/cashight-gke` (§4.2, §10).
-- Fixes to v2 on `cashight-v2` are merged forward
-  (`git switch cashight-gke && git merge cashight-v2`) so the two do not
-  drift. Never merge `cashight-gke` into `cashight-v2` before go-live (§7,
-  phase D). Whether `cashight-gke` then merges back into `cashight-v2` or
-  replaces it is an open question (§12).
+- Feature branches for this work are created from `cashight-gke`, and their
+  pull requests target `cashight-gke`, with no exceptions. Nothing goes into
+  `cashight-v2` or `main`.
+- `v2-gke-release.yaml` triggers only on pushes to `cashight-gke` and on
+  `workflow_dispatch` (§6), and both CI identities trust only
+  `refs/heads/cashight-gke` (§4.2, §10). It neither reads nor sets
+  `V2_TARGET`; v2's workflows are not changed.
 - Terraform roots are applied from a workstation checkout of `cashight-gke`.
-  `terraform/v2-minimal` is not applied again: its state is empty, and its
-  workers move to `terraform/v2-workers` (§4.5). Its code stays for reference;
-  `scripts/v2-minimal/apply.sh` refuses while `terraform/v2-gke` has a cluster
-  (§4.2, mutual exclusion).
+  The GKE stack has three roots: `terraform/v2-gke-data` (§4.8),
+  `terraform/v2-gke` (§4.2) and `terraform/v2-workers` (§4.5). None of them
+  reads `terraform/v2` state. The only edit to `terraform/v2-minimal` is the
+  shared IAM module refactor (§4.2), with identical rendered JSON.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -93,8 +93,12 @@ All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
   `api.cashight-gcp.nghuy.link`, and signs in through the shared Cognito pool.
 - Steady-state cost of **≤ $40/month** for everything that changes (GKE, load
   balancer, Artifact Registry, Cloud Logging), verified from billing after a
-  week. The AWS-side items that stay (Lambdas, SQS, DynamoDB, S3, CloudFront,
-  Route 53) remain at ≈ $2–5.
+  week. The stack's own AWS items (data plane, worker Lambdas, web app
+  hosting, Route 53 records) stay under $1 (§8).
+- **Independent of v2:** its own data plane in `terraform/v2-gke-data` (§4.8).
+  No GKE root reads `terraform/v2` state, no GKE resource, manifest or
+  workflow names a `cashight-v2` resource, and nothing in the GKE stack reads
+  or sets `V2_TARGET`. The only shared dependencies are listed in §4.9.
 - **Go-live is safe on the first request:** the `cashight-gcp.nghuy.link` and
   `api.cashight-gcp.nghuy.link` records are created only after the API
   certificate is `ACTIVE`, a release has passed the full gate through
@@ -111,17 +115,23 @@ All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
 
 **Non-goals**
 
-- Moving any data. DynamoDB `cashight-v2`, the three S3 buckets, both SQS
-  queues and their DLQs, Cognito, Route 53 and the existing ACM certificates
-  stay on AWS. The only edits to them are additive: the new origin in two
-  buckets' CORS rules and the new sign-in URLs on the Cognito SPA client
-  (§4.7).
+- Moving or copying data. The GKE stack starts with empty data (§4.8); v2's
+  data (DynamoDB `cashight-v2`, its buckets and queues) stays where it is and
+  is neither read nor changed. The only data copied is the set of
+  authorization records from v1's table (§4.8), as v2 already does. The only
+  change to a shared resource is additive: a new, dedicated Cognito app
+  client on the shared user pool (§4.7). v1's app clients are not touched.
+- Changing anything in v2: `terraform/v2`, its data, v2's workflows,
+  `V2_TARGET`, v2 minimal's code (apart from the shared IAM module refactor,
+  §4.2) and v2's lifecycle, including whether v2 minimal is ever retired.
 - Moving the web app's hosting off AWS. It gets a new CloudFront distribution
   on AWS; `cashight-v2.nghuy.link` and its distribution are not changed.
 - Moving the parse workers. They stay SQS-triggered Lambdas (minimal §4.4).
 - Changing v1's behaviour or the ephemeral full v2 platform
-  (`terraform/platform`). The one v1 file touched is `terraform/cognito.tf`,
-  for two additive URLs (§4.7).
+  (`terraform/platform`). No v1 file is touched; in particular
+  `terraform/cognito.tf` and `main`'s security-hardening test, which keeps
+  v2 redirects out of the production SPA client (commit `50acba8`), stay as
+  they are.
 - High availability, canary releases, GitOps, in-cluster telemetry (same as
   minimal §2).
 
@@ -135,12 +145,15 @@ All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
   service account key files in GitHub.
 - A deploy that can report success while the API is broken.
 - Any PCI or AI-payload convention in `CLAUDE.md` weakened.
-- Two v2 stacks running at once (GKE, the full ephemeral platform, or a
-  re-applied v2 minimal). Their hostnames no longer collide, but they share the
-  parse queues, the worker Lambdas and `V2_TARGET`.
-- Two Terraform roots declaring the same worker Lambdas, or two workflows
-  deploying them.
-- Any v1 sign-in URL removed or changed by the Cognito edit.
+- Any coupling to v2: a GKE root reading `terraform/v2` state, a GKE resource
+  or manifest naming a `cashight-v2` resource (other than the stack's own
+  `cashight-v2-gke*` names), or a GKE workflow reading or setting `V2_TARGET`.
+- A cluster teardown that can delete data: the data plane is a separate root
+  that `scripts/v2-gke/teardown.sh` never touches.
+- Two Terraform roots declaring the `cashight-gcp` worker Lambdas, or two
+  workflows deploying them.
+- Any change to v1's Cognito app clients (`spa`, `dev`, `smoke`), or a
+  `cashight-gcp` redirect on any client other than the dedicated one.
 
 ## 3. Constraints
 
@@ -186,7 +199,8 @@ All GKE work lives on the long-lived branch **`cashight-gke`**, cut from
 ```
 Browser ── cashight-gcp.nghuy.link (Route 53 alias → new CloudFront
    │        distribution + S3 bucket, terraform/v2-gke AWS side)
-   │        sign-in: Cognito pool shared with v1 (terraform/cognito.tf)
+   │        sign-in: dedicated app client cashight-gcp-spa on the
+   │        Cognito pool shared with v1 (client owned by terraform/v2-gke)
    │
    └── api.cashight-gcp.nghuy.link  (Route 53 A record → global static IP)
             │
@@ -201,11 +215,13 @@ Browser ── cashight-gcp.nghuy.link (Route 53 alias → new CloudFront
             │  projected SA token ─► AWS STS AssumeRoleWithWebIdentity
             │                         role cashight-v2-gke-api
             ▼
-   AWS ap-southeast-1 (unchanged): DynamoDB cashight-v2, S3 ×3,
-   Cost Explorer / Billing, Cognito JWKS
+   AWS ap-southeast-1, own data plane (terraform/v2-gke-data):
+   DynamoDB cashight-gcp, S3 cashight-gcp-{uploads,statements,cost-exports};
+   plus Cost Explorer / Billing and the shared pool's Cognito JWKS
 
-uploads bucket ─(S3→SQS)─► cashight-v2-parse ─► Lambda parser-worker        (unchanged)
-                          cashight-v2-invoice-parse ─► Lambda invoice-parser-worker
+cashight-gcp-uploads ─(S3→SQS)─► cashight-gcp-parse ─► Lambda cashight-gcp-parser-worker
+                                cashight-gcp-invoice-parse ─► Lambda cashight-gcp-invoice-parser-worker
+                                (workers: terraform/v2-workers)
 ```
 
 ### 4.1 What moves, what stays
@@ -220,25 +236,28 @@ uploads bucket ─(S3→SQS)─► cashight-v2-parse ─► Lambda parser-worker
 | AWS credentials | IRSA (EKS OIDC provider) | Projected KSA token + AWS IAM OIDC provider for the GKE issuer |
 | Image registry | ECR `cashight-backend` | Artifact Registry `asia-southeast1-docker.pkg.dev/<project>/cashight` |
 | App logs | Fargate Fluent Bit → CloudWatch, 7 days | Cloud Logging (default `_Default` bucket) |
-| Parse workers | Lambdas in `terraform/v2-minimal` | Same definitions, created fresh by `terraform/v2-workers` (§4.5) |
+| Parse workers | `cashight-v2-*-worker` Lambdas in `terraform/v2-minimal` | Same definitions under `cashight-gcp-*-worker` names, in `terraform/v2-workers` (§4.5) |
 | Hostnames | `cashight-v2.nghuy.link`, `api.cashight-v2.nghuy.link` | `cashight-gcp.nghuy.link`, `api.cashight-gcp.nghuy.link` (§4.7) |
 | Web app hosting | CloudFront + bucket in `terraform/v2` | New CloudFront + bucket in `terraform/v2-gke` (AWS side) |
-| Data, Route 53 zone | `terraform/v2` | unchanged (two CORS origins added, §4.7) |
-| Cognito SPA client | v1 root `terraform/cognito.tf` | same client, two sign-in URLs added (§4.7) |
-| CI deploy | `v2-minimal-release.yaml`, AWS OIDC | `v2-gke-release.yaml`, AWS OIDC + Google WIF |
+| Data (table, buckets, queues, DLQs) | `terraform/v2`: `cashight-v2`, `cashight-v2-*` | own root `terraform/v2-gke-data`: `cashight-gcp`, `cashight-gcp-*`, starts empty (§4.8) |
+| Route 53 zone | `nghuy.link.` | same zone, distinct records (§4.9) |
+| Cognito SPA client | v1's `spa` client (v1 root `terraform/cognito.tf`) | dedicated client `cashight-gcp-spa` in `terraform/v2-gke`, same pool (§4.2, §4.7) |
+| Uptime check | `terraform/grafana` (`health_url`) | Google Cloud Monitoring uptime check in `terraform/v2-gke` (§4.2) |
+| CI deploy | `v2-minimal-release.yaml` (selected by `V2_TARGET`), AWS OIDC | `v2-gke-release.yaml` (push to `cashight-gke`, no `V2_TARGET`), AWS OIDC + Google WIF |
 
 ### 4.2 New Terraform root: `terraform/v2-gke/`
 
 Persistent lifecycle (always-on). State key `cashight/v2-gke/terraform.tfstate`.
-It has **both** the `google` and `aws` providers and reads `terraform/v2`
-outputs through `terraform_remote_state`, as `terraform/v2-minimal/main.tf`
-does.
+It has **both** the `google` and `aws` providers and reads two remote states
+through `terraform_remote_state`: `terraform/v2-gke-data` (the data ARNs for
+the API role, §4.8) and v1's root (`cognito_user_pool_id`, the way
+`terraform/v2/main.tf` reads it). It reads no `terraform/v2` state.
 
 Google side:
 
 - **Project services:** `container`, `compute`, `artifactregistry`,
   `certificatemanager`, `iam`, `iamcredentials`, `sts`, `logging`,
-  `billingbudgets`. Enabled with `disable_on_destroy = false`.
+  `monitoring`, `billingbudgets`. Enabled with `disable_on_destroy = false`.
 - **Network:** a dedicated VPC `cashight-v2-gke` with one subnet in
   `asia-southeast1` and secondary ranges for Pods and Services (VPC-native,
   required by Gateway). No Cloud Router, no Cloud NAT.
@@ -286,6 +305,14 @@ Google side:
   alerts at 50/90/100 % of actual spend. *Optional and off by default
   (`enable_budget`)*, because creating budgets needs a billing-account-level
   role the user may not want Terraform to hold.
+- **Uptime check:** a `google_monitoring_uptime_check_config`
+  `cashight-gcp-api-health` on `https://api.cashight-gcp.nghuy.link/health`
+  (HTTPS, port 443, certificate validated), created **only when
+  `dns_live = true`** (count 0 otherwise), so it never probes a hostname that
+  does not resolve. It costs nothing: executions are billed per region beyond
+  1 million per project per month, and a 60 s check from every region stays
+  far below that. No alert policy or notification channel is configured
+  (§12, question 3).
 
 AWS side (same root):
 
@@ -295,9 +322,12 @@ AWS side (same root):
   `sub = system:serviceaccount:cashight:cashight-api` and
   `aud = sts.amazonaws.com`. Its permissions are **exactly** v2 minimal's
   `cashight-v2-min-api` statements (union of `api` and `aws-api`, minus
-  `GetGeminiKey`). To avoid a third hand-copied list, the statements move into
-  a small shared module `terraform/modules/cashight_api_access` (outputs the
-  policy JSON) that both `terraform/v2-minimal` and `terraform/v2-gke` use.
+  `GetGeminiKey`), applied to **this stack's** table and buckets (ARNs from
+  `terraform/v2-gke-data`). To avoid a third hand-copied list, the statements
+  move into a small shared module `terraform/modules/cashight_api_access`
+  (takes the ARNs, outputs the policy JSON) that both `terraform/v2-minimal`
+  (with v2's ARNs, as today) and `terraform/v2-gke` (with the `cashight-gcp`
+  ARNs) use.
   `terraform/v2-minimal` has no state to plan against, so the check is that the
   rendered JSON is byte-identical before and after the refactor (compared with
   `terraform console` on the workstation).
@@ -311,6 +341,15 @@ AWS side (same root):
   **`us-east-1`** (an aliased `aws` provider), DNS-validated in Route 53. The
   bucket, distribution and certificate exist from the first apply; only the
   DNS alias waits for go-live.
+- **Cognito app client `cashight-gcp-spa`** on the shared v1 user pool (pool
+  ID from v1's remote state, `cognito_user_pool_id`): public PKCE client
+  (`generate_secret = false`), authorization-code flow only, the same scopes,
+  identity providers and token settings as v1's `spa` client (including
+  refresh-token rotation), callback `https://cashight-gcp.nghuy.link/auth/callback/`
+  and logout `https://cashight-gcp.nghuy.link/signin/` only. Output
+  `gcp_spa_client_id` feeds the repo variable `GKE_COGNITO_SPA_CLIENT_ID`
+  (SPA build) and the overlay's `COGNITO_CLIENT_IDS`. A Terraform test pins
+  both URL lists exactly and asserts no `localhost` or `cashight-v2` URL.
 - **Route 53 records** in `nghuy.link.`:
   - the DNS-authorization CNAME for Certificate Manager and the ACM
     validation record for the web app (from the first apply);
@@ -320,13 +359,16 @@ AWS side (same root):
     Neither record exists today, so both are created, not imported.
 
 - **IAM role `cashight-gke-github-ci`** for the GKE release workflow, trusted
-  through the account's existing GitHub OIDC provider (the one
-  `terraform/v2/ci.tf` references) for exactly
+  through the account's existing GitHub OIDC provider (account-level,
+  referenced with a data source) for exactly
   `repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-gke`. Its
-  statements: `SpaDeploy` and `SpaInvalidate` on **the new bucket and
-  distribution only** (not `terraform/v2`'s), `ReadSmokeClientSecret`, and the
-  worker Lambda update/publish/alias statement `DeployGkeWorkers`. No ECR or
-  EKS permissions (images go to Artifact Registry). The existing
+  statements are scoped to this stack's own resources: `SpaDeploy` and
+  `SpaInvalidate` on **the new bucket and distribution only**,
+  `ReadSmokeClientSecret` (`DescribeUserPoolClient` on the shared pool, for
+  the smoke token), and the worker Lambda update/publish/alias statement
+  `DeployGkeWorkers` on the two `cashight-gcp-*-worker` functions only. No
+  data-plane, ECR or EKS permissions (images go to Artifact Registry), and no
+  resource ARN names a `cashight-v2` resource. The existing
   `cashight-v2-github-ci` role is left unchanged.
 
 Kubernetes bootstrap (same root, `kubernetes` provider against the new
@@ -347,14 +389,10 @@ cannot create cluster-scoped objects):
   Role, CI's `kubectl apply -k` would be forbidden on the Gateway objects. The
   plan checks it with `kubectl auth can-i … --as=<ci-sa-email>`.
 
-**Mutual exclusion** (as in minimal §4.1): only one v2 stack runs at a time.
-The hostnames no longer collide, but every v2 stack consumes the same parse
-queues, deploys the same worker Lambdas and is selected by the same
-`V2_TARGET`. The `terraform/v2-gke` apply refuses while the EKS cluster
-`cashight-v2` (full platform) or `cashight-v2-min` exists.
-`scripts/platform/bring-up.sh` refuses while `terraform/v2-gke` reports
-`dns_live = true`, and `scripts/v2-minimal/apply.sh` refuses while
-`terraform/v2-gke` has a cluster.
+**No mutual exclusion with v2.** The GKE stack shares no hostname, queue,
+worker Lambda, table, bucket or workflow variable with v2 minimal or the full
+ephemeral platform, so it can run alongside either. `terraform/v2-gke` has no
+precondition on v2's EKS clusters, and no v2 script gains a guard.
 
 ### 4.3 Kubernetes manifests: `deploy/cashight/overlays/v2-gke/`
 
@@ -376,9 +414,15 @@ A copy of `overlays/v2-minimal`, then changed. It does **not** use
     `AWS_WEB_IDENTITY_TOKEN_FILE=/var/run/secrets/aws-iam-token/serviceaccount/token`,
     `AWS_REGION=ap-southeast-1`, `AWS_STS_REGIONAL_ENDPOINTS=regional`;
   - `nodeSelector: kubernetes.io/arch: amd64` (explicit; Autopilot default).
-- `env.yaml`: same keys and values as minimal's, including
-  `AI_SUMMARY_ENABLED: "false"`, except
-  `ALLOWED_ORIGIN: https://cashight-gcp.nghuy.link`.
+- `env.yaml`: same keys as minimal's, including
+  `AI_SUMMARY_ENABLED: "false"` and the shared pool's `COGNITO_USER_POOL_ID`,
+  with this stack's values: `TABLE_NAME: cashight-gcp`,
+  `STATEMENTS_BUCKET` / `UPLOAD_BUCKET` / `EXPORT_BUCKET` set to the
+  `cashight-gcp-{statements,uploads,cost-exports}-<account>` names from
+  `terraform/v2-gke-data`'s outputs,
+  `ALLOWED_ORIGIN: https://cashight-gcp.nghuy.link` and
+  `COGNITO_CLIENT_IDS: <gcp_spa_client_id>,<smoke client id>` (v1's `spa`
+  client is not accepted). No value names a `cashight-v2` resource.
 - `service.yaml`: same Service. Container-native load balancing via NEG
   (`cloud.google.com/neg: '{"ingress": true}'` is implied for Gateway on
   VPC-native clusters; set it explicitly).
@@ -411,24 +455,27 @@ descriptions or tokens.
 
 ### 4.5 Workers: a root of their own, created fresh
 
-The two worker Lambdas, their roles, log groups and SQS event source mappings
-were declared in `terraform/v2-minimal/workers.tf` and were destroyed with that
-root on 2026-11-15. They do not exist now. They are recreated, with the same
-definitions, by a new small root **`terraform/v2-workers/`** (state key
-`cashight/v2-workers/terraform.tfstate`), so the always-on workers no longer
-depend on any compute root:
+The GKE stack's two worker Lambdas, their roles, log groups and SQS event
+source mappings are created by a new small root **`terraform/v2-workers/`**
+(state key `cashight/v2-workers/terraform.tfstate`), so the always-on workers
+do not depend on any compute root:
 
-- The resource blocks move verbatim from `terraform/v2-minimal/workers.tf`
-  into `terraform/v2-workers`, and are **deleted** from `terraform/v2-minimal`
-  (its state is empty, so no `removed` blocks are needed). Exactly one root
-  declares the functions; a test in each root pins that.
+- The resource blocks are copied from `terraform/v2-minimal/workers.tf` with
+  the same code, packaging, memory, timeouts and reserved concurrency, under
+  this stack's names: functions (and their roles)
+  `cashight-gcp-parser-worker` and `cashight-gcp-invoice-parser-worker`. They
+  read the queue, table and bucket names and ARNs from `terraform/v2-gke-data`
+  (§4.8). `terraform/v2-minimal/workers.tf` is not changed: its functions are
+  named `cashight-v2-*` and cannot clash.
 - The first apply creates the functions with the placeholder package and the
   `live` alias at version 1; the first release (§6) deploys the real code.
   Until then the event source mappings deliver to a placeholder, which is
   harmless: nothing can upload before the API exists.
-- `deploy-workers.sh` moves to `scripts/v2-workers/deploy-workers.sh`;
-  `scripts/v2-minimal/deploy-workers.sh` becomes a one-line wrapper until v2
-  minimal's workflow is deleted.
+- `scripts/v2-workers/deploy-workers.sh` is a copy of
+  `scripts/v2-minimal/deploy-workers.sh` with the `cashight-gcp` function
+  names; minimal's script is not changed.
+- The PDF password stays in v1's SSM parameter `/cashight/prod/pdf-password`,
+  which the parser worker reads (read-only), as v2 minimal's did (§4.9).
 
 `v2-gke-release.yaml` is the only workflow that deploys these functions.
 
@@ -455,15 +502,78 @@ The origin is baked into several places, and each gets the new one:
 | API `ALLOWED_ORIGIN` | `https://cashight-gcp.nghuy.link` | overlay `v2-gke/env.yaml` (§4.3) |
 | SPA build | `NEXT_PUBLIC_APP_ORIGIN=https://cashight-gcp.nghuy.link`, `NEXT_PUBLIC_API_BASE_URL=https://api.cashight-gcp.nghuy.link` | `v2-gke-release.yaml` SPA job (§6) |
 | Smoke suite | `APP_URL` / `API_URL` for the new hostnames | `v2-gke-release.yaml` |
-| S3 CORS on the uploads and cost-exports buckets (presigned PUT / GET from the browser) | `allowed_origins` becomes `[v2 origin, gcp origin]`, additive | `terraform/v2/main.tf` + `data.tf`. Made by a PR into **`cashight-v2`** and merged forward into `cashight-gke`, so applying `terraform/v2` from either branch keeps it. |
-| Cognito SPA client callback and logout URLs | add `https://cashight-gcp.nghuy.link/auth/callback/` and `https://cashight-gcp.nghuy.link/signin/`; every existing URL stays | **v1 root** `terraform/cognito.tf`, a PR into **`main`** applied with `infrastructure-deploy.yaml` (plan, then apply). The one approved exception to "v1 untouched"; `feat/cognito-v2-urls` does the same for `cashight-v2`, and whichever lands second rebases onto the other. |
-| Uptime check | `health_url = https://api.cashight-gcp.nghuy.link/health`, `api_live = true` | `terraform/grafana` tfvars, at go-live |
+| S3 CORS on the `cashight-gcp` uploads and cost-exports buckets (presigned PUT / GET from the browser) | `allowed_origins = ["https://cashight-gcp.nghuy.link"]`, nothing else | `terraform/v2-gke-data` (§4.8) |
+| Sign-in client | a **dedicated** app client `cashight-gcp-spa` whose only callback is `https://cashight-gcp.nghuy.link/auth/callback/` and only logout is `https://cashight-gcp.nghuy.link/signin/`; the SPA build uses its ID (`NEXT_PUBLIC_COGNITO_CLIENT_ID`), and the API accepts it (`COGNITO_CLIENT_IDS`) | `terraform/v2-gke` (§4.2), on the pool ID from v1's remote state. Decided with the user 2026-12-02: `main`'s security hardening (`50acba8`) keeps v2 redirects off the production `spa` client, so v1 is not edited. |
+| Uptime check | Cloud Monitoring check on `https://api.cashight-gcp.nghuy.link/health` | `terraform/v2-gke` (§4.2), created with `dns_live = true` |
 
-The Cognito and CORS edits must be live **before go-live**. A browser cannot
-be pointed at the static IP the way `curl --connect-to` can, so
-`go-live.sh` checks them with the AWS CLI (the SPA client's callback and
-logout URLs, both buckets' CORS origins) before it creates the records, and
-plan Task 11 then verifies a real sign-in and an upload in the browser.
+The dedicated client and the data plane's CORS rules exist **before
+go-live** (plan Tasks 2a and 3). A browser cannot be pointed at the static IP
+the way `curl --connect-to` can, so `go-live.sh` checks them with the AWS CLI
+(the dedicated client's callback and logout URLs, both `cashight-gcp`
+buckets' CORS origins) before it creates the records, and plan Task 11 then
+verifies a real sign-in and an upload in the browser.
+
+### 4.8 Data plane: `terraform/v2-gke-data`
+
+A new persistent root, state key `cashight/v2-gke-data/terraform.tfstate`,
+`aws` provider only, `ap-southeast-1`. It is separate from `terraform/v2-gke`
+so that the cluster's teardown can never delete data:
+`scripts/v2-gke/teardown.sh` never runs Terraform in it, and no script
+destroys it. It is copied from `terraform/v2/data.tf` with every safeguard
+kept and this stack's names:
+
+- DynamoDB table **`cashight-gcp`**: `PAY_PER_REQUEST`, `PK`/`SK`, TTL on
+  `expiresAtEpoch`, point-in-time recovery, `deletion_protection_enabled =
+  true`, server-side encryption.
+- S3 buckets **`cashight-gcp-uploads-<account>`**,
+  **`cashight-gcp-statements-<account>`** and
+  **`cashight-gcp-cost-exports-<account>`**, each with SSE (AES256), a full
+  public-access block, `BucketOwnerEnforced` ownership, a bucket policy that
+  denies insecure transport, and v2's lifecycle rules (uploads and exports
+  expire after one day; the statements bucket is versioned with 90-day
+  noncurrent expiry; incomplete multipart uploads abort after one day).
+- CORS: uploads allows `PUT` and cost exports allows `GET`, both **only**
+  from `https://cashight-gcp.nghuy.link`.
+- SQS **`cashight-gcp-parse`** and **`cashight-gcp-invoice-parse`**
+  (visibility timeout 360 s, SSE, redrive after 3 receives) with DLQs
+  **`cashight-gcp-parse-dlq`** and **`cashight-gcp-invoice-parse-dlq`**
+  (14-day retention), and queue policies that admit `s3:SendMessage` only
+  from the uploads bucket in this account.
+- The uploads bucket notification, with v2's prefixes:
+  `uploads/statements/*.pdf` → parse, `uploads/aws-invoices/*.pdf` →
+  invoice-parse.
+- Outputs: table name and ARN, the three bucket names and ARNs, both queue
+  URLs and ARNs (the same output names as `terraform/v2`, so the shared IAM
+  module and the worker blocks take them unchanged).
+
+The data plane **starts empty**; nothing is migrated from v2. The API
+authorizes every request on an `AUTHZ#<sub>` / `PROFILE` record, which v1's
+`auth-guard` writes only to v1's table, so before the first release the
+records are copied from v1's table with the existing
+`scripts/v2/seed-authz.ts --source cashight --target cashight-gcp` (reads v1
+only, writes only the target, prints counts). This includes the smoke
+client's record, without which every smoke request returns 403. It is re-run
+after any new first sign-in on v1.
+
+### 4.9 Shared dependencies
+
+The GKE stack shares only these with anything else, and changes none of them
+except by adding its own records or client:
+
+- **v1's Cognito user pool** (its ID from v1's remote state): the dedicated
+  `cashight-gcp-spa` client is added to it; the smoke suite mints tokens from
+  v1's existing smoke client; the API validates tokens against its JWKS.
+- **v1's SSM parameter `/cashight/prod/pdf-password`**, read-only by the
+  parser worker (§4.5), and v1's table, read once per run of the
+  authorization seed (§4.8).
+- **The Route 53 zone `nghuy.link.`**, with records only for
+  `cashight-gcp.nghuy.link`, `api.cashight-gcp.nghuy.link` and their
+  certificate validations.
+- **The account-level GitHub OIDC provider**, referenced with a data source.
+- **The AWS account itself.**
+
+No GKE root reads `terraform/v2` state, and nothing in the stack names a
+`cashight-v2` resource or uses `V2_TARGET`.
 
 ## 5. Application changes
 
@@ -482,13 +592,13 @@ and v2 minimal behave exactly as before.
 
 ## 6. Deploying: workflow `v2-gke-release.yaml`
 
-A copy of `v2-minimal-release.yaml`, then changed. The `V2_TARGET` repository
-variable already selects the active v2 workflow; it gains the value `gke`.
-`v2-minimal-release.yaml` runs only when `V2_TARGET == 'minimal'`, the new one
-on push only when `V2_TARGET == 'gke'`. A `workflow_dispatch` run also runs the
-image and deploy jobs while `V2_TARGET` is still `full` (the first release,
-before go-live, §7); the SPA job always requires `V2_TARGET == 'gke'`. Jobs do
-**not** set `environment:` (minimal §6.1).
+A copy of `v2-minimal-release.yaml`, then changed. It runs on every push to
+`cashight-gke` (on the release paths) and on `workflow_dispatch`, with no
+condition on a repository variable: it neither reads nor sets `V2_TARGET`, and
+v2's workflows are not changed. Every run deploys the image, the workers, the
+API and the SPA. Deploying the SPA before go-live is harmless: the bucket is
+reachable only through its distribution, and sign-in redirects only to
+`cashight-gcp.nghuy.link`. Jobs do **not** set `environment:` (minimal §6.1).
 
 1. **Image:** authenticate to Google with
    `google-github-actions/auth` (WIF, service account `cashight-v2-gke-ci`),
@@ -514,10 +624,10 @@ before go-live, §7); the SPA job always requires `V2_TARGET == 'gke'`. Jobs do
    connect-to override (`SMOKE_API_CONNECT_TO`).
 6. Smoke with `SMOKE_EXPECT_AI_SUMMARY_DISABLED=true`, as minimal.
 7. On failure: `rollback.sh` (kubectl undo + Lambda aliases back), fail the job.
-8. **SPA:** the same job, gated on `V2_TARGET == 'gke'`, built with the
-   `cashight-gcp` origins (§4.7) and deployed to the new bucket and
-   distribution (`vars.GKE_FRONTEND_BUCKET`, `vars.GKE_CLOUDFRONT_DISTRIBUTION_ID`)
-   with the GKE CI role. It never touches `cashight-v2`'s bucket.
+8. **SPA:** after the API gate passes, built with the `cashight-gcp` origins
+   (§4.7) and deployed to the new bucket and distribution
+   (`vars.GKE_FRONTEND_BUCKET`, `vars.GKE_CLOUDFRONT_DISTRIBUTION_ID`) with
+   the GKE CI role, which can write no other bucket.
 
 The deployed digest and the cluster go into the job summary.
 
@@ -528,15 +638,13 @@ order still ensures the hostnames only ever point at a verified release.
 
 | Phase | What happens | User impact | Rollback |
 |---|---|---|---|
-| **A. Foundation** | `terraform/v2-gke` applied with `dns_live = false`: cluster, API certificate (DNS authorization, `ACTIVE`), web app bucket, distribution and `us-east-1` certificate. Cross-cloud identity proven (plan Task 4). The CORS (`terraform/v2`) and Cognito (`terraform/cognito.tf`) edits are applied (§4.7). | None (no `cashight-gcp` hostname resolves yet). | `scripts/v2-gke/teardown.sh`; the CORS and Cognito additions are harmless to leave. |
-| **B. Workers** | `terraform/v2-workers` creates the worker Lambdas (§4.5). | None. | `terraform destroy` on `v2-workers`. |
-| **C. First release** | `workflow_dispatch` of `v2-gke-release.yaml` with `skip_spa=true` while `V2_TARGET=full`: image, workers, API, gate. Verified through `--connect-to` the static IP; the rollback drill runs here. | None. | Re-dispatch a known-good commit. |
-| **D. Go-live** | `scripts/v2-gke/go-live.sh`: checks the API certificate, `/health` through the static IP, the last release run, and the Cognito URLs and CORS origins (§4.7); sets `V2_TARGET=gke` and dispatches the release so the SPA job fills the new bucket; then applies `terraform/v2-gke` with `dns_live = true` (creates the API `A 60 → static IP` and the web app aliases), points the uptime check at the new health URL, and runs the smoke suite through DNS. | `cashight-gcp.nghuy.link` becomes reachable. | `dns_live = false` (removes both records), `V2_TARGET=full`. |
-| **E. Retire v2 minimal** | Nothing to destroy (torn down 2026-11-15). Confirm no leftover EKS/NAT/ALB/EIP tagged `v2-minimal`; delete `v2-minimal-release.yaml`; mark `docs/v2-minimal.md` superseded. ECR keeps its images (`terraform/v2` owns it; the full platform still uses it). | None. | `terraform/v2-minimal` code stays; re-applying it needs GKE torn down first (mutual exclusion). |
+| **A. Foundation** | `terraform/v2-gke-data` applied (empty table, buckets, queues, CORS for the `cashight-gcp` origin, §4.8) and the authorization records seeded from v1's table. `terraform/v2-gke` applied with `dns_live = false`: cluster, API certificate (DNS authorization, `ACTIVE`), web app bucket, distribution and `us-east-1` certificate, the dedicated Cognito client (§4.7). Cross-cloud identity proven (plan Task 4). | None (no `cashight-gcp` hostname resolves yet). | `scripts/v2-gke/teardown.sh`, which also removes the dedicated client. The data root stays: it is never part of a teardown. |
+| **B. Workers** | `terraform/v2-workers` creates the `cashight-gcp` worker Lambdas (§4.5). | None. | `terraform destroy` on `v2-workers`. |
+| **C. First release** | `v2-gke-release.yaml` on `cashight-gke` (the push that adds it, or a `workflow_dispatch`): image, workers, API, gate, then the SPA into the new bucket. Verified through `--connect-to` the static IP; the rollback drill runs here. | None. | Re-dispatch a known-good commit. |
+| **D. Go-live** | `scripts/v2-gke/go-live.sh`: checks the API certificate, `/health` through the static IP, the last release run, `index.html` in the new bucket, the dedicated client's URLs and the `cashight-gcp` buckets' CORS origin (§4.7); then applies `terraform/v2-gke` with `dns_live = true` (creates the API `A 60 → static IP`, the web app aliases and the Cloud Monitoring uptime check) and runs the smoke suite through DNS. | `cashight-gcp.nghuy.link` becomes reachable. | `dns_live = false` (removes both records and the uptime check). |
 
-`terraform/grafana`'s uptime check probes `health_url`, which defaults to
-`api.cashight-v2…`; go-live sets it to `https://api.cashight-gcp.nghuy.link/health`
-with `api_live = true` in that root's tfvars and applies it.
+The uptime check (§4.2) is created by the same apply as the DNS records, so it
+never probes a hostname that does not resolve.
 
 ## 8. Cost target and verification
 
@@ -555,11 +663,14 @@ IP lines are still to be confirmed (plan Task 1).
 | Cloud Logging (50 GiB/project/month free) | 0 |
 | Internet egress (API responses, a few GB) | < 1 |
 | **Google subtotal** | **≈ 30–34** |
-| AWS items that stay: Lambdas, SQS, DynamoDB, S3, CloudFront, Route 53, ECR | 2–5 |
+| New AWS data plane (`terraform/v2-gke-data`): DynamoDB on demand, three S3 buckets, two queues and their DLQs, for one user | < 0.10 |
+| Worker Lambdas (`terraform/v2-workers`): a few invocations a month, inside the always-free tier | 0 |
 | New AWS web app hosting: CloudFront distribution (inside the always-free 1 TB / 10 M requests), S3 bucket (a few MB), ACM certificate (free), Route 53 records (no new zone) | < 0.1 |
-| **Total** | **≈ 32–39** |
+| **Total** | **≈ 30–35** |
 
-Today v2 costs only its persistent AWS stores (≈ $2–5), with no API. GKE adds
+The Cloud Monitoring uptime check has no line: it stays inside the free
+1 million executions per project per month (§4.2). v2's persistent AWS stores
+(≈ $2–5) are not part of this stack and are not counted. The GKE stack costs
 ≈ $30/month for an always-on API, against ≈ $187–193/month for re-applying v2
 minimal on EKS.
 
@@ -574,54 +685,66 @@ Verification (acceptance criteria):
   it).
 - About 7 days after go-live: record the actual Google run rate (Billing
   Reports for project `cashight` grouped by SKU, label
-  `environment = v2-gke`) and confirm in AWS Cost Explorer that the EKS, NAT,
-  ALB, Fargate and public IPv4 lines stay at zero.
+  `environment = v2-gke`) and confirm in AWS Cost Explorer that the stack's
+  own AWS items (DynamoDB, S3, SQS, Lambda and CloudFront for the
+  `cashight-gcp` resources) stay under $1.
 - The optional Google budget (§4.2) at $40/month.
 
 ## 9. Acceptance criteria
 
-1. `terraform/v2-gke` applies cleanly from an empty state. Its plan contains
+1. `terraform/v2-gke-data` applies cleanly from an empty state (only
+   additions) and a second plan shows no changes. `terraform test` pins the
+   `cashight-gcp` names, `deletion_protection_enabled`, point-in-time
+   recovery, the notification prefixes, and CORS origins of exactly
+   `["https://cashight-gcp.nghuy.link"]`; the root contains no `cashight-v2`
+   string.
+2. `terraform/v2-gke` applies cleanly from an empty state. Its plan contains
    exactly one `google_container_cluster` with `enable_autopilot = true` and
    release channel `REGULAR`, no `google_container_node_pool`, no
    `google_compute_router_nat`, and no `google_service_account_key`.
    `terraform test` covers these and the WIF attribute condition.
-2. A debug pod using the `cashight-api` ServiceAccount and projected token runs
+3. A debug pod using the `cashight-api` ServiceAccount and projected token runs
    `aws sts get-caller-identity` and gets `assumed-role/cashight-v2-gke-api/…`.
    The same pod with a different ServiceAccount is denied.
-3. `kubectl get pods -n cashight` shows exactly one `cashight-api` pod. The
+4. `kubectl get pods -n cashight` shows exactly one `cashight-api` pod. The
    Gateway is `Programmed`, the certificate is `ACTIVE`, and
    `curl --connect-to` against the static IP returns `/health` → ok over a
    valid certificate before go-live.
-4. `v2-gke-release.yaml` deploys a new digest end to end. A deliberately broken
+5. `v2-gke-release.yaml` deploys a new digest end to end. A deliberately broken
    build (failing `/readyz`) is rolled back automatically and the job fails.
    CI's `kubectl auth can-i` checks pass for the Deployment, ConfigMaps,
    Gateway, HTTPRoutes and HealthCheckPolicy in `cashight`, and fail for any
    other namespace.
-5. The smoke suite passes against `cashight-gcp.nghuy.link` and
+6. The smoke suite passes against `cashight-gcp.nghuy.link` and
    `api.cashight-gcp.nghuy.link` after go-live. Signing in at
    `https://cashight-gcp.nghuy.link` (Google and Cognito) returns to the app.
    Uploading the TPBank and VIB sample PDFs produces statements matching the
-   expected values in `CLAUDE.md` (parsed by the Lambda workers). The summary
+   expected values in `CLAUDE.md` (parsed by the `cashight-gcp` workers and
+   stored in the `cashight-gcp` table and statements bucket). The summary
    routes answer 404 and the SPA shows no AI summary UI. v1 sign-in at
-   `cashight.nghuy.link` still works after the Cognito edit.
-6. After phase B, `terraform plan` in `v2-workers` shows no changes, and no
-   other root declares `aws_lambda_function` for the workers (tests in
-   `v2-workers` and `v2-minimal`).
-7. Within 5 minutes of go-live the `terraform/grafana` uptime check is green,
-   and it stays green for the following 7 days.
-8. After phase E, `aws eks list-clusters` is empty, and no NAT gateway, ALB,
-   Elastic IP or VPC tagged `Environment = v2-minimal` remains.
-9. `docs/v2-gke.md` covers prerequisites, apply, deploy, rollback, go-live,
-   teardown, the security notes (cross-cloud trust, control-plane access) and
-   the cost table with verified prices. `docs/v2-minimal.md`,
-   `docs/v2-resources.md` and `CLAUDE.md`'s command table link to it.
-10. `pnpm test`, `pnpm tsc --noEmit`, `pnpm lint`, `terraform fmt/validate/test`,
+   `cashight.nghuy.link` still works, and a token minted by v1's `spa`
+   client is rejected by the GKE API.
+7. After phase B, `terraform plan` in `v2-workers` shows no changes, and no
+   other root declares the `cashight-gcp` worker functions.
+8. Within 5 minutes of go-live the Cloud Monitoring uptime check on
+   `https://api.cashight-gcp.nghuy.link/health` passes, and it stays green for
+   the following 7 days.
+9. No resource in the GKE roots names or reads a v2 resource: no
+   `terraform_remote_state` with key `cashight/v2/terraform.tfstate` in
+   `terraform/v2-gke-data`, `terraform/v2-gke` or `terraform/v2-workers`; no
+   `V2_TARGET` in `v2-gke-release.yaml` or `scripts/v2-gke`; and every
+   `cashight-v2…` token in those roots, the workflow and the rendered overlay
+   is one of this stack's own `cashight-v2-gke*` names.
+10. `docs/v2-gke.md` covers prerequisites, apply, deploy, rollback, go-live,
+    teardown, the security notes (cross-cloud trust, control-plane access,
+    data independence) and the cost table with verified prices.
+    `CLAUDE.md`'s command table links to it.
+11. `pnpm test`, `pnpm tsc --noEmit`, `pnpm lint`, `terraform fmt/validate/test`,
     kubeconform for the new overlay (with Gateway API CRD schemas) and the
     existing platform checks pass.
-11. No change to v1 resources other than the two added Cognito URLs (the v1
-    root's plan shows exactly that one in-place update), and no change to
-    `terraform/platform`'s planned
-    behaviour.
+12. No change to v1 resources (the v1 root's plan shows no changes; its
+    Cognito clients are untouched), and no change to `terraform/v2`, v2's
+    workflows or `terraform/platform`'s planned behaviour.
 
 ## 10. Security notes
 
@@ -639,12 +762,21 @@ Verification (acceptance criteria):
   load balancer's health checks and proxies to Pod ports; nodes expose no
   SSH. Private nodes + Cloud NAT cost ≈ $5–8/month more; that is the fallback if
   this is rejected.
-- **Sign-in URLs:** the Cognito SPA client gains `cashight-gcp.nghuy.link`
-  beside its existing redirect targets. The hostname is under `nghuy.link`,
-  which only this account controls in Route 53. The single-user allowlist
-  (`ALLOWED_EMAIL`) is unchanged.
+- **Sign-in:** `cashight-gcp.nghuy.link` signs in through its own public PKCE
+  app client (no secret) whose only redirects are the two `cashight-gcp`
+  URLs. v1's production `spa` client keeps only v1 redirects, as `main`'s
+  security-hardening test requires. The GKE API accepts tokens from the
+  dedicated client and the smoke client only, not from v1's `spa` client.
+  The single-user allowlist (`ALLOWED_EMAIL`) is unchanged.
 - **Control plane:** reachable only through the DNS-based endpoint, gated by
   IAM (`container.clusters.connect`); the IP-based endpoint is disabled (§4.2).
+- **Data isolation:** the stack has its own table, buckets and queues
+  (§4.8). The API role and the workers' roles grant access only to the
+  `cashight-gcp` resources, the buckets' CORS rules admit only
+  `https://cashight-gcp.nghuy.link`, and no GKE identity can read or write
+  v2's data. The table has deletion protection and point-in-time recovery,
+  the statements bucket is versioned, and the data root is never part of a
+  teardown. The shared dependencies are only those in §4.9.
 - **Shared project:** `cashight` is not dedicated to v2. Terraform enables
   services with `disable_on_destroy = false` and never manages project-level
   IAM beyond the CI service account's own bindings, so it cannot disturb
@@ -669,5 +801,7 @@ Verification (acceptance criteria):
 2. **Budget:** should Terraform create the $40 Google budget (needs Billing
    Account Costs Manager on the billing account), or will you create it by
    hand?
-3. **After go-live:** merge `cashight-gke` back into `cashight-v2`, or
-   keep `cashight-gke` as the v2 branch and retire `cashight-v2`?
+3. **Uptime alerts:** the Cloud Monitoring uptime check (§4.2) has no alert
+   policy or notification channel, so a failure shows only in the console.
+   Which channel (email, another service) should it notify, if any? Adding one
+   is a follow-up; alert policies are billed per metric reference.
