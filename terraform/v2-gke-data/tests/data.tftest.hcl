@@ -199,6 +199,14 @@ run "queues" {
     )
     error_message = "queue settings"
   }
+
+  assert {
+    condition = (
+      jsondecode(aws_sqs_queue.parse.redrive_policy).deadLetterTargetArn == aws_sqs_queue.parse_dlq.arn &&
+      jsondecode(aws_sqs_queue.invoice_parse.redrive_policy).deadLetterTargetArn == aws_sqs_queue.invoice_parse_dlq.arn
+    )
+    error_message = "each queue must redrive to its own DLQ"
+  }
 }
 
 run "queue_policies_allow_only_s3_send" {
@@ -241,5 +249,13 @@ run "uploads_notify_both_queues" {
       contains([for q in aws_s3_bucket_notification.uploads.queue : "${q.filter_prefix}|${q.filter_suffix}"], "uploads/aws-invoices/|.pdf")
     )
     error_message = "notification filters"
+  }
+
+  assert {
+    condition = (
+      one([for q in aws_s3_bucket_notification.uploads.queue : q if q.filter_prefix == "uploads/statements/"]).queue_arn == aws_sqs_queue.parse.arn &&
+      one([for q in aws_s3_bucket_notification.uploads.queue : q if q.filter_prefix == "uploads/aws-invoices/"]).queue_arn == aws_sqs_queue.invoice_parse.arn
+    )
+    error_message = "statements uploads must notify the parse queue and invoices the invoice-parse queue"
   }
 }
