@@ -1,0 +1,10 @@
+# Google Cloud project that hosts v2 (already exists).
+project_id = "cashight"
+# GitHub repository allowed to deploy via Workload Identity Federation.
+github_repository = "HuyNguyen260398/cashight"
+# Keep false until the DNS records should point at the live stack.
+dns_live = false
+# Keep false to skip the billing budget alert.
+enable_budget = false
+# Billing account ID, required only when enable_budget = true (set it locally, never commit it).
+billing_account = ""
