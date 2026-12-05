@@ -25,6 +25,11 @@ overrides:
   # (typescript-eslint) wants 5.x. Both lines have their own advisory.
   'brace-expansion@1': 1.1.21
   'brace-expansion@5': 5.0.12
+  # Patched releases for the audit, all within the ranges their dependents ask
+  # for except fast-xml-parser, which @aws-sdk/xml-builder@3.972.28 pins exactly.
+  cross-spawn: 7.1.1
+  ws: 8.23.1
+  fast-xml-parser: 5.12.1
 
 auditConfig:
   ignoreGhsas:
@@ -40,6 +45,11 @@ auditConfig:
     # Globs come from our own config, never untrusted input. Drop this entry
     # once eslint and typescript-eslint move to minimatch >=11.0.1.
     - GHSA-g3hv-75wg-m249
+    # minimatch >=7.4.0 <=11.0.7: escape() output matches more than intended.
+    # Same lint-only path as above (minimatch@10 via
+    # @typescript-eslint/typescript-estree, dev only), and 10.x has no
+    # backport. Drop it with the entry above.
+    - GHSA-c859-jr93-m5j4
 
 minimumReleaseAgeExclude:
   - '@next/env@16.4.5'

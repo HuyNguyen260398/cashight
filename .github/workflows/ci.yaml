@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, cashight-v2]
+    branches: [main, cashight-v2, cashight-gke]
 
 permissions:
   contents: read
