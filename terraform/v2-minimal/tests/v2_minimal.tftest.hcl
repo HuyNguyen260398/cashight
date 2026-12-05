@@ -143,12 +143,12 @@ run "api_role_has_no_gemini" {
   command = plan
 
   assert {
-    condition     = !contains([for s in local.api_statements : s.sid], "GetGeminiKey")
+    condition     = !contains(module.api_access.statement_sids, "GetGeminiKey")
     error_message = "the API role must not read the Gemini key"
   }
 
   assert {
-    condition = toset([for s in local.api_statements : s.sid]) == toset([
+    condition = toset(module.api_access.statement_sids) == toset([
       "S3PutUploads", "S3ReadDeleteStatements", "DynamoDBAccess",
       "CostExplorerRead", "BillingRead", "BillingViewRead", "DynamoDBItems",
       "PrivateCsvExports", "S3WriteInvoiceUploads", "S3ReadDeleteInvoices",
