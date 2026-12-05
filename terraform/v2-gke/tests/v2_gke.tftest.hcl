@@ -1,0 +1,605 @@
+# Run with: terraform test (from terraform/v2-gke/). No credentials, state or
+# network needed.
+#
+# Google is mocked. AWS runs the real provider with dummy keys and every AWS
+# lookup skipped, so aws_iam_policy_document renders real JSON (a mock_provider
+# would replace it with random text, and these assertions read the JSON). The
+# data sources that would call AWS are overridden, and override_resource pins
+# the computed IDs and ARNs the policies refer to, so the policies are fully
+# known at plan time.
+
+mock_provider "google" {}
+
+provider "aws" {
+  region                      = "ap-southeast-1"
+  access_key                  = "test"
+  secret_key                  = "test"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+}
+
+provider "aws" {
+  alias                       = "us_east_1"
+  region                      = "us-east-1"
+  access_key                  = "test"
+  secret_key                  = "test"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+}
+
+variables {
+  project_id = "cashight"
+}
+
+override_data {
+  target = data.aws_caller_identity.current
+  values = {
+    account_id = "111122223333"
+    arn        = "arn:aws:iam::111122223333:user/test"
+  }
+}
+
+override_data {
+  target = data.aws_route53_zone.nghuy_link
+  values = { zone_id = "ZTEST" }
+}
+
+override_data {
+  target = data.aws_cloudfront_cache_policy.optimized
+  values = { id = "cache-policy-test" }
+}
+
+override_data {
+  target = data.terraform_remote_state.data
+  values = {
+    outputs = {
+      table_arn               = "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight-gcp"
+      uploads_bucket_arn      = "arn:aws:s3:::cashight-gcp-uploads-111122223333"
+      statements_bucket_arn   = "arn:aws:s3:::cashight-gcp-statements-111122223333"
+      cost_exports_bucket_arn = "arn:aws:s3:::cashight-gcp-cost-exports-111122223333"
+    }
+  }
+}
+
+override_data {
+  target = data.terraform_remote_state.v1
+  values = {
+    outputs = { cognito_user_pool_id = "ap-southeast-1_TEST" }
+  }
+}
+
+override_resource {
+  override_during = plan
+  target          = aws_iam_openid_connect_provider.gke
+  values = {
+    arn = "arn:aws:iam::111122223333:oidc-provider/container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke"
+  }
+}
+
+override_resource {
+  override_during = plan
+  target          = aws_s3_bucket.frontend
+  values = {
+    arn                         = "arn:aws:s3:::cashight-gcp-frontend-111122223333"
+    bucket_regional_domain_name = "cashight-gcp-frontend-111122223333.s3.ap-southeast-1.amazonaws.com"
+  }
+}
+
+override_resource {
+  override_during = plan
+  target          = aws_cloudfront_origin_access_control.frontend
+  values          = { id = "OAC-TEST" }
+}
+
+override_resource {
+  override_during = plan
+  target          = aws_cloudfront_function.spa_router
+  values          = { arn = "arn:aws:cloudfront::111122223333:function/cashight-gcp-spa-router" }
+}
+
+override_resource {
+  override_during = plan
+  target          = aws_cloudfront_response_headers_policy.frontend
+  values          = { id = "HEADERS-TEST" }
+}
+
+override_resource {
+  override_during = plan
+  target          = aws_cloudfront_distribution.frontend
+  values = {
+    id             = "EDISTTEST"
+    arn            = "arn:aws:cloudfront::111122223333:distribution/EDISTTEST"
+    domain_name    = "dtest.cloudfront.net"
+    hosted_zone_id = "Z2FDTNDATAQYW2"
+  }
+}
+
+override_resource {
+  override_during = plan
+  target          = google_certificate_manager_dns_authorization.api
+  values = {
+    id = "projects/cashight/locations/global/dnsAuthorizations/cashight-v2-gke-api"
+    dns_resource_record = [{
+      name = "_acme-challenge.api.cashight-gcp.nghuy.link."
+      type = "CNAME"
+      data = "test.authorize.certificatemanager.goog."
+    }]
+  }
+}
+
+# ── Cluster ──────────────────────────────────────────────────────────────────
+
+run "autopilot_cluster" {
+  command = plan
+
+  assert {
+    condition     = google_container_cluster.this.name == "cashight-v2-gke" && google_container_cluster.this.location == "asia-southeast1"
+    error_message = "one regional cluster cashight-v2-gke in asia-southeast1"
+  }
+
+  assert {
+    condition     = google_container_cluster.this.enable_autopilot == true
+    error_message = "the cluster is Autopilot"
+  }
+
+  assert {
+    condition     = google_container_cluster.this.release_channel[0].channel == "REGULAR"
+    error_message = "release channel REGULAR"
+  }
+
+  assert {
+    condition     = google_container_cluster.this.gateway_api_config[0].channel == "CHANNEL_STANDARD"
+    error_message = "the Gateway API is set explicitly"
+  }
+
+  assert {
+    condition     = google_container_cluster.this.deletion_protection == true
+    error_message = "deletion protection is on by default"
+  }
+
+  assert {
+    condition     = google_container_cluster.this.resource_labels == tomap({ environment = "v2-gke", project = "cashight", managed-by = "terraform" })
+    error_message = "the cluster carries the stack's labels"
+  }
+}
+
+run "dns_endpoint_only" {
+  command = plan
+
+  assert {
+    condition     = google_container_cluster.this.control_plane_endpoints_config[0].ip_endpoints_config[0].enabled == false
+    error_message = "the IP-based control-plane endpoint is disabled (spec §4.2)"
+  }
+
+  assert {
+    condition     = google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic == true
+    error_message = "the DNS-based control-plane endpoint accepts external traffic"
+  }
+}
+
+run "extended_channel_is_refused" {
+  command = plan
+
+  variables {
+    release_channel = "EXTENDED"
+  }
+
+  expect_failures = [var.release_channel]
+}
+
+run "network" {
+  command = plan
+
+  assert {
+    condition     = google_compute_network.this.name == "cashight-v2-gke" && google_compute_network.this.auto_create_subnetworks == false
+    error_message = "a dedicated custom-mode VPC"
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.this.ip_cidr_range == "10.20.0.0/20"
+    error_message = "node range 10.20.0.0/20"
+  }
+
+  assert {
+    condition = { for r in google_compute_subnetwork.this.secondary_ip_range : r.range_name => r.ip_cidr_range } == {
+      pods     = "10.24.0.0/14"
+      services = "10.28.0.0/20"
+    }
+    error_message = "secondary ranges pods 10.24.0.0/14 and services 10.28.0.0/20"
+  }
+}
+
+run "project_services_never_disabled" {
+  command = plan
+
+  assert {
+    condition = toset(keys(google_project_service.this)) == toset([
+      "artifactregistry.googleapis.com",
+      "billingbudgets.googleapis.com",
+      "certificatemanager.googleapis.com",
+      "compute.googleapis.com",
+      "container.googleapis.com",
+      "iam.googleapis.com",
+      "iamcredentials.googleapis.com",
+      "logging.googleapis.com",
+      "monitoring.googleapis.com",
+      "sts.googleapis.com",
+    ])
+    error_message = "the ten services of spec §4.2"
+  }
+
+  assert {
+    condition     = alltrue([for s in google_project_service.this : s.disable_on_destroy == false])
+    error_message = "the project is shared: no service is disabled on destroy"
+  }
+}
+
+run "registry" {
+  command = plan
+
+  assert {
+    condition     = output.artifact_repository == "asia-southeast1-docker.pkg.dev/cashight/cashight"
+    error_message = "the image repository path"
+  }
+
+  assert {
+    condition = { for p in google_artifact_registry_repository.cashight.cleanup_policies : p.id => p.action } == {
+      "keep-10-most-recent"           = "KEEP"
+      "delete-untagged-after-14-days" = "DELETE"
+    }
+    error_message = "keep the 10 most recent versions; delete untagged images after 14 days"
+  }
+}
+
+# ── API edge ─────────────────────────────────────────────────────────────────
+
+run "api_certificate" {
+  command = plan
+
+  assert {
+    condition     = google_certificate_manager_dns_authorization.api.domain == "api.cashight-gcp.nghuy.link"
+    error_message = "the DNS authorization is for the API hostname"
+  }
+
+  assert {
+    condition     = google_certificate_manager_certificate.api.managed[0].domains == tolist(["api.cashight-gcp.nghuy.link"])
+    error_message = "the managed certificate covers only the API hostname"
+  }
+
+  assert {
+    condition     = google_certificate_manager_certificate_map_entry.api.hostname == "api.cashight-gcp.nghuy.link" && google_certificate_manager_certificate_map.api.name == "cashight-v2-gke"
+    error_message = "the certificate map serves the API hostname"
+  }
+
+  assert {
+    condition = (
+      aws_route53_record.cert_authorization.name == "_acme-challenge.api.cashight-gcp.nghuy.link" &&
+      aws_route53_record.cert_authorization.type == "CNAME" &&
+      aws_route53_record.cert_authorization.records == toset(["test.authorize.certificatemanager.goog."])
+    )
+    error_message = "the authorization CNAME comes from the DNS authorization"
+  }
+
+  assert {
+    condition     = google_compute_global_address.api.name == "cashight-v2-gke-api"
+    error_message = "the Gateway's static IP"
+  }
+}
+
+# ── Cross-cloud API role ─────────────────────────────────────────────────────
+
+run "api_role_trusts_one_subject" {
+  command = plan
+
+  assert {
+    condition     = aws_iam_openid_connect_provider.gke.url == "https://container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke"
+    error_message = "the OIDC provider is the cluster's issuer"
+  }
+
+  assert {
+    condition     = aws_iam_openid_connect_provider.gke.client_id_list == toset(["sts.amazonaws.com"])
+    error_message = "the OIDC provider's only audience is STS"
+  }
+
+  # The trust document is read at apply (it depends on the new OIDC provider),
+  # but a deferred data source keeps its configured blocks, so the test reads
+  # those. Exact equality: one statement, one principal, two StringEquals
+  # conditions. A StringLike, a wildcard or an extra condition all fail it
+  # (Review Focus 1).
+  assert {
+    condition     = length(data.aws_iam_policy_document.api_assume_role.statement) == 1
+    error_message = "one trust statement"
+  }
+
+  assert {
+    condition = (
+      data.aws_iam_policy_document.api_assume_role.statement[0].effect == "Allow" &&
+      data.aws_iam_policy_document.api_assume_role.statement[0].actions == toset(["sts:AssumeRoleWithWebIdentity"])
+    )
+    error_message = "the statement allows only AssumeRoleWithWebIdentity"
+  }
+
+  assert {
+    condition = [
+      for p in data.aws_iam_policy_document.api_assume_role.statement[0].principals : { type = p.type, identifiers = p.identifiers }
+      ] == [{
+        type        = "Federated"
+        identifiers = toset(["arn:aws:iam::111122223333:oidc-provider/container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke"])
+    }]
+    error_message = "the only principal is the cluster's OIDC provider"
+  }
+
+  assert {
+    condition = toset([
+      for c in data.aws_iam_policy_document.api_assume_role.statement[0].condition : { test = c.test, variable = c.variable, values = c.values }
+      ]) == toset([
+      {
+        test     = "StringEquals"
+        variable = "container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke:sub"
+        values   = tolist(["system:serviceaccount:cashight:cashight-api"])
+      },
+      {
+        test     = "StringEquals"
+        variable = "container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke:aud"
+        values   = tolist(["sts.amazonaws.com"])
+      },
+    ])
+    error_message = "the role trusts exactly sub = cashight:cashight-api and aud = sts.amazonaws.com"
+  }
+
+  assert {
+    condition     = aws_iam_role.api.name == "cashight-v2-gke-api"
+    error_message = "role name"
+  }
+}
+
+run "api_role_grants_this_stacks_data_only" {
+  command = plan
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.api.policy) == jsondecode(module.api_access.policy_json)
+    error_message = "the role's policy is the shared module's document"
+  }
+
+  # Every resource is a wildcard (Cost Explorer, billing list), the account's
+  # billing views, or one of the overridden cashight-gcp ARNs.
+  assert {
+    condition = alltrue([
+      for r in flatten([
+        for s in jsondecode(aws_iam_role_policy.api.policy).Statement :
+        try(tolist(s.Resource), [s.Resource])
+        ]) : (
+        r == "*" ||
+        r == "arn:aws:billing::111122223333:billingview/*" ||
+        r == "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight-gcp" ||
+        startswith(r, "arn:aws:s3:::cashight-gcp-uploads-111122223333/") ||
+        startswith(r, "arn:aws:s3:::cashight-gcp-statements-111122223333/") ||
+        startswith(r, "arn:aws:s3:::cashight-gcp-cost-exports-111122223333/")
+      )
+    ])
+    error_message = "the API role reaches only this stack's table and buckets"
+  }
+
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.api.policy, "cashight-v2")
+    error_message = "no v2 resource in the API role's policy"
+  }
+}
+
+# ── Web app hosting ──────────────────────────────────────────────────────────
+
+run "frontend_certificate_in_us_east_1" {
+  command = plan
+
+  assert {
+    condition     = aws_acm_certificate.frontend.domain_name == "cashight-gcp.nghuy.link"
+    error_message = "the web app certificate is for cashight-gcp.nghuy.link"
+  }
+
+  assert {
+    condition     = aws_acm_certificate.frontend.region == "us-east-1"
+    error_message = "CloudFront needs the certificate in us-east-1 (provider aws.us_east_1)"
+  }
+
+  assert {
+    condition     = aws_acm_certificate_validation.frontend.region == "us-east-1"
+    error_message = "the validation waits in us-east-1 too"
+  }
+}
+
+run "frontend_distribution" {
+  command = plan
+
+  # Only here: an override replaces every computed attribute it does not
+  # name, the certificate's region included, which the run above checks.
+  override_resource {
+    override_during = plan
+    target          = aws_acm_certificate.frontend
+    values          = { arn = "arn:aws:acm:us-east-1:111122223333:certificate/test" }
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.frontend.aliases == toset(["cashight-gcp.nghuy.link"])
+    error_message = "the distribution's only alias is cashight-gcp.nghuy.link"
+  }
+
+  assert {
+    condition     = one([for o in aws_cloudfront_distribution.frontend.origin : o.origin_access_control_id]) == "OAC-TEST"
+    error_message = "one origin, through this stack's OAC"
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.frontend.default_cache_behavior[0].response_headers_policy_id == "HEADERS-TEST"
+    error_message = "the security headers policy is attached"
+  }
+
+  assert {
+    condition     = one([for f in aws_cloudfront_distribution.frontend.default_cache_behavior[0].function_association : f.function_arn]) == "arn:aws:cloudfront::111122223333:function/cashight-gcp-spa-router"
+    error_message = "the SPA router function is attached"
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.frontend.viewer_certificate[0].acm_certificate_arn == "arn:aws:acm:us-east-1:111122223333:certificate/test"
+    error_message = "the distribution uses the validated us-east-1 certificate"
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.frontend.price_class == "PriceClass_200" && aws_cloudfront_distribution.frontend.default_root_object == "index.html"
+    error_message = "PriceClass_200, index.html root"
+  }
+}
+
+run "frontend_security_headers" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_cloudfront_response_headers_policy.frontend.name == "cashight-gcp-frontend-security-headers" &&
+      aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].strict_transport_security[0].preload == true &&
+      aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].strict_transport_security[0].include_subdomains == true &&
+      aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].frame_options[0].frame_option == "DENY" &&
+      aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].referrer_policy[0].referrer_policy == "strict-origin"
+    )
+    error_message = "HSTS with preload, DENY frames and a strict-origin referrer, as in terraform/v2/edge.tf"
+  }
+}
+
+run "frontend_bucket_is_private" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket.frontend.bucket == "cashight-gcp-frontend-111122223333"
+    error_message = "bucket name"
+  }
+
+  assert {
+    condition = (
+      aws_s3_bucket_public_access_block.frontend.block_public_acls &&
+      aws_s3_bucket_public_access_block.frontend.block_public_policy &&
+      aws_s3_bucket_public_access_block.frontend.ignore_public_acls &&
+      aws_s3_bucket_public_access_block.frontend.restrict_public_buckets
+    )
+    error_message = "all public access is blocked"
+  }
+
+  assert {
+    condition     = one([for r in aws_s3_bucket_server_side_encryption_configuration.frontend.rule : one(r.apply_server_side_encryption_by_default).sse_algorithm]) == "AES256"
+    error_message = "SSE is on"
+  }
+
+  assert {
+    condition     = aws_s3_bucket_versioning.frontend.versioning_configuration[0].status == "Enabled"
+    error_message = "versioning is on"
+  }
+
+  # Read at apply (it depends on the distribution); the configured blocks are
+  # known at plan.
+  assert {
+    condition = [
+      for st in data.aws_iam_policy_document.frontend_oac.statement : {
+        sid        = st.sid
+        actions    = st.actions
+        resources  = st.resources
+        principals = [for p in st.principals : { type = p.type, identifiers = p.identifiers }]
+        conditions = [for c in st.condition : { test = c.test, variable = c.variable, values = c.values }]
+      }
+      if st.effect == "Allow"
+      ] == [{
+        sid        = "AllowCloudFrontOAC"
+        actions    = toset(["s3:GetObject"])
+        resources  = toset(["arn:aws:s3:::cashight-gcp-frontend-111122223333/*"])
+        principals = [{ type = "Service", identifiers = toset(["cloudfront.amazonaws.com"]) }]
+        conditions = [{ test = "StringEquals", variable = "aws:SourceArn", values = tolist(["arn:aws:cloudfront::111122223333:distribution/EDISTTEST"]) }]
+    }]
+    error_message = "the only grant is s3:GetObject to this distribution"
+  }
+}
+
+# ── Sign-in client ───────────────────────────────────────────────────────────
+
+run "dedicated_sign_in_client" {
+  command = plan
+
+  assert {
+    condition     = aws_cognito_user_pool_client.gcp_spa.name == "cashight-gcp-spa" && aws_cognito_user_pool_client.gcp_spa.user_pool_id == "ap-southeast-1_TEST"
+    error_message = "cashight-gcp-spa on the shared pool from v1 state"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.gcp_spa.generate_secret == false
+    error_message = "a public PKCE client has no secret"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.gcp_spa.allowed_oauth_flows == toset(["code"]) && aws_cognito_user_pool_client.gcp_spa.allowed_oauth_flows_user_pool_client == true
+    error_message = "authorization-code flow only"
+  }
+
+  # Copied from v1's spa client (origin/main:terraform/cognito.tf).
+  assert {
+    condition = (
+      toset(aws_cognito_user_pool_client.gcp_spa.allowed_oauth_scopes) == toset(["openid", "email", "profile", "cashight/read", "cashight/write"]) &&
+      toset(aws_cognito_user_pool_client.gcp_spa.supported_identity_providers) == toset(["COGNITO", "Google"]) &&
+      toset(aws_cognito_user_pool_client.gcp_spa.explicit_auth_flows) == toset(["ALLOW_USER_SRP_AUTH"]) &&
+      aws_cognito_user_pool_client.gcp_spa.prevent_user_existence_errors == "ENABLED" &&
+      aws_cognito_user_pool_client.gcp_spa.enable_token_revocation == true
+    )
+    error_message = "scopes, identity providers and auth flows match v1's spa client"
+  }
+
+  assert {
+    condition = (
+      aws_cognito_user_pool_client.gcp_spa.access_token_validity == 1 &&
+      aws_cognito_user_pool_client.gcp_spa.id_token_validity == 1 &&
+      aws_cognito_user_pool_client.gcp_spa.refresh_token_validity == 7 &&
+      aws_cognito_user_pool_client.gcp_spa.token_validity_units[0].access_token == "hours" &&
+      aws_cognito_user_pool_client.gcp_spa.token_validity_units[0].id_token == "hours" &&
+      aws_cognito_user_pool_client.gcp_spa.token_validity_units[0].refresh_token == "days"
+    )
+    error_message = "token validities match v1's spa client"
+  }
+
+  assert {
+    condition = (
+      aws_cognito_user_pool_client.gcp_spa.refresh_token_rotation[0].feature == "ENABLED" &&
+      aws_cognito_user_pool_client.gcp_spa.refresh_token_rotation[0].retry_grace_period_seconds == 10
+    )
+    error_message = "refresh token rotation matches v1's spa client"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.gcp_spa.callback_urls == toset(["https://cashight-gcp.nghuy.link/auth/callback/"])
+    error_message = "the only callback is the cashight-gcp one"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.gcp_spa.logout_urls == toset(["https://cashight-gcp.nghuy.link/signin/"])
+    error_message = "the only logout URL is the cashight-gcp one"
+  }
+
+  assert {
+    condition = alltrue([
+      for u in setunion(aws_cognito_user_pool_client.gcp_spa.callback_urls, aws_cognito_user_pool_client.gcp_spa.logout_urls) :
+      !strcontains(u, "localhost") && !strcontains(u, "cashight-v2")
+    ])
+    error_message = "no localhost or cashight-v2 redirect"
+  }
+}
+
+# ── Outputs ──────────────────────────────────────────────────────────────────
+
+run "outputs" {
+  command = plan
+
+  assert {
+    condition = (
+      output.app_hostname == "cashight-gcp.nghuy.link" &&
+      output.api_hostname == "api.cashight-gcp.nghuy.link" &&
+      output.cognito_user_pool_id == "ap-southeast-1_TEST" &&
+      output.dns_live == false
+    )
+    error_message = "hostnames, pool pass-through and dns_live"
+  }
+}

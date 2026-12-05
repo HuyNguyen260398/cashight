@@ -1,0 +1,39 @@
+variable "project_id" {
+  description = "Existing Google Cloud project that hosts the cluster. Never created or deleted here."
+  type        = string
+}
+
+variable "region" {
+  description = "Google Cloud region of the Autopilot cluster and its regional resources."
+  type        = string
+  default     = "asia-southeast1"
+}
+
+variable "aws_region" {
+  description = "AWS Region of the stack's AWS resources (data plane, API role)."
+  type        = string
+  default     = "ap-southeast-1"
+}
+
+variable "release_channel" {
+  description = "GKE release channel. EXTENDED is refused: it adds a per-cluster fee."
+  type        = string
+  default     = "REGULAR"
+
+  validation {
+    condition     = contains(["RAPID", "REGULAR", "STABLE"], var.release_channel)
+    error_message = "release_channel must be RAPID, REGULAR or STABLE; EXTENDED costs extra."
+  }
+}
+
+variable "deletion_protection" {
+  description = "Cluster deletion protection. scripts/v2-gke/teardown.sh sets it to false before destroying."
+  type        = bool
+  default     = true
+}
+
+variable "dns_live" {
+  description = "Whether cashight-gcp.nghuy.link and api.cashight-gcp.nghuy.link point at this stack (go-live, Task 11)."
+  type        = bool
+  default     = false
+}
