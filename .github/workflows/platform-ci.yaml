@@ -12,6 +12,7 @@ on:
       - 'terraform/platform-base/**'
       - 'terraform/v2-minimal/**'
       - 'terraform/modules/platform_*/**'
+      - 'terraform/modules/cashight_api_access/**'
       - 'deploy/**'
       - 'scripts/platform/**'
       - 'scripts/v2-minimal/**'
@@ -60,6 +61,15 @@ jobs:
       - name: Terraform test
         run: terraform test -no-color
 
+      # The shared API grants module (also used by terraform/v2-gke). Its test
+      # renders the real policy JSON offline, with dummy keys.
+      - name: Terraform test (cashight_api_access module)
+        if: matrix.root == 'v2-minimal'
+        working-directory: terraform/modules/cashight_api_access
+        run: |
+          terraform init -backend=false -input=false
+          terraform test -no-color
+
       - name: Setup TFLint
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6
         with:
@@ -83,6 +93,7 @@ jobs:
           pip install --disable-pip-version-check checkov==3.2.471
           checkov -d . --config-file .checkov.yml
           checkov -d ../modules/platform_cluster_fargate --config-file .checkov.yml
+          checkov -d ../modules/cashight_api_access --config-file .checkov.yml
 
       # The platform publishes no SSM identifiers for other repositories
       # (docs/superpowers/specs/2026-11-05-eks-plan-4-open-points.md, 1c).
