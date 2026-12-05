@@ -77,21 +77,21 @@ Recorded from read-only `gcloud`/`aws`/`gh` calls; re-check anything older than 
 - Produces: a workstation that can reach project `cashight` with ADC and `kubectl`, and the project's bootstrap APIs enabled.
 
 - [x] **Step 1: Workstation tools** (done 2026-12-01). `gcloud components install gke-gcloud-auth-plugin`, then `gcloud auth application-default login` (tick the cloud-platform consent box; `--no-browser` cannot be used through Claude Code's `!` prefix) and `gcloud auth application-default set-quota-project cashight`. Verified: token has the cloud-platform scope, quota project `cashight`, GKE API call succeeds.
-- [ ] **Step 2: Re-check the account state** (paste into the PR description, not into the repo): `gcloud billing projects list --billing-account=<id>` and `gcloud container clusters list --project=<each project with the GKE API on>`. Expected: still no cluster on the billing account. If one exists, stop and update spec §8 (cost +$73/month) before continuing.
+- [x] **Step 2: Re-check the account state** (paste into the PR description, not into the repo): `gcloud billing projects list --billing-account=<id>` and `gcloud container clusters list --project=<each project with the GKE API on>`. Expected: still no cluster on the billing account. If one exists, stop and update spec §8 (cost +$73/month) before continuing.
 - [ ] **Step 3: Record what else lives in `cashight`.** In the console, APIs & Services → Credentials: note whether a v1 OAuth client exists (record yes/no in the PR, not the ID). This only confirms the project must never be deleted.
-- [ ] **Step 4: Write `scripts/v2-gke/bootstrap-project.sh <project-id> <billing-account>`.** Idempotent: if the project is missing it creates it (kept for re-use elsewhere); links billing only if `billingEnabled` is false; enables `cloudresourcemanager.googleapis.com` and `serviceusage.googleapis.com` (Terraform enables the rest); prints the ADC commands from Step 1. `set -euo pipefail`, shellcheck-clean, no secrets printed.
-- [ ] **Step 5: Run it** with `cashight`. Expected: no project created, no billing change; `cloudresourcemanager.googleapis.com` gets enabled (it is off today, and the Google provider needs it); `gcloud services list --enabled --project cashight` lists both APIs.
-- [ ] **Step 6: Write `terraform.tfvars.example`** with `project_id = "cashight"`, `github_repository = "HuyNguyen260398/cashight"`, `dns_live = false`, `enable_budget = false`, `billing_account = ""`. The real `terraform.tfvars` is gitignored (check `.gitignore` covers `terraform/v2-gke/terraform.tfvars`).
-- [ ] **Step 7: Commit.** `git commit -m "chore(v2-gke): project bootstrap script and tfvars example"`
+- [x] **Step 4: Write `scripts/v2-gke/bootstrap-project.sh <project-id> <billing-account>`.** Idempotent: if the project is missing it creates it (kept for re-use elsewhere); links billing only if `billingEnabled` is false; enables `cloudresourcemanager.googleapis.com` and `serviceusage.googleapis.com` (Terraform enables the rest); prints the ADC commands from Step 1. `set -euo pipefail`, shellcheck-clean, no secrets printed.
+- [x] **Step 5: Run it** with `cashight`. Expected: no project created, no billing change; `cloudresourcemanager.googleapis.com` gets enabled (it is off today, and the Google provider needs it); `gcloud services list --enabled --project cashight` lists both APIs.
+- [x] **Step 6: Write `terraform.tfvars.example`** with `project_id = "cashight"`, `github_repository = "HuyNguyen260398/cashight"`, `dns_live = false`, `enable_budget = false`, `billing_account = ""`. The real `terraform.tfvars` is gitignored (check `.gitignore` covers `terraform/v2-gke/terraform.tfvars`).
+- [x] **Step 7: Commit.** `git commit -m "chore(v2-gke): project bootstrap script and tfvars example"`
 
 ### Task 1: Prices recorded before anything is billed
 
 **Files:**
 - Create: `docs/v2-gke.md` (sections 1 "Overview" and 10 "Cost" only; the rest in Task 13)
 
-- [ ] **Step 1: Record the rates already pulled** (verified-state table) and pull the remaining Singapore SKUs from the Cloud Billing Catalog API (`curl https://cloudbilling.googleapis.com/v1/services/<service>/skus` with `gcloud auth print-access-token`; Kubernetes Engine `CCD8-9BF1-090E`, Compute Engine `6F81-5844-456A`, Networking `E505-1604-58F8`): external IP in use by a forwarding rule, external IPs on Autopilot nodes (if billed), Certificate Manager, Artifact Registry storage, and premium-tier internet egress to Asia.
-- [ ] **Step 2: Fill the cost table** in `docs/v2-gke.md` §10 next to spec §8's figures, using 0.25 vCPU / 0.25 GiB for the pod and 730 h. **Stop line: if the Google subtotal exceeds $45/month, stop and report before Task 3.** (Known lines total ≈ $29.4; only the IP lines are open.)
-- [ ] **Step 3: Commit.** `git commit -m "docs(v2-gke): verified Singapore prices"`
+- [x] **Step 1: Record the rates already pulled** (verified-state table) and pull the remaining Singapore SKUs from the Cloud Billing Catalog API (`curl https://cloudbilling.googleapis.com/v1/services/<service>/skus` with `gcloud auth print-access-token`; Kubernetes Engine `CCD8-9BF1-090E`, Compute Engine `6F81-5844-456A`, Networking `E505-1604-58F8`): external IP in use by a forwarding rule, external IPs on Autopilot nodes (if billed), Certificate Manager, Artifact Registry storage, and premium-tier internet egress to Asia.
+- [x] **Step 2: Fill the cost table** in `docs/v2-gke.md` §10 next to spec §8's figures, using 0.25 vCPU / 0.25 GiB for the pod and 730 h. **Stop line: if the Google subtotal exceeds $45/month, stop and report before Task 3.** (Known lines total ≈ $29.4; only the IP lines are open.)
+- [x] **Step 3: Commit.** `git commit -m "docs(v2-gke): verified Singapore prices"`
 
 ### Task 2: Shared module `terraform/modules/cashight_api_access`
 
@@ -104,13 +104,13 @@ Recorded from read-only `gcloud`/`aws`/`gh` calls; re-check anything older than 
 - Consumes: `table_arn`, `uploads_bucket_arn`, `statements_bucket_arn`, `cost_exports_bucket_arn`, `account_id`.
 - Produces: `output "policy_json"` (the exact document `terraform/v2-minimal` renders today, statement order and SIDs unchanged) and `output "statement_sids"` (list, for tests).
 
-- [ ] **Step 1: Capture the current document.** On the workstation: `terraform -chdir=terraform/v2-minimal init` and `echo 'data.aws_iam_policy_document.api.json' | terraform -chdir=terraform/v2-minimal console > /tmp/api-policy-before.json` (the state is empty, but the data source renders from `terraform/v2` remote state). Do not commit the file.
-- [ ] **Step 2: Write the failing test** `policy.tftest.hcl` with `command = plan` and dummy ARNs: `statement_sids` equals `["S3PutUploads","S3ReadDeleteStatements","DynamoDBAccess","CostExplorerRead","BillingRead","BillingViewRead","DynamoDBItems","PrivateCsvExports","S3WriteInvoiceUploads","S3ReadDeleteInvoices"]`; no statement contains `ssm:GetParameter` (no Gemini key).
-- [ ] **Step 3: Run** `terraform -chdir=terraform/modules/cashight_api_access test`. Expected: FAIL (module missing).
-- [ ] **Step 4: Move** the statement list from `terraform/v2-minimal/api_role.tf` into the module verbatim (keep the `#checkov:skip=CKV_AWS_356` comment on the policy document).
-- [ ] **Step 5: Use it** in `terraform/v2-minimal/api_role.tf`: `module "api_access" { source = "../modules/cashight_api_access" ... }` and `policy = module.api_access.policy_json`.
-- [ ] **Step 6: Verify no drift.** `terraform -chdir=terraform/v2-minimal test` passes, and `echo 'module.api_access.policy_json' | terraform -chdir=terraform/v2-minimal console` is byte-identical to the Step 1 capture (`diff`). (`plan` is not a useful check: the state is empty, so it shows creates.)
-- [ ] **Step 7: Commit.** `git commit -m "refactor(terraform): share the cashight API IAM statements"`
+- [x] **Step 1: Capture the current document.** On the workstation: `terraform -chdir=terraform/v2-minimal init` and `echo 'data.aws_iam_policy_document.api.json' | terraform -chdir=terraform/v2-minimal console > /tmp/api-policy-before.json` (the state is empty, but the data source renders from `terraform/v2` remote state). Do not commit the file.
+- [x] **Step 2: Write the failing test** `policy.tftest.hcl` with `command = plan` and dummy ARNs: `statement_sids` equals `["S3PutUploads","S3ReadDeleteStatements","DynamoDBAccess","CostExplorerRead","BillingRead","BillingViewRead","DynamoDBItems","PrivateCsvExports","S3WriteInvoiceUploads","S3ReadDeleteInvoices"]`; no statement contains `ssm:GetParameter` (no Gemini key).
+- [x] **Step 3: Run** `terraform -chdir=terraform/modules/cashight_api_access test`. Expected: FAIL (module missing).
+- [x] **Step 4: Move** the statement list from `terraform/v2-minimal/api_role.tf` into the module verbatim (keep the `#checkov:skip=CKV_AWS_356` comment on the policy document).
+- [x] **Step 5: Use it** in `terraform/v2-minimal/api_role.tf`: `module "api_access" { source = "../modules/cashight_api_access" ... }` and `policy = module.api_access.policy_json`.
+- [x] **Step 6: Verify no drift.** `terraform -chdir=terraform/v2-minimal test` passes, and `echo 'module.api_access.policy_json' | terraform -chdir=terraform/v2-minimal console` is byte-identical to the Step 1 capture (`diff`). (`plan` is not a useful check: the state is empty, so it shows creates.)
+- [x] **Step 7: Commit.** `git commit -m "refactor(terraform): share the cashight API IAM statements"`
 
 ### Task 2a: Data root `terraform/v2-gke-data`
 
@@ -126,22 +126,22 @@ The stack's own AWS data plane (spec §4.8), in a persistent root of its own so 
 - Produces outputs (same names as `terraform/v2`'s, so the shared IAM module and the worker blocks take them unchanged): `table_name`, `table_arn`, `uploads_bucket_name`, `uploads_bucket_arn`, `statements_bucket_name`, `statements_bucket_arn`, `cost_exports_bucket_name`, `cost_exports_bucket_arn`, `parse_queue_url`, `parse_queue_arn`, `invoice_parse_queue_url`, `invoice_parse_queue_arn`.
 - Consumed by: Task 3 and Task 5 (`terraform/v2-gke`), Task 6 (overlay values), Task 8 (`terraform/v2-workers`).
 
-- [ ] **Step 1: Write the failing tests** `tests/data.tftest.hcl` (`mock_provider "aws"`, `command = plan`):
+- [x] **Step 1: Write the failing tests** `tests/data.tftest.hcl` (`mock_provider "aws"`, `command = plan`):
   - table `cashight-gcp`: `billing_mode == "PAY_PER_REQUEST"`, `deletion_protection_enabled == true`, `point_in_time_recovery[0].enabled == true`, TTL on `expiresAtEpoch`, SSE on;
   - buckets `cashight-gcp-uploads-<account>`, `cashight-gcp-statements-<account>`, `cashight-gcp-cost-exports-<account>` (account from the mocked `aws_caller_identity`): each has a public-access block with all four flags `true`, `BucketOwnerEnforced` ownership, AES256 SSE, and a bucket policy denying `aws:SecureTransport = false`; statements versioning `Enabled` with 90-day noncurrent expiry; uploads (`uploads/`) and cost exports (`exports/`) expire after 1 day; every bucket aborts incomplete multipart uploads after 1 day;
   - CORS: uploads `allowed_methods == ["PUT"]`, cost exports `["GET"]`, and both `allowed_origins == ["https://cashight-gcp.nghuy.link"]`;
   - queues `cashight-gcp-parse` and `cashight-gcp-invoice-parse`: `visibility_timeout_seconds == 360`, SSE, redrive to `cashight-gcp-parse-dlq` / `cashight-gcp-invoice-parse-dlq` with `maxReceiveCount == 3`; DLQs retain 14 days; each queue policy allows only `sqs:SendMessage` from `s3.amazonaws.com` with `aws:SourceArn` = the uploads bucket and `aws:SourceAccount` = the account;
   - the uploads notification has exactly two queue configurations: prefix `uploads/statements/` suffix `.pdf` → parse, prefix `uploads/aws-invoices/` suffix `.pdf` → invoice-parse.
-- [ ] **Step 2: Run** `terraform -chdir=terraform/v2-gke-data init -backend=false && terraform -chdir=terraform/v2-gke-data test`. Expected: FAIL (root missing).
-- [ ] **Step 3: Implement** by copying `terraform/v2/data.tf` and renaming: every `cashight-v2` becomes `cashight-gcp`, and both CORS rules use `[local.gcp_origin]`. Change nothing else (same lifecycle rules, policies, timeouts and `depends_on`).
-- [ ] **Step 4: Run tests, `fmt`, `validate`, TFLint, Checkov**, and `grep -rn 'cashight-v2' terraform/v2-gke-data`. Expected: PASS, and the grep prints nothing.
-- [ ] **Step 5: Commit.** `git commit -m "feat(terraform): own data plane for the GKE stack, terraform/v2-gke-data"`
-- [ ] **Step 6: Apply** (workstation). Confirm the names are free first: `aws dynamodb describe-table --table-name cashight-gcp` → `ResourceNotFoundException`; `aws sqs get-queue-url --queue-name cashight-gcp-parse` → `NonExistentQueue`; `aws s3api head-bucket --bucket cashight-gcp-uploads-<account>` → `404` (and the same for the other two buckets). Then `terraform -chdir=terraform/v2-gke-data init && terraform -chdir=terraform/v2-gke-data plan -out=tfplan`. Expected: `Plan: 30 to add, 0 to change, 0 to destroy.` (1 table; 7 statements, 7 uploads and 8 cost-exports bucket resources; 4 queues and 2 queue policies; 1 notification). Apply it. Verify:
+- [x] **Step 2: Run** `terraform -chdir=terraform/v2-gke-data init -backend=false && terraform -chdir=terraform/v2-gke-data test`. Expected: FAIL (root missing).
+- [x] **Step 3: Implement** by copying `terraform/v2/data.tf` and renaming: every `cashight-v2` becomes `cashight-gcp`, and both CORS rules use `[local.gcp_origin]`. Change nothing else (same lifecycle rules, policies, timeouts and `depends_on`).
+- [x] **Step 4: Run tests, `fmt`, `validate`, TFLint, Checkov**, and `grep -rn 'cashight-v2' terraform/v2-gke-data`. Expected: PASS, and the grep prints nothing.
+- [x] **Step 5: Commit.** `git commit -m "feat(terraform): own data plane for the GKE stack, terraform/v2-gke-data"`
+- [x] **Step 6: Apply** (workstation). Confirm the names are free first: `aws dynamodb describe-table --table-name cashight-gcp` → `ResourceNotFoundException`; `aws sqs get-queue-url --queue-name cashight-gcp-parse` → `NonExistentQueue`; `aws s3api head-bucket --bucket cashight-gcp-uploads-<account>` → `404` (and the same for the other two buckets). Then `terraform -chdir=terraform/v2-gke-data init && terraform -chdir=terraform/v2-gke-data plan -out=tfplan`. Expected: `Plan: 30 to add, 0 to change, 0 to destroy.` (1 table; 7 statements, 7 uploads and 8 cost-exports bucket resources; 4 queues and 2 queue policies; 1 notification). Apply it. Verify:
   - `aws dynamodb describe-table --table-name cashight-gcp --query 'Table.DeletionProtectionEnabled'` → `true`; `aws dynamodb describe-continuous-backups --table-name cashight-gcp --query 'ContinuousBackupsDescription.PointInTimeRecoveryDescription.PointInTimeRecoveryStatus'` → `ENABLED`;
   - `aws s3api get-bucket-cors --bucket cashight-gcp-uploads-<account>` and `--bucket cashight-gcp-cost-exports-<account>` each list only `https://cashight-gcp.nghuy.link`;
   - `aws s3api get-bucket-notification-configuration --bucket cashight-gcp-uploads-<account>` shows the two queue configurations;
   - a second `plan` shows **No changes**.
-- [ ] **Step 7: Seed the authorization records** (spec §4.8): `pnpm tsx scripts/v2/seed-authz.ts --source cashight --target cashight-gcp --dry-run`, then without `--dry-run`. Expected: counts only, with at least two records copied (the user and the smoke client); nothing is written to `cashight`. Re-run after any new first sign-in on v1.
+- [x] **Step 7: Seed the authorization records** (spec §4.8): `pnpm tsx scripts/v2/seed-authz.ts --source cashight --target cashight-gcp --dry-run`, then without `--dry-run`. Expected: counts only, with at least two records copied (the user and the smoke client); nothing is written to `cashight`. Re-run after any new first sign-in on v1.
 
 ### Task 3: Root `terraform/v2-gke` — network, Autopilot cluster, registry, IP, certificate, web app hosting, AWS role
 
