@@ -189,3 +189,66 @@ jobs:
         run: |
           pip install --disable-pip-version-check checkov==3.2.471
           checkov -d . --config-file .checkov.yml
+
+  # terraform/v2-gke/ is the GKE stack's cluster/edge root (Google + AWS).
+  # Google is mocked in the tests; AWS runs offline with dummy keys.
+  v2-gke:
+    name: v2-gke root - Format, Validate, Test & Lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform/v2-gke
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: "1.15.2"
+          terraform_wrapper: false
+
+      - name: Terraform fmt (check)
+        run: terraform fmt -check -recursive -diff
+
+      - name: Terraform init (no backend)
+        run: terraform init -backend=false
+
+      - name: Terraform validate
+        run: terraform validate -no-color
+
+      - name: Terraform test
+        run: terraform test -no-color
+
+      # Things this root must never declare or reference (plan Global
+      # Constraints): node pools, Cloud Router/NAT, service account keys,
+      # authoritative project IAM, the v2 hostname or v2's state.
+      - name: Forbidden resources and references
+        run: |
+          set -euo pipefail
+          if grep -rnE 'resource "(google_container_node_pool|google_compute_router|google_compute_router_nat|google_service_account_key|google_project_iam_policy|google_project_iam_binding)"' --include='*.tf' .; then
+            echo "::error::forbidden resource type in terraform/v2-gke"; exit 1
+          fi
+          if grep -rnE 'cashight-v2\.nghuy\.link|cashight/v2/terraform\.tfstate' --include='*.tf' .; then
+            echo "::error::terraform/v2-gke must not reference v2's hostname or state"; exit 1
+          fi
+          test "$(grep -rcE '^resource "google_container_cluster"' --include='*.tf' . | awk -F: '{s+=$2} END {print s}')" = 1
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6
+        with:
+          tflint_version: latest
+
+      # The token lifts the anonymous GitHub API limit that plugin downloads hit.
+      - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init
+          tflint --config "$PWD/.tflint.hcl"
+
+      - name: Checkov
+        run: |
+          pip install --disable-pip-version-check checkov==3.2.471
+          checkov -d . --config-file .checkov.yml

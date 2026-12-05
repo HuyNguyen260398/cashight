@@ -269,7 +269,7 @@ resource "aws_cloudfront_distribution" "frontend" {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests** `tests/v2_gke.tftest.hcl` (mock `google`, `aws`, `kubernetes`; `override_data` for both remote states, with `cashight-gcp` ARNs for the data root):
+- [x] **Step 1: Write the failing tests** `tests/v2_gke.tftest.hcl` (mock `google`, `aws`, `kubernetes`; `override_data` for both remote states, with `cashight-gcp` ARNs for the data root):
   - exactly one `google_container_cluster`, `enable_autopilot == true`, `release_channel[0].channel == "REGULAR"`;
   - `control_plane_endpoints_config[0].ip_endpoints_config[0].enabled == false` and `dns_endpoint_config[0].allow_external_traffic == true`;
   - a `run` with `release_channel = "EXTENDED"` (variable) is rejected by validation (`expect_failures = [var.release_channel]`);
@@ -281,10 +281,10 @@ resource "aws_cloudfront_distribution" "frontend" {
   - web app: the ACM certificate uses the `us_east_1` provider and is for `cashight-gcp.nghuy.link`; the distribution's only alias is `cashight-gcp.nghuy.link`, it uses OAC, the SPA router function and the security headers policy (HSTS with preload, `DENY` frames, `strict-origin` referrer, as in `terraform/v2/edge.tf`); the bucket blocks all public access, has SSE and versioning, and its policy allows `s3:GetObject` only to this distribution;
   - the IAM policy attached to the role equals `module.api_access.policy_json`, and every resource ARN in it is one of the overridden `cashight-gcp` ARNs;
   - sign-in client: exactly one `aws_cognito_user_pool_client` (`cashight-gcp-spa`) on the pool from remote state, `generate_secret == false`, `allowed_oauth_flows == ["code"]`, the same `allowed_oauth_scopes`, `supported_identity_providers`, token validities and `refresh_token_rotation` as v1's `spa` client (values copied from `origin/main:terraform/cognito.tf`), `callback_urls == ["https://cashight-gcp.nghuy.link/auth/callback/"]`, `logout_urls == ["https://cashight-gcp.nghuy.link/signin/"]`, and no URL containing `localhost` or `cashight-v2`.
-- [ ] **Step 2: Run** `terraform -chdir=terraform/v2-gke init -backend=false && terraform -chdir=terraform/v2-gke test`. Expected: FAIL.
-- [ ] **Step 3: Implement** the files. `main.tf` declares two `terraform_remote_state` data sources: `data` (key `cashight/v2-gke-data/terraform.tfstate`) and `v1` (key `cashight/terraform.tfstate`). Enable project services with `google_project_service` (`for_each`, `disable_on_destroy = false`; `container`, `compute`, `artifactregistry`, `certificatemanager`, `iam`, `iamcredentials`, `sts`, `logging`, `monitoring`, `billingbudgets`). Subnet `10.20.0.0/20` (no overlap with the `default` network's `10.148.0.0/20` in this region, though the VPCs are not peered), secondary ranges `pods 10.24.0.0/14`, `services 10.28.0.0/20`. Artifact Registry with `cleanup_policies` (keep 10 most recent; delete untagged older than 14 days).
-- [ ] **Step 4: Run the tests, `fmt`, `validate`, TFLint, Checkov**, and `grep -rn 'cashight/v2/terraform.tfstate' terraform/v2-gke`. Expected: PASS (document each Checkov skip inline with its reason, as the other roots do), and the grep prints nothing.
-- [ ] **Step 5: Commit.** `git commit -m "feat(v2-gke): Autopilot cluster, edge, registry and cross-cloud API role"`
+- [x] **Step 2: Run** `terraform -chdir=terraform/v2-gke init -backend=false && terraform -chdir=terraform/v2-gke test`. Expected: FAIL.
+- [x] **Step 3: Implement** the files. `main.tf` declares two `terraform_remote_state` data sources: `data` (key `cashight/v2-gke-data/terraform.tfstate`) and `v1` (key `cashight/terraform.tfstate`). Enable project services with `google_project_service` (`for_each`, `disable_on_destroy = false`; `container`, `compute`, `artifactregistry`, `certificatemanager`, `iam`, `iamcredentials`, `sts`, `logging`, `monitoring`, `billingbudgets`). Subnet `10.20.0.0/20` (no overlap with the `default` network's `10.148.0.0/20` in this region, though the VPCs are not peered), secondary ranges `pods 10.24.0.0/14`, `services 10.28.0.0/20`. Artifact Registry with `cleanup_policies` (keep 10 most recent; delete untagged older than 14 days).
+- [x] **Step 4: Run the tests, `fmt`, `validate`, TFLint, Checkov**, and `grep -rn 'cashight/v2/terraform.tfstate' terraform/v2-gke`. Expected: PASS (document each Checkov skip inline with its reason, as the other roots do), and the grep prints nothing.
+- [x] **Step 5: Commit.** `git commit -m "feat(v2-gke): Autopilot cluster, edge, registry and cross-cloud API role"`
 
 ### Task 4: Apply phase 1 and prove cross-cloud identity (workstation, live) — gate
 
