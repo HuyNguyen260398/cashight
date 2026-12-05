@@ -88,3 +88,18 @@ output "dns_live" {
   value       = var.dns_live
 }
 
+
+output "ci_service_account_email" {
+  description = "Google service account the release workflow impersonates (repo variable GKE_CI_SERVICE_ACCOUNT)."
+  value       = google_service_account.ci.email
+}
+
+output "wif_provider_name" {
+  description = "Workload Identity Federation provider (repo variable GKE_WIF_PROVIDER)."
+  value       = google_iam_workload_identity_pool_provider.cashight.name
+}
+
+output "aws_ci_role_arn" {
+  description = "AWS role the release workflow assumes (repo variable GKE_AWS_CI_ROLE_ARN)."
+  value       = aws_iam_role.github_ci.arn
+}

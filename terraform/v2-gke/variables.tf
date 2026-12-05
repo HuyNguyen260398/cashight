@@ -37,3 +37,9 @@ variable "dns_live" {
   type        = bool
   default     = false
 }
+
+variable "github_repository" {
+  description = "The only GitHub repository whose cashight-gke branch may deploy (WIF condition and AWS CI role trust)."
+  type        = string
+  default     = "HuyNguyen260398/cashight"
+}
