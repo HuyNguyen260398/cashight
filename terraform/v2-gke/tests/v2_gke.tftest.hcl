@@ -9,6 +9,7 @@
 # known at plan time.
 
 mock_provider "google" {}
+mock_provider "kubernetes" {}
 
 provider "aws" {
   region                      = "ap-southeast-1"
@@ -127,6 +128,32 @@ override_resource {
       data = "test.authorize.certificatemanager.goog."
     }]
   }
+}
+
+override_data {
+  target = data.aws_iam_openid_connect_provider.github
+  values = { arn = "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com" }
+}
+
+override_resource {
+  override_during = plan
+  target          = google_iam_workload_identity_pool.github
+  values          = { name = "projects/407242879910/locations/global/workloadIdentityPools/github" }
+}
+
+override_resource {
+  override_during = plan
+  target          = google_service_account.ci
+  values = {
+    email = "cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
+    name  = "projects/cashight/serviceAccounts/cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  override_during = plan
+  target          = google_artifact_registry_repository.cashight
+  values          = { name = "projects/cashight/locations/asia-southeast1/repositories/cashight" }
 }
 
 # ── Cluster ──────────────────────────────────────────────────────────────────
@@ -601,5 +628,201 @@ run "outputs" {
       output.dns_live == false
     )
     error_message = "hostnames, pool pass-through and dns_live"
+  }
+}
+
+# ── CI identity: Google (Task 5) ─────────────────────────────────────────────
+
+run "wif_accepts_only_this_branch" {
+  command = plan
+
+  assert {
+    condition     = google_iam_workload_identity_pool_provider.cashight.attribute_condition == "assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref == 'refs/heads/cashight-gke'"
+    error_message = "WIF accepts only this repository's cashight-gke branch (Review Focus 2)"
+  }
+
+  assert {
+    condition     = google_iam_workload_identity_pool_provider.cashight.oidc[0].issuer_uri == "https://token.actions.githubusercontent.com"
+    error_message = "the provider trusts GitHub's issuer"
+  }
+
+  assert {
+    condition     = google_iam_workload_identity_pool.github.workload_identity_pool_id == "github" && google_iam_workload_identity_pool_provider.cashight.workload_identity_pool_provider_id == "cashight"
+    error_message = "pool github, provider cashight"
+  }
+}
+
+run "ci_service_account_bindings" {
+  command = plan
+
+  assert {
+    condition     = google_service_account.ci.account_id == "cashight-v2-gke-ci"
+    error_message = "CI service account name"
+  }
+
+  assert {
+    condition = (
+      google_service_account_iam_member.ci_workload_identity.role == "roles/iam.workloadIdentityUser" &&
+      google_service_account_iam_member.ci_workload_identity.member == "principalSet://iam.googleapis.com/projects/407242879910/locations/global/workloadIdentityPools/github/attribute.repository/HuyNguyen260398/cashight"
+    )
+    error_message = "only this repository's principal set may impersonate the CI account (not *)"
+  }
+
+  assert {
+    condition = (
+      google_artifact_registry_repository_iam_member.ci_writer.role == "roles/artifactregistry.writer" &&
+      google_artifact_registry_repository_iam_member.ci_writer.repository == "projects/cashight/locations/asia-southeast1/repositories/cashight" &&
+      google_artifact_registry_repository_iam_member.ci_writer.member == "serviceAccount:cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
+    )
+    error_message = "Artifact Registry writer on the repository, not the project"
+  }
+
+  assert {
+    condition = (
+      google_project_iam_member.ci_cluster_viewer.role == "roles/container.clusterViewer" &&
+      google_project_iam_member.ci_cluster_viewer.member == "serviceAccount:cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
+    )
+    error_message = "the CI account's only project-level role is container.clusterViewer, non-authoritative"
+  }
+}
+
+# ── CI identity: Kubernetes (Task 5) ─────────────────────────────────────────
+
+run "namespace_and_defaults" {
+  command = plan
+
+  assert {
+    condition     = kubernetes_namespace_v1.cashight.metadata[0].name == "cashight"
+    error_message = "namespace cashight"
+  }
+
+  assert {
+    condition = (
+      kubernetes_limit_range_v1.defaults.spec[0].limit[0].type == "Container" &&
+      kubernetes_limit_range_v1.defaults.spec[0].limit[0].default_request == tomap({ cpu = "250m", memory = "256Mi" }) &&
+      kubernetes_limit_range_v1.defaults.spec[0].limit[0].default == tomap({ cpu = "250m", memory = "256Mi" })
+    )
+    error_message = "LimitRange defaults are 250m / 256Mi"
+  }
+}
+
+run "ci_rbac" {
+  command = plan
+
+  assert {
+    condition = (
+      kubernetes_role_binding_v1.ci_edit.metadata[0].namespace == "cashight" &&
+      kubernetes_role_binding_v1.ci_edit.role_ref[0].kind == "ClusterRole" &&
+      kubernetes_role_binding_v1.ci_edit.role_ref[0].name == "edit" &&
+      [for s in kubernetes_role_binding_v1.ci_edit.subject : { kind = s.kind, name = s.name }] == [{ kind = "User", name = "cashight-v2-gke-ci@cashight.iam.gserviceaccount.com" }]
+    )
+    error_message = "ClusterRole edit, in cashight only, for the CI service account"
+  }
+
+  assert {
+    condition = [for r in kubernetes_role_v1.ci_gateway.rule : { groups = toset(r.api_groups), resources = toset(r.resources), verbs = toset(r.verbs) }] == [
+      {
+        groups    = toset(["gateway.networking.k8s.io"])
+        resources = toset(["gateways", "httproutes"])
+        verbs     = toset(["get", "list", "watch", "create", "update", "patch", "delete"])
+      },
+      {
+        groups    = toset(["networking.gke.io"])
+        resources = toset(["healthcheckpolicies"])
+        verbs     = toset(["get", "list", "watch", "create", "update", "patch", "delete"])
+      },
+    ]
+    error_message = "the Gateway Role has exactly the two rules of Task 5"
+  }
+
+  assert {
+    condition = (
+      kubernetes_role_binding_v1.ci_gateway.metadata[0].namespace == "cashight" &&
+      kubernetes_role_binding_v1.ci_gateway.role_ref[0].kind == "Role" &&
+      kubernetes_role_binding_v1.ci_gateway.role_ref[0].name == "cashight-ci-gateway" &&
+      [for s in kubernetes_role_binding_v1.ci_gateway.subject : { kind = s.kind, name = s.name }] == [{ kind = "User", name = "cashight-v2-gke-ci@cashight.iam.gserviceaccount.com" }]
+    )
+    error_message = "the Gateway Role is bound to the CI service account"
+  }
+}
+
+# ── CI identity: AWS (Task 5) ────────────────────────────────────────────────
+
+run "aws_ci_role_trust" {
+  command = plan
+
+  assert {
+    condition     = aws_iam_role.github_ci.name == "cashight-gke-github-ci"
+    error_message = "role name"
+  }
+
+  assert {
+    condition = (
+      length(data.aws_iam_policy_document.github_ci_trust.statement) == 1 &&
+      [for p in data.aws_iam_policy_document.github_ci_trust.statement[0].principals : { type = p.type, identifiers = p.identifiers }] == [{
+        type                                                                                  = "Federated"
+        identifiers                                                                           = toset(["arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com"])
+      }]
+    )
+    error_message = "one statement; the only principal is the account's GitHub OIDC provider"
+  }
+
+  assert {
+    condition = toset([
+      for c in data.aws_iam_policy_document.github_ci_trust.statement[0].condition : { test = c.test, variable = c.variable, values = c.values }
+      ]) == toset([
+      { test = "StringEquals", variable = "token.actions.githubusercontent.com:sub", values = tolist(["repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-gke"]) },
+      { test = "StringEquals", variable = "token.actions.githubusercontent.com:aud", values = tolist(["sts.amazonaws.com"]) },
+    ])
+    error_message = "the role trusts exactly the cashight-gke branch of this repository"
+  }
+}
+
+run "aws_ci_role_scope" {
+  command = plan
+
+  assert {
+    condition     = [for s in data.aws_iam_policy_document.github_ci.statement : s.sid] == ["SpaDeploy", "SpaInvalidate", "ReadSmokeClientSecret", "DeployGkeWorkers"]
+    error_message = "exactly SpaDeploy, SpaInvalidate, ReadSmokeClientSecret, DeployGkeWorkers"
+  }
+
+  assert {
+    condition = alltrue([
+      for a in flatten([for s in data.aws_iam_policy_document.github_ci.statement : tolist(s.actions)]) :
+      !anytrue([for prefix in ["ecr:", "eks:", "dynamodb:", "sqs:"] : startswith(a, prefix)])
+    ])
+    error_message = "no ECR, EKS, DynamoDB or SQS actions"
+  }
+
+  assert {
+    condition = { for s in data.aws_iam_policy_document.github_ci.statement : s.sid => s.resources } == {
+      SpaDeploy             = toset(["arn:aws:s3:::cashight-gcp-frontend-111122223333", "arn:aws:s3:::cashight-gcp-frontend-111122223333/*"])
+      SpaInvalidate         = toset(["arn:aws:cloudfront::111122223333:distribution/EDISTTEST"])
+      ReadSmokeClientSecret = toset(["arn:aws:cognito-idp:ap-southeast-1:111122223333:userpool/ap-southeast-1_TEST"])
+      DeployGkeWorkers = toset([
+        "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-gcp-parser-worker",
+        "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-gcp-parser-worker:*",
+        "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-gcp-invoice-parser-worker",
+        "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-gcp-invoice-parser-worker:*",
+      ])
+    }
+    error_message = "each statement reaches only this stack's bucket, distribution, the shared pool and the two cashight-gcp workers"
+  }
+
+  assert {
+    condition = alltrue([
+      for r in flatten([for s in data.aws_iam_policy_document.github_ci.statement : tolist(s.resources)]) :
+      !strcontains(r, "cashight-v2")
+    ])
+    error_message = "no v2 resource in the CI role's policy"
+  }
+}
+
+run "ci_outputs" {
+  command = plan
+
+  assert {
+    condition     = output.ci_service_account_email == "cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
+    error_message = "the CI account the repository variable comes from"
   }
 }
