@@ -435,14 +435,14 @@ spec:
 No v2 script gains a guard: the GKE stack shares nothing with v2 that two stacks could fight over (spec §4.2). The guards kept here protect this stack on their own merits: the teardown phrase, the refusal to tear down while the hostnames are live (it would leave DNS pointing at nothing), and the data root's exclusion from teardown (data must survive any cluster rebuild).
 
 **Interfaces:**
-- `api-endpoint.sh <api-host>`: waits up to 10 min for `kubectl get gateway cashight -n cashight -o jsonpath='{.status.addresses[0].value}'`; prints nothing if `<api-host>` resolves to that IP, else prints `<api-host>:443:<ip>` (the format `SMOKE_API_CONNECT_TO` and `wait-revision.sh` accept today); exit 1 if the Gateway never gets an address.
+- `api-endpoint.sh <api-host>`: waits up to 10 min for `kubectl get gateway cashight -n cashight -o jsonpath='{.status.addresses[0].value}'`; prints nothing if `<api-host>` resolves to that IP, else prints the bare `<ip>` (`wait-revision.sh`'s `CONNECT_TO` and `SMOKE_API_CONNECT_TO` take a bare target and build the `<api-host>:443:<target>:443` pair themselves); exit 1 if the Gateway never gets an address.
 - `teardown.sh "destroy cashight-v2-gke"`: refuses without the exact phrase; refuses while `dns_live = true`; sets `deletion_protection = false`, applies, then destroys `terraform/v2-gke`. Never runs Terraform in `terraform/v2-gke-data` (the data survives) or `terraform/v2-workers`, and leaves the Google project (and everything in it that Terraform did not create).
 
-- [ ] **Step 1: Write the failing tests** (address present + resolves → empty; address present + not resolving → connect-to string; no address → exit 1; teardown without phrase → exit 1; teardown while live → exit 1; a successful teardown invokes the stubbed `terraform` only with `-chdir=terraform/v2-gke`, never `terraform/v2-gke-data` or `terraform/v2-workers`).
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.** `set -euo pipefail`, shellcheck-clean.
-- [ ] **Step 4: Run tests and `shellcheck`.** Expected: PASS.
-- [ ] **Step 5: Commit.** `git commit -m "feat(v2-gke): endpoint discovery and teardown guards"`
+- [x] **Step 1: Write the failing tests** (address present + resolves → empty; address present + not resolving → connect-to string; no address → exit 1; teardown without phrase → exit 1; teardown while live → exit 1; a successful teardown invokes the stubbed `terraform` only with `-chdir=terraform/v2-gke`, never `terraform/v2-gke-data` or `terraform/v2-workers`).
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.** `set -euo pipefail`, shellcheck-clean.
+- [x] **Step 4: Run tests and `shellcheck`.** Expected: PASS.
+- [x] **Step 5: Commit.** `git commit -m "feat(v2-gke): endpoint discovery and teardown guards"`
 
 ### Task 8: Worker Lambdas in `terraform/v2-workers` (created fresh)
 

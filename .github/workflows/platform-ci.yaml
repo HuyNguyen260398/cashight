@@ -76,7 +76,11 @@ jobs:
         with:
           tflint_version: v0.59.1
 
+      # Authenticated plugin download: the anonymous GitHub API limit is
+      # shared by every job on the runner's IP.
       - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           tflint --init
           tflint --recursive --config "$PWD/.tflint.hcl"

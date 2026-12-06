@@ -618,10 +618,10 @@ reachable only through its distribution, and sign-in redirects only to
    and need no change.
 5. **Endpoint:** `scripts/v2-gke/api-endpoint.sh` reads the Gateway's
    address (`kubectl get gateway cashight -o jsonpath='{.status.addresses[0].value}'`)
-   and prints `api.cashight-gcp.nghuy.link:443:<ip>` as `connect_to` when the
-   hostname does not resolve to that IP yet (before go-live), else nothing.
-   `wait-revision.sh` and `smoke-serverless.mjs` already accept a
-   connect-to override (`SMOKE_API_CONNECT_TO`).
+   and prints the bare `<ip>` as `connect_to` when the hostname does not
+   resolve to that IP yet (before go-live), else nothing. `wait-revision.sh`
+   (`CONNECT_TO`) and `smoke-serverless.mjs` (`SMOKE_API_CONNECT_TO`) already
+   take a bare target and keep the API hostname for TLS and the Host header.
 6. Smoke with `SMOKE_EXPECT_AI_SUMMARY_DISABLED=true`, as minimal.
 7. On failure: `rollback.sh` (kubectl undo + Lambda aliases back), fail the job.
 8. **SPA:** after the API gate passes, built with the `cashight-gcp` origins

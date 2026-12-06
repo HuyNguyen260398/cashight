@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // "<tool> <args>" to $CALLS.
 const root = path.resolve(__dirname, '../..');
 const bootstrap = path.join(root, 'scripts/v2-gke/bootstrap-project.sh');
+const apiEndpoint = path.join(root, 'scripts/v2-gke/api-endpoint.sh');
+const teardown = path.join(root, 'scripts/v2-gke/teardown.sh');
 
 let dir: string;
 let calls: string;
@@ -105,5 +107,160 @@ describe('bootstrap-project.sh', () => {
     expect(log.some((l) => l.includes('projects create'))).toBe(false);
     expect(log.some((l) => l.includes('billing projects link'))).toBe(false);
     expect(log.some((l) => l.includes('services enable'))).toBe(false);
+  });
+});
+
+const API_HOST = 'api.cashight-gcp.nghuy.link';
+const GATEWAY_IP = '34.120.79.4';
+
+describe('api-endpoint.sh', () => {
+  function stubEndpoint({ address = GATEWAY_IP, resolves = '' } = {}) {
+    stub(
+      'kubectl',
+      `case "$*" in
+  *"get gateway cashight -n cashight"*) echo -n "${address}" ;;
+esac
+exit 0`,
+    );
+    stub('dig', `echo -n "${resolves}"; exit 0`);
+  }
+
+  it('exits 1 with a usage message on no arguments', () => {
+    stubEndpoint();
+    const result = run(apiEndpoint, []);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('usage');
+  });
+
+  it('prints nothing when the API hostname already resolves to the Gateway address', () => {
+    stubEndpoint({ resolves: `${GATEWAY_IP}\n` });
+    const result = run(apiEndpoint, [API_HOST], { POLL_SECONDS: '0' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(recorded().some((l) => l.startsWith('dig') && l.includes(API_HOST))).toBe(true);
+  });
+
+  it('prints the bare Gateway address when the hostname does not resolve yet', () => {
+    stubEndpoint({ resolves: '' });
+    const result = run(apiEndpoint, [API_HOST], { POLL_SECONDS: '0' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(`${GATEWAY_IP}\n`);
+  });
+
+  it('prints the Gateway address when the hostname resolves elsewhere', () => {
+    stubEndpoint({ resolves: '203.0.113.7\n' });
+    const result = run(apiEndpoint, [API_HOST], { POLL_SECONDS: '0' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(`${GATEWAY_IP}\n`);
+  });
+
+  it('exits 1 when the Gateway never gets an address', () => {
+    stubEndpoint({ address: '' });
+    const result = run(apiEndpoint, [API_HOST, '0'], { POLL_SECONDS: '0' });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('no address');
+  });
+});
+
+describe('teardown.sh', () => {
+  const PHRASE = 'destroy cashight-v2-gke';
+
+  function stubTeardown({ dnsLive = 'false', addressStatus = 'RESERVED', negs = '', clusterReachable = true } = {}) {
+    stub(
+      'terraform',
+      `case "$*" in
+  *"output -raw dns_live"*) echo -n "${dnsLive}" ;;
+  *"output -raw project_id"*) echo -n cashight ;;
+  *"output -raw cluster_name"*) echo -n cashight-v2-gke ;;
+  *"output -raw cluster_location"*) echo -n asia-southeast1 ;;
+  *"output -raw static_ip_name"*) echo -n cashight-v2-gke-api ;;
+esac
+exit 0`,
+    );
+    stub(
+      'gcloud',
+      `case "$*" in
+  *"container clusters get-credentials"*) exit ${clusterReachable ? 0 : 1} ;;
+  *"compute addresses describe"*) echo "${addressStatus}" ;;
+  *"compute network-endpoint-groups list"*) echo -n "${negs}" ;;
+esac
+exit 0`,
+    );
+    stub('kubectl', 'exit 0');
+  }
+
+  const terraformCalls = () => recorded().filter((l) => l.startsWith('terraform '));
+  const destroyed = () => terraformCalls().some((l) => l.includes('-destroy'));
+
+  it('refuses without the literal phrase and makes no calls', () => {
+    stubTeardown();
+    for (const args of [[], ['destroy cashight-v2-min'], ['destroy cashight-v2-gke now']]) {
+      const result = run(teardown, args);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`"${PHRASE}"`);
+    }
+    expect(recorded()).toEqual([]);
+  });
+
+  it('refuses while dns_live is true, before changing anything', () => {
+    stubTeardown({ dnsLive: 'true' });
+    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('dns_live');
+    expect(terraformCalls().some((l) => / (plan|apply|destroy)( |$)/.test(l))).toBe(false);
+    expect(recorded().some((l) => l.startsWith('kubectl') && l.includes('delete'))).toBe(false);
+  });
+
+  it('removes the load balancer, waits for its leftovers, lifts protection, then destroys terraform/v2-gke only', () => {
+    stubTeardown();
+    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0' });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const log = recorded();
+    const at = (predicate: (l: string) => boolean) => log.findIndex(predicate);
+    const steps = [
+      at((l) => l.startsWith('terraform') && l.includes('output -raw dns_live')),
+      at((l) => l.startsWith('kubectl') && l.includes('delete') && l.includes('gateways.gateway.networking.k8s.io')),
+      at((l) => l.startsWith('gcloud') && l.includes('compute addresses describe cashight-v2-gke-api')),
+      at((l) => l.startsWith('gcloud') && l.includes('compute network-endpoint-groups list')),
+      at((l) => l.startsWith('terraform') && l.includes(' plan ') && l.includes('-var deletion_protection=false') && !l.includes('-destroy')),
+      at((l) => l.startsWith('terraform') && l.includes(' plan ') && l.includes('-destroy')),
+    ];
+    expect(steps.every((i) => i >= 0)).toBe(true);
+    expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+    // Both plans are applied from their files.
+    expect(terraformCalls().filter((l) => / apply /.test(l))).toHaveLength(2);
+    // Only terraform/v2-gke: the data root and the workers are never touched.
+    expect(terraformCalls().every((l) => /-chdir=terraform\/v2-gke( |$)/.test(l))).toBe(true);
+    expect(log.some((l) => l.includes('v2-gke-data') || l.includes('v2-workers'))).toBe(false);
+    // The shared project stays.
+    expect(log.some((l) => l.startsWith('gcloud') && l.includes('projects delete'))).toBe(false);
+  });
+
+  it('stops before the destroy while the static IP is still in use', () => {
+    stubTeardown({ addressStatus: 'IN_USE' });
+    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0', LB_TIMEOUT_SECONDS: '0' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('cashight-v2-gke-api');
+    expect(destroyed()).toBe(false);
+  });
+
+  it('stops before the destroy while the API network endpoint groups remain', () => {
+    stubTeardown({ negs: 'k8s1-0123abcd-cashight-cashight-api-8080-0123abcd' });
+    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0', LB_TIMEOUT_SECONDS: '0' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('k8s1-0123abcd-cashight-cashight-api-8080-0123abcd');
+    expect(destroyed()).toBe(false);
+  });
+
+  it('skips the in-cluster cleanup when the cluster is unreachable, and still checks for leftovers', () => {
+    stubTeardown({ clusterReachable: false });
+    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0' });
+    expect(result.status).toBe(0);
+    const log = recorded();
+    expect(log.some((l) => l.startsWith('kubectl') && l.includes('delete'))).toBe(false);
+    expect(log.some((l) => l.includes('compute addresses describe'))).toBe(true);
+    expect(destroyed()).toBe(true);
   });
 });
