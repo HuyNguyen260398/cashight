@@ -155,6 +155,16 @@ check "COGNITO_CLIENT_IDS is <gcp spa client>,<smoke client>, without v1's spa c
 check "COGNITO_USER_POOL_ID is set" "($env.COGNITO_USER_POOL_ID // \"\") | test(\"^ap-southeast-1_\")"
 check "APP_VERSION is set" "($env.APP_VERSION // \"\") != \"\""
 
+# The global load balancer kept sending requests to a pod for up to 21 s
+# after its /readyz turned 503 (release 2026-12-06, LB log statusDetails
+# failed_to_connect_to_backend). The pod must keep serving well past that,
+# and the kubelet must not kill it before the drain and the hard deadline.
+configmap='(map(select(.kind == "ConfigMap")) | first)'
+check "pod keeps serving at least 40 s after readiness turns 503 (SHUTDOWN_DELAY_MS)" \
+  "($configmap.data.SHUTDOWN_DELAY_MS | tonumber) >= 40000"
+check "terminationGracePeriodSeconds covers the drain and the hard deadline plus 10 s" \
+  "$pod.terminationGracePeriodSeconds * 1000 >= ($configmap.data.SHUTDOWN_DELAY_MS | tonumber) + ($configmap.data.SHUTDOWN_HARD_DEADLINE_MS | tonumber) + 10000"
+
 pdb='(map(select(.kind == "PodDisruptionBudget" and .metadata.name == "cashight-api")) | first)'
 check "PodDisruptionBudget keeps one API pod available" "$pdb.spec.minAvailable == 1"
 check "PodDisruptionBudget selects exactly the Deployment's pods" \

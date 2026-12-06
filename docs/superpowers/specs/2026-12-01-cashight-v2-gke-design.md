@@ -406,6 +406,11 @@ A copy of `overlays/v2-minimal`, then changed. It does **not** use
   maxUnavailable 0`, Downward-API `POD_TEMPLATE_HASH`, probes, security
   context, read-only root FS, `/tmp` emptyDir, requests and limits
   `250m` / `256Mi`), plus:
+  - a **45 s drain** (`SHUTDOWN_DELAY_MS: "45000"`, minimal's is 5 s) and
+    `terminationGracePeriodSeconds: 90`, revised 2026-12-06: after a pod's
+    `/readyz` turns 503 the global load balancer kept sending it requests for
+    up to 21 s, so with 5 s the first rolling releases got 503
+    `failed_to_connect_to_backend` and rolled back;
   - **2 replicas** with a soft zone spread and a `PodDisruptionBudget`
     (`minAvailable: 1`, `unhealthyPodEvictionPolicy: AlwaysAllow`), revised
     2026-12-06: with 1 replica, Autopilot's node consolidation evicted the

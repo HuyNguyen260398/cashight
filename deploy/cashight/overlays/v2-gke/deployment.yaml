@@ -46,8 +46,8 @@ spec:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: cashight-api
-      # SHUTDOWN_DELAY_MS 5 s + SHUTDOWN_HARD_DEADLINE_MS 30 s = 35 s, plus margin.
-      terminationGracePeriodSeconds: 45
+      # SHUTDOWN_DELAY_MS 45 s + SHUTDOWN_HARD_DEADLINE_MS 30 s = 75 s, plus margin.
+      terminationGracePeriodSeconds: 90
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
