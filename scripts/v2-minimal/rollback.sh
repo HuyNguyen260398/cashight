@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Restores what a failed v2-minimal release changed, then fails the job:
+# Restores what a failed release changed, then fails the job. Shared by
+# v2-minimal-release.yaml and v2-gke-release.yaml:
 #   - deployment/cashight-api back to the revision record-revision.sh noted,
 #     if it moved (nothing to undo on the first deploy);
 #   - each worker's `live` alias back to the version deploy-workers.sh noted.
@@ -38,7 +39,8 @@ fi
 aliases=0
 while IFS='=' read -r function version; do
   case "$function" in
-    cashight-v2-*) ;;
+    # The v2-minimal workers and the GKE stack's (terraform/v2-workers).
+    cashight-v2-* | cashight-gcp-*) ;;
     *) continue ;;
   esac
   aliases=$((aliases + 1))
