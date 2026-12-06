@@ -1,0 +1,14 @@
+# Autopilot evicts pods to consolidate nodes and during upgrades. With two
+# replicas, this keeps one serving through any such voluntary eviction. A pod
+# that is not Ready may always be evicted, so a stuck pod never blocks a node
+# drain (rollouts are governed by the Deployment's strategy, not by this).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cashight-api
+spec:
+  minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cashight-api

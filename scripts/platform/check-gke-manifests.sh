@@ -8,6 +8,8 @@
 #     (terraform/v2-gke/kubernetes.tf), and nothing from EKS;
 #   - the Deployment's rollout shape, sizing, probes, revision env, Pod
 #     Security "restricted" settings and digest-pinned image;
+#   - two replicas spread across zones, kept by a PodDisruptionBudget, so a
+#     node move or upgrade never takes the API away;
 #   - AWS access through a projected token (audience sts.amazonaws.com)
 #     exchanged by the SDK, with no auto-mounted Kubernetes API token;
 #   - the stack's own data plane (cashight-gcp-*), origin and Cognito clients,
@@ -63,8 +65,8 @@ check() {
 
 # Every kind here must be one `kubectl auth can-i --as=<CI SA>` answers yes
 # for in namespace cashight (Task 5): ClusterRole edit plus cashight-ci-gateway.
-check "kinds are exactly ServiceAccount, ConfigMap, Deployment, Service, Gateway, HTTPRoute x2, HealthCheckPolicy" \
-  '(map(.kind) | sort) == ["ConfigMap", "Deployment", "Gateway", "HTTPRoute", "HTTPRoute", "HealthCheckPolicy", "Service", "ServiceAccount"]'
+check "kinds are exactly ServiceAccount, ConfigMap, Deployment, PodDisruptionBudget, Service, Gateway, HTTPRoute x2, HealthCheckPolicy" \
+  '(map(.kind) | sort) == ["ConfigMap", "Deployment", "Gateway", "HTTPRoute", "HTTPRoute", "HealthCheckPolicy", "PodDisruptionBudget", "Service", "ServiceAccount"]'
 check "every object is in namespace cashight" \
   'all(.[]; .metadata.namespace == "cashight")'
 check "no EKS IRSA annotation anywhere" \
@@ -83,7 +85,9 @@ envvar() { echo "($app.env // [] | map(select(.name == \"$1\")) | first)"; }
 
 check "exactly one Deployment, cashight-api" \
   "(map(select(.kind == \"Deployment\")) | length) == 1 and $deployment != null"
-check "Deployment has replicas: 1" "$deployment.spec.replicas == 1"
+check "Deployment has replicas: 2" "$deployment.spec.replicas == 2"
+check "pods prefer different zones (soft spread, never blocks scheduling)" \
+  "$pod.topologySpreadConstraints == [{\"maxSkew\": 1, \"topologyKey\": \"topology.kubernetes.io/zone\", \"whenUnsatisfiable\": \"ScheduleAnyway\", \"labelSelector\": {\"matchLabels\": {\"app.kubernetes.io/name\": \"cashight-api\"}}}]"
 check "rolling update is maxSurge 1, maxUnavailable 0" \
   "$deployment.spec.strategy.type == \"RollingUpdate\" and $deployment.spec.strategy.rollingUpdate == {\"maxSurge\": 1, \"maxUnavailable\": 0}"
 check "revisionHistoryLimit is 3" "$deployment.spec.revisionHistoryLimit == 3"
@@ -150,6 +154,13 @@ check "COGNITO_CLIENT_IDS is <gcp spa client>,<smoke client>, without v1's spa c
   "($env.COGNITO_CLIENT_IDS // \"\" | split(\",\")) as \$ids | (\$ids | length) == 2 and \$ids[1] == \"$SMOKE_CLIENT_ID\" and \$ids[0] != \"$V1_SPA_CLIENT_ID\" and (\$ids[0] | test(\"^[a-z0-9]{26}$\"))"
 check "COGNITO_USER_POOL_ID is set" "($env.COGNITO_USER_POOL_ID // \"\") | test(\"^ap-southeast-1_\")"
 check "APP_VERSION is set" "($env.APP_VERSION // \"\") != \"\""
+
+pdb='(map(select(.kind == "PodDisruptionBudget" and .metadata.name == "cashight-api")) | first)'
+check "PodDisruptionBudget keeps one API pod available" "$pdb.spec.minAvailable == 1"
+check "PodDisruptionBudget selects exactly the Deployment's pods" \
+  "$pdb.spec.selector as \$sel | $deployment as \$d | \$sel == \$d.spec.selector and (\$d.spec.template.metadata.labels | contains(\$sel.matchLabels))"
+check "PodDisruptionBudget lets an unready pod be evicted (a stuck pod never blocks a drain)" \
+  "$pdb.spec.unhealthyPodEvictionPolicy == \"AlwaysAllow\""
 
 service='(map(select(.kind == "Service" and .metadata.name == "cashight-api")) | first)'
 check "Service cashight-api exposes http 8080" \
