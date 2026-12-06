@@ -7,13 +7,15 @@ kind: Deployment
 metadata:
   name: cashight-api
 spec:
-  replicas: 1
+  # Two, so Autopilot moving a pod to another node (consolidation, upgrades)
+  # never leaves the API without one: pdb.yaml lets only one go at a time.
+  replicas: 2
   revisionHistoryLimit: 3
   selector:
     matchLabels:
       app.kubernetes.io/name: cashight-api
   strategy:
-    # The new pod must be Ready before the old one goes: no gap with 1 replica.
+    # Each new pod must be Ready before an old one goes.
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
@@ -35,6 +37,15 @@ spec:
       # The image is built for linux/amd64 only.
       nodeSelector:
         kubernetes.io/arch: amd64
+      # Prefer one pod per zone, so a zone outage leaves one serving. Soft:
+      # it never stops a pod from being scheduled.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: cashight-api
       # SHUTDOWN_DELAY_MS 5 s + SHUTDOWN_HARD_DEADLINE_MS 30 s = 35 s, plus margin.
       terminationGracePeriodSeconds: 45
       securityContext:

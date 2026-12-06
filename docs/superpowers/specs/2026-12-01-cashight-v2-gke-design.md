@@ -402,10 +402,15 @@ A copy of `overlays/v2-minimal`, then changed. It does **not** use
 - `serviceaccount.yaml`: `cashight-api` **without** the
   `eks.amazonaws.com/role-arn` annotation. `automountServiceAccountToken: false`
   on the ServiceAccount; the pod mounts only the projected AWS token below.
-- `deployment.yaml`: identical to minimal's (1 replica, `maxSurge 1 /
+- `deployment.yaml`: identical to minimal's (`maxSurge 1 /
   maxUnavailable 0`, Downward-API `POD_TEMPLATE_HASH`, probes, security
   context, read-only root FS, `/tmp` emptyDir, requests and limits
   `250m` / `256Mi`), plus:
+  - **2 replicas** with a soft zone spread and a `PodDisruptionBudget`
+    (`minAvailable: 1`, `unhealthyPodEvictionPolicy: AlwaysAllow`), revised
+    2026-12-06: with 1 replica, Autopilot's node consolidation evicted the
+    only pod right after the first release, which can leave the API briefly
+    without a backend;
   - a **projected volume** `aws-iam-token` with a
     `serviceAccountToken` source, `audience: sts.amazonaws.com`,
     `expirationSeconds: 3600`, mounted read-only at
@@ -655,23 +660,23 @@ IP lines are still to be confirmed (plan Task 1).
 | Item | ≈ $/mo |
 |---|---:|
 | GKE cluster management fee ($0.10/h, SKU "Autopilot Kubernetes Clusters"), offset by the free-tier credit ($74.40) | 0 |
-| Autopilot `cashight-api` 0.25 vCPU at $0.000055/mCPU-h (= $0.0548/vCPU-h) → 10.04; 0.25 GiB at $0.006073/GiB-h → 1.11 | 11.15 |
+| Autopilot `cashight-api`, 2 pods (revised 2026-12-06 from 1), each 0.25 vCPU at $0.000055/mCPU-h (= $0.0548/vCPU-h) → 10.04 and 0.25 GiB at $0.006073/GiB-h → 1.11 | 22.30 |
 | Global external ALB: forwarding-rule minimum ($0.025/h, covers up to 5 rules; the Gateway uses 2, HTTP and HTTPS) + data processing ($0.009/GiB in and out, Singapore) | 18.3–19 |
 | Static external IP in use by the forwarding rule; external IPs on Autopilot nodes | 0–3.7 (verify) |
 | Certificate Manager (first 100 certificates free) | 0 |
 | Artifact Registry (0.5 GB free, then $0.10/GB) | 0–0.5 |
 | Cloud Logging (50 GiB/project/month free) | 0 |
 | Internet egress (API responses, a few GB) | < 1 |
-| **Google subtotal** | **≈ 30–34** |
+| **Google subtotal** | **≈ 41–45** |
 | New AWS data plane (`terraform/v2-gke-data`): DynamoDB on demand, three S3 buckets, two queues and their DLQs, for one user | < 0.10 |
 | Worker Lambdas (`terraform/v2-workers`): a few invocations a month, inside the always-free tier | 0 |
 | New AWS web app hosting: CloudFront distribution (inside the always-free 1 TB / 10 M requests), S3 bucket (a few MB), ACM certificate (free), Route 53 records (no new zone) | < 0.1 |
-| **Total** | **≈ 30–35** |
+| **Total** | **≈ 41–46** |
 
 The Cloud Monitoring uptime check has no line: it stays inside the free
 1 million executions per project per month (§4.2). v2's persistent AWS stores
 (≈ $2–5) are not part of this stack and are not counted. The GKE stack costs
-≈ $30/month for an always-on API, against ≈ $187–193/month for re-applying v2
+≈ $41/month for an always-on API (≈ $30 with one pod), against ≈ $187–193/month for re-applying v2
 minimal on EKS.
 
 Verification (acceptance criteria):

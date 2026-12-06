@@ -15,6 +15,7 @@ resources:
   - serviceaccount.yaml
   - env.yaml
   - deployment.yaml
+  - pdb.yaml
   - service.yaml
   - gateway.yaml
   - httproute.yaml
