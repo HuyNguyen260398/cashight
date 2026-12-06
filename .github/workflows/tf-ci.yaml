@@ -198,6 +198,68 @@ jobs:
           pip install --disable-pip-version-check checkov==3.2.471
           checkov -d . --config-file .checkov.yml
 
+  # terraform/v2-workers/ holds the GKE stack's worker Lambdas, reading
+  # terraform/v2-gke-data's state.
+  v2-workers:
+    name: v2-workers root - Format, Validate, Test & Lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform/v2-workers
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: "1.15.2"
+          terraform_wrapper: false
+
+      - name: Terraform fmt (check)
+        run: terraform fmt -check -recursive -diff
+
+      - name: Terraform init (no backend)
+        run: terraform init -backend=false
+
+      - name: Terraform validate
+        run: terraform validate -no-color
+
+      - name: Terraform test
+        run: terraform test -no-color
+
+      # The plan cannot show lifecycle.ignore_changes, and nothing here may
+      # point at the v2 platform (tests/ is excluded: it asserts that absence).
+      - name: Guards
+        run: |
+          set -euo pipefail
+          [ "$(grep -c 'ignore_changes = \[filename, source_code_hash\]' workers.tf)" -eq 2 ] ||
+            { echo "both functions must ignore code changes (CI deploys the code)" >&2; exit 1; }
+          [ "$(grep -c 'ignore_changes = \[function_version\]' workers.tf)" -eq 2 ] ||
+            { echo "both live aliases must ignore their version (CI moves them)" >&2; exit 1; }
+          if grep -rn --exclude-dir=tests --exclude-dir=.terraform 'cashight-v2\|cashight/v2/terraform.tfstate' . ../../scripts/v2-workers; then
+            echo "terraform/v2-workers and scripts/v2-workers must not reference the v2 platform" >&2
+            exit 1
+          fi
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6
+        with:
+          tflint_version: latest
+
+      - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init
+          tflint --config "$PWD/.tflint.hcl"
+
+      - name: Checkov
+        run: |
+          pip install --disable-pip-version-check checkov==3.2.471
+          checkov -d . --config-file .checkov.yml
+
   # terraform/v2-gke/ is the GKE stack's cluster/edge root (Google + AWS).
   # Google is mocked in the tests; AWS runs offline with dummy keys.
   v2-gke:

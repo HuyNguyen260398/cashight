@@ -17,6 +17,7 @@ on:
       - 'scripts/platform/**'
       - 'scripts/v2-minimal/**'
       - 'scripts/v2-gke/**'
+      - 'scripts/v2-workers/**'
       - '.yamllint.yml'
       - '.github/workflows/platform-ci.yaml'
 
@@ -240,4 +241,4 @@ jobs:
           sudo install /tmp/shellcheck-v0.11.0/shellcheck /usr/local/bin/shellcheck
 
       - name: shellcheck
-        run: shellcheck scripts/platform/*.sh scripts/v2-minimal/*.sh scripts/v2-gke/*.sh
+        run: shellcheck scripts/platform/*.sh scripts/v2-minimal/*.sh scripts/v2-gke/*.sh scripts/v2-workers/*.sh
