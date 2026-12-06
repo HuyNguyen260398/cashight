@@ -61,7 +61,7 @@ export async function startApiService(
       capacity: config.rateLimitBurst,
       refillPerSecond: config.rateLimitPerSecond,
     }),
-    isReady: () => false, // TEMP: v2-gke rollback drill; reverted next
+    isReady: () => ready,
     requestTimeoutMs: config.requestTimeoutMs,
     revision: config.revision,
   });
