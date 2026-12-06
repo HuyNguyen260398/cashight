@@ -43,6 +43,8 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | Platform checks | `bash scripts/platform/check-deploy-paths.sh && bash scripts/platform/check-collector.sh && bash scripts/platform/check-cashight-manifests.sh && bash scripts/platform/check-minimal-manifests.sh` |
 | v2 persistent resources | see [`docs/v2-resources.md`](./docs/v2-resources.md) |
 | v2 minimal: apply / deploy / teardown | `bash scripts/v2-minimal/apply.sh` · `v2-minimal-release.yaml` · `bash scripts/v2-minimal/teardown.sh "destroy cashight-v2-min"` — see [`docs/v2-minimal.md`](./docs/v2-minimal.md) |
+| v2 on GKE: data root / apply / deploy | `terraform -chdir=terraform/v2-gke-data apply` · `bash scripts/v2-gke/apply.sh` (+ `terraform -chdir=terraform/v2-workers apply`) · `v2-gke-release.yaml` (push to `cashight-gke`) — see [`docs/v2-gke.md`](./docs/v2-gke.md) |
+| v2 on GKE: go-live / off DNS / teardown | `bash scripts/v2-gke/go-live.sh [--check]` · `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then `bash scripts/v2-gke/apply.sh` · `bash scripts/v2-gke/teardown.sh "destroy cashight-v2-gke"` (data root never destroyed) |
 
 `pnpm` is pinned to `11.2.2` via `packageManager` in `package.json` so Amplify uses the same version — keep it in sync.
 
