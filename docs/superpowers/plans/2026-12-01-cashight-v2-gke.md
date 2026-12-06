@@ -494,8 +494,8 @@ SPA job (`name: Frontend (cashight-gcp.nghuy.link)`): the static export with `NE
 - [x] **Step 2: Run.** Expected: FAIL.
 - [x] **Step 3: Implement** the workflow by copying `v2-minimal-release.yaml` and applying the steps above. Keep the job summary lines for digest and cluster.
 - [x] **Step 4: Run tests and `actionlint`.** Expected: PASS.
-- [ ] **Step 5: First live release:** the run triggered by merging this task into `cashight-gke` (or a `workflow_dispatch` on `cashight-gke`). Expected: green; both `cashight-gcp` Lambdas get a new version behind `live`; `/health` through `--connect-to` the static IP reports the new hash; smoke passes; `aws s3 ls s3://<GKE_FRONTEND_BUCKET>/index.html` lists the file.
-- [ ] **Step 6: Rollback drill:** push a commit on a throwaway branch merged into `cashight-gke` that makes `isReady` return false (as minimal's acceptance did), dispatch the workflow. Expected: `rollout status` times out, `rollback.sh` restores the recorded revision and the Lambda aliases, the job fails, `/health` keeps serving the previous hash. Revert and dispatch again: green.
+- [x] **Step 5: First live release:** the run triggered by merging this task into `cashight-gke` (or a `workflow_dispatch` on `cashight-gke`). Expected: green; both `cashight-gcp` Lambdas get a new version behind `live`; `/health` through `--connect-to` the static IP reports the new hash; smoke passes; `aws s3 ls s3://<GKE_FRONTEND_BUCKET>/index.html` lists the file.
+- [x] **Step 6: Rollback drill:** push a commit on a throwaway branch merged into `cashight-gke` that makes `isReady` return false (as minimal's acceptance did), dispatch the workflow. Expected: `rollout status` times out, `rollback.sh` restores the recorded revision and the Lambda aliases, the job fails, `/health` keeps serving the previous hash. Revert and dispatch again: green.
 - [x] **Step 7: Commit.** `git commit -m "ci(v2-gke): release workflow with health gate and rollback"`
 
 ### Task 10: End-to-end check on GKE before go-live (live)
