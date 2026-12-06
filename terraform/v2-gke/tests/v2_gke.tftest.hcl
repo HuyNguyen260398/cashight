@@ -192,6 +192,34 @@ run "autopilot_cluster" {
   }
 }
 
+run "web_bucket_kept_while_protected" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket.frontend.force_destroy == false
+    error_message = "while deletion protection is on, a destroy cannot empty the web app bucket"
+  }
+}
+
+# scripts/v2-gke/teardown.sh lifts deletion protection before destroying.
+run "teardown_lifts_protection" {
+  command = plan
+
+  variables {
+    deletion_protection = false
+  }
+
+  assert {
+    condition     = google_container_cluster.this.deletion_protection == false
+    error_message = "the teardown's protection-off apply unprotects the cluster"
+  }
+
+  assert {
+    condition     = aws_s3_bucket.frontend.force_destroy == true
+    error_message = "the teardown's protection-off apply lets the destroy empty the versioned web app bucket"
+  }
+}
+
 run "dns_endpoint_only" {
   command = plan
 
