@@ -6,7 +6,7 @@ v2-on-GKE is the always-on variant of Cashight's v2 architecture. The web app is
 
 Design: [`docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md`](./superpowers/specs/2026-12-01-cashight-v2-gke-design.md). Plan: [`docs/superpowers/plans/2026-12-01-cashight-v2-gke.md`](./superpowers/plans/2026-12-01-cashight-v2-gke.md).
 
-Sections 2-9 (architecture, bring-up, operations, acceptance) are written in plan Task 13; this file currently holds only the overview and the cost record (§10), which is recorded before anything is billed.
+Sections 2-9 (architecture, bring-up, operations, acceptance) are written in plan Task 13; this file currently holds the overview, the cost record (§10), which is recorded before anything is billed, and the acceptance record (§12).
 
 ## 10. Cost
 
@@ -36,3 +36,21 @@ Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-
 **Free-tier credit.** The $74.40/month credit covers the management fee of exactly one zonal or Autopilot cluster per billing account. If any other cluster runs on the same billing account, the cluster fee for `cashight-v2-gke` is billed in full (+$73/month). Confirm in Billing, Reports that the credit is applied to `cashight-v2-gke` before relying on the $0 line.
 
 **Still to settle after the first bill.** Two lines cannot be decided from the catalog and are recorded as unverified: whether a static IP in use by a forwarding rule is charged, and whether Autopilot node external IPs are billed to the customer. Read them off the first Billing Report grouped by SKU and replace the ranges above with the actual figure.
+
+## 12. Acceptance record
+
+### Before go-live (plan Task 10, 2026-12-06)
+
+Run against the live stack before DNS: the API through the static IP `34.120.79.4` (`--connect-to`, from `scripts/v2-gke/api-endpoint.sh`), the web app through the CloudFront domain. The API was at revision `746cfc47db` with 2 replicas and the PodDisruptionBudget (#194). The drain fix (#195, `SHUTDOWN_DELAY_MS` 45 s) was not merged yet; the last row stays open until its release is green.
+
+| Check | Result |
+|---|---|
+| 1. Pods | Pass. 2 `cashight-api` pods `Running` on Autopilot nodes (`nap-` node pool, zones `asia-southeast1-b` and others; the cluster autoscaler moves them, see the last rows). Plan text revised: 2 pods, not 1 (#194). |
+| 2. Gateway and certificate | Pass. Gateway `cashight` `Programmed=True`, address `34.120.79.4`. Certificate Manager certificate `cashight-v2-gke-api` `ACTIVE`, expires 2027-03-05. |
+| 3. TLS and redirect | Pass. `/health` 200 `{"status":"ok","revision":"746cfc47db"}`; chain `api.cashight-gcp.nghuy.link` ← Google Trust Services WR3 ← GTS Root R1, verify code 0. `http://` → 301 to `https://api.cashight-gcp.nghuy.link:443/health`. |
+| 4. Smoke and CORS | Pass. `smoke-serverless.mjs` with `SMOKE_SCOPE=api` and a minted smoke token: 11/11, including the authenticated capability and Cost Explorer AWS-then-CACHE checks; both summary routes 404. Preflight to `/statements`: `Origin: https://cashight-gcp.nghuy.link` → 204 with that origin in `Access-Control-Allow-Origin`; `Origin: https://cashight-v2.nghuy.link` → 204 with `https://cashight-gcp.nghuy.link` (the fixed origin, never the requester's), so a browser on v2 is refused. |
+| 4a. Web app distribution | Pass. Through `d3gjc9sjygq5l8.cloudfront.net` with SNI `cashight-gcp.nghuy.link`: 200, certificate verifies, `index.html` (`<title>Cashight</title>`). Headers: HSTS (1 year, subdomains, preload), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin`, X-XSS-Protection. No Content-Security-Policy: the response headers policy does not set one (nor does v1's); noted, not a failure. |
+| 5. Memory | Pass. After 12 dashboard loads (month, quarter, year, default; all 200): peak RSS (`VmHWM`) 111 MiB and 114 MiB, cgroup `memory.peak` 74 and 77 MiB, `kubectl top` 62 and 65 Mi. Under the 200 MiB line, so requests stay at 250m / 256Mi (v2-minimal measured 122 MiB). The image is distroless: read with `/nodejs/bin/node`, there is no `cat`. |
+| 6. Logs | Pass. Cloud Logging, namespace `cashight`, 157 entries (10:46–12:47 UTC), all structured JSON (`request` 129, `listening` 15, `shutting down` 13). No `authorization`, `bearer` or JWT. The only 13–19-digit runs are inside `requestId` UUIDs; none in any other field. |
+| Rolling release without 503 | **Open.** The releases after #193 and #194 (runs 47649555401, 47649581202) rolled out, then failed 2 of 11 smoke checks on load balancer 503 `failed_to_connect_to_backend` and rolled back: the load balancer kept routing to a draining pod for up to 21 s, and the pod closed after 5 s. Fix #195 (45 s drain, 90 s grace). Closed when the release from #195 is green. |
+| Pod churn | Observed. The cluster autoscaler moved the API pods repeatedly (node scale-down at 12:43 and 12:45 UTC, a zone-a node that lived about 2 minutes); the PodDisruptionBudget kept one pod serving through each move. With the 5 s drain each move can cause a few 503s; with #195 it should not. Re-check the move rate after #195's release, and whether the soft zone spread and consolidation work against each other. |
