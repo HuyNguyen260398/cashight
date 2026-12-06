@@ -56,10 +56,10 @@ override_data {
   target = data.terraform_remote_state.data
   values = {
     outputs = {
-      table_arn               = "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight-gcp"
-      uploads_bucket_arn      = "arn:aws:s3:::cashight-gcp-uploads-111122223333"
-      statements_bucket_arn   = "arn:aws:s3:::cashight-gcp-statements-111122223333"
-      cost_exports_bucket_arn = "arn:aws:s3:::cashight-gcp-cost-exports-111122223333"
+      table_arn                = "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight-gcp"
+      uploads_bucket_arn       = "arn:aws:s3:::cashight-gcp-uploads-111122223333"
+      statements_bucket_arn    = "arn:aws:s3:::cashight-gcp-statements-111122223333"
+      cost_exports_bucket_arn  = "arn:aws:s3:::cashight-gcp-cost-exports-111122223333"
       uploads_bucket_name      = "cashight-gcp-uploads-111122223333"
       cost_exports_bucket_name = "cashight-gcp-cost-exports-111122223333"
     }
