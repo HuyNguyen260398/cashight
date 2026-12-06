@@ -503,14 +503,14 @@ SPA job (`name: Frontend (cashight-gcp.nghuy.link)`): the static export with `NE
 **Files:**
 - Modify: `docs/v2-gke.md` (acceptance record table, first rows)
 
-- [ ] **Step 1:** `kubectl get pods -n cashight` → exactly one `cashight-api`, `Running`, on an Autopilot node.
-- [ ] **Step 2:** `kubectl get gateway cashight -n cashight` → `PROGRAMMED=True`, address = the static IP. Certificate `ACTIVE`.
-- [ ] **Step 3:** `curl --connect-to api.cashight-gcp.nghuy.link:443:<ip>:443 https://api.cashight-gcp.nghuy.link/health` → `ok`, valid certificate chain; `http://…` → 301 to `https://`.
-- [ ] **Step 4:** Smoke suite through `--connect-to` passes; summary routes answer 404. A preflight with `Origin: https://cashight-gcp.nghuy.link` gets that origin back in `Access-Control-Allow-Origin`; one with `Origin: https://cashight-v2.nghuy.link` does not.
-- [ ] **Step 4a:** The web app distribution, before DNS: `curl -I --connect-to cashight-gcp.nghuy.link:443:<cloudfront_domain_name>:443 https://cashight-gcp.nghuy.link/` completes TLS with a valid certificate for the hostname and returns the security headers, with status `200` and the SPA's `index.html` (deployed by the Task 9 release).
-- [ ] **Step 5:** Measure memory: `kubectl top pod -n cashight` and the container's `VmHWM` after a dashboard load through `--connect-to`. If peak RSS > 200 MiB, raise requests to keep the 1:1–1:6.5 ratio and record why.
-- [ ] **Step 6:** Logs: Cloud Logging shows the API's JSON lines; spot-check that no line contains a PAN-shaped number or an `Authorization` header (`gcloud logging read 'resource.type="k8s_container" AND resource.labels.namespace_name="cashight"' --project cashight --limit 200`).
-- [ ] **Step 7: Commit** the acceptance rows. `git commit -m "docs(v2-gke): pre-go-live acceptance"`
+- [x] **Step 1:** `kubectl get pods -n cashight` → exactly one `cashight-api` (two since #194), `Running`, on an Autopilot node.
+- [x] **Step 2:** `kubectl get gateway cashight -n cashight` → `PROGRAMMED=True`, address = the static IP. Certificate `ACTIVE`.
+- [x] **Step 3:** `curl --connect-to api.cashight-gcp.nghuy.link:443:<ip>:443 https://api.cashight-gcp.nghuy.link/health` → `ok`, valid certificate chain; `http://…` → 301 to `https://`.
+- [x] **Step 4:** Smoke suite through `--connect-to` passes; summary routes answer 404. A preflight with `Origin: https://cashight-gcp.nghuy.link` gets that origin back in `Access-Control-Allow-Origin`; one with `Origin: https://cashight-v2.nghuy.link` does not.
+- [x] **Step 4a:** The web app distribution, before DNS: `curl -I --connect-to cashight-gcp.nghuy.link:443:<cloudfront_domain_name>:443 https://cashight-gcp.nghuy.link/` completes TLS with a valid certificate for the hostname and returns the security headers, with status `200` and the SPA's `index.html` (deployed by the Task 9 release).
+- [x] **Step 5:** Measure memory: `kubectl top pod -n cashight` and the container's `VmHWM` after a dashboard load through `--connect-to`. If peak RSS > 200 MiB, raise requests to keep the 1:1–1:6.5 ratio and record why.
+- [x] **Step 6:** Logs: Cloud Logging shows the API's JSON lines; spot-check that no line contains a PAN-shaped number or an `Authorization` header (`gcloud logging read 'resource.type="k8s_container" AND resource.labels.namespace_name="cashight"' --project cashight --limit 200`).
+- [x] **Step 7: Commit** the acceptance rows. `git commit -m "docs(v2-gke): pre-go-live acceptance"`
 
 ### Task 11: Go-live (live)
 

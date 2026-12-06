@@ -6,18 +6,18 @@ v2-on-GKE is the always-on variant of Cashight's v2 architecture. The web app is
 
 Design: [`docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md`](./superpowers/specs/2026-12-01-cashight-v2-gke-design.md). Plan: [`docs/superpowers/plans/2026-12-01-cashight-v2-gke.md`](./superpowers/plans/2026-12-01-cashight-v2-gke.md).
 
-Sections 2-9 (architecture, bring-up, operations, acceptance) are written in plan Task 13; this file currently holds only the overview and the cost record (§10), which is recorded before anything is billed.
+Sections 2-9 (architecture, bring-up, operations, acceptance) are written in plan Task 13; this file currently holds the overview, the cost record (§10), which is recorded before anything is billed, and the acceptance record (§12).
 
 ## 10. Cost
 
-Singapore, USD per month. Basis: 730 h, one `cashight-api` pod at 0.25 vCPU / 0.25 GiB (1 GiB ephemeral storage assumed), 1 node IP and 5 GiB Artifact Registry storage in the worst case. Traffic is one user in Vietnam; the worst case assumes 10 GiB/month outbound and 10 GiB/month inbound through the load balancer, and the same 10 GiB/month outbound as internet egress. Rates were pulled from the Cloud Billing Catalog API on 2026-12-01 (list prices, USD). "$/month" is best-worst; one figure means no uncertainty. "Spec §8 estimate" is the original figure; the last column is filled about 7 days after go-live (Billing Reports for project `cashight`, grouped by SKU, label `environment = v2-gke`).
+Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-12-06), each at 0.25 vCPU / 0.25 GiB (1 GiB ephemeral storage assumed), 1 node IP and 5 GiB Artifact Registry storage in the worst case. Traffic is one user in Vietnam; the worst case assumes 10 GiB/month outbound and 10 GiB/month inbound through the load balancer, and the same 10 GiB/month outbound as internet egress. Rates were pulled from the Cloud Billing Catalog API on 2026-12-01 (list prices, USD). "$/month" is best-worst; one figure means no uncertainty. "Spec §8 estimate" is the original figure; the last column is filled about 7 days after go-live (Billing Reports for project `cashight`, grouped by SKU, label `environment = v2-gke`).
 
-| Item | SKU / source | Rate | Basis (730 h, 0.25 vCPU / 0.25 GiB) | $/month | Spec §8 estimate | Actual run rate |
+| Item | SKU / source | Rate | Basis (730 h, 2 pods x 0.25 vCPU / 0.25 GiB) | $/month | Spec §8 estimate | Actual run rate |
 |---|---|---|---|---:|---:|---:|
 | GKE cluster management fee | Kubernetes Engine `CCD8-9BF1-090E`, "Autopilot Kubernetes Clusters" | $0.10/h | 730 h = 73.00, minus the free-tier credit of $74.40 | 0 | 0 | |
-| Autopilot pod CPU | Kubernetes Engine, "Autopilot Pod mCPU Requests (asia-southeast1)" | $0.000055 per mCPU-h | 250 mCPU x 730 h = 10.04 | 10.04 | 10.04 | |
-| Autopilot pod memory | Kubernetes Engine, "Autopilot Pod Memory Requests (asia-southeast1)" | $0.006073 per GiB-h | 0.25 GiB x 730 h = 1.11 | 1.11 | 1.11 | |
-| Autopilot ephemeral storage | Kubernetes Engine, "Autopilot Pod Ephemeral Storage Requests (asia-southeast1)" | $0.000068 per GiB-h | 1 GiB x 730 h = 0.05 | 0.05 | not listed | |
+| Autopilot pod CPU | Kubernetes Engine, "Autopilot Pod mCPU Requests (asia-southeast1)" | $0.000055 per mCPU-h | 2 x 250 mCPU x 730 h = 20.08 | 20.08 | 20.08 (10.04 per pod) | |
+| Autopilot pod memory | Kubernetes Engine, "Autopilot Pod Memory Requests (asia-southeast1)" | $0.006073 per GiB-h | 2 x 0.25 GiB x 730 h = 2.22 | 2.22 | 2.22 (1.11 per pod) | |
+| Autopilot ephemeral storage | Kubernetes Engine, "Autopilot Pod Ephemeral Storage Requests (asia-southeast1)" | $0.000068 per GiB-h | 2 x 1 GiB x 730 h = 0.10 | 0.10 | not listed | |
 | Load balancer forwarding rules | Networking `E505-1604-58F8`, "Cloud Load Balancer Forwarding Rule Minimum Global" | $0.025/h (covers up to 5 rules; "Additional Global" is $0.010/h per rule beyond that) | 730 h = 18.25; the Gateway uses 2 rules | 18.25 | 18.3-19 (with data) | |
 | Load balancer data processing | Networking, "Global External Application Load Balancer Inbound/Outbound Data Processing for Singapore (asia-southeast1)" | $0.009/GiB each way | 0 to 20 GiB (10 in + 10 out) x $0.009 = 0 to 0.18 | 0-0.18 | (in the line above) | |
 | Static external IP (global, on the forwarding rule) | Compute Engine `6F81-5844-456A`, "Static Ip Charge in Singapore" (tiered $0 then $0.011/h) | $0.011/h | 730 h = 8.03 if billed. **Unverified**: the catalog does not say whether an address in use by a forwarding rule is charged | 0-8.03 | 0-3.7 | |
@@ -26,13 +26,31 @@ Singapore, USD per month. Basis: 730 h, one `cashight-api` pod at 0.25 vCPU / 0.
 | Artifact Registry storage | Artifact Registry `149C-F9EC-3994`, "Artifact Registry Storage" | $0 for the first 0.5 GiB, then $0.10/GiB-month | 0 to 5 GiB = 0 to 0.45 | 0-0.45 | 0-0.5 | |
 | Cloud Logging | Spec §8 (50 GiB/project/month free); not re-checked in the catalog | $0 inside the free allotment | well under 50 GiB | 0 | 0 | |
 | Internet egress (premium tier, Singapore to Asia) | Compute Engine, "Network Internet Data Transfer Out from Singapore to Apac(Excluding Korea and Indonesia)" | $0.12/GiB (first 1 TiB) | 0 to 10 GiB x $0.12 = 0 to 1.20; the catalog has no free tier. Worst case uses the Asia-Pacific rate because traffic is one user in Vietnam; Indonesia ($0.19/GiB) and India ($0.14/GiB) rates are noted but not applied | 0-1.20 | < 1 | |
-| **Google subtotal** | | | | **29.45-42.96** | **30-34** | |
+| **Google subtotal** | | | | **40.65-54.16** | **41-45** | |
 | AWS items that stay: Lambdas, SQS, DynamoDB, S3, CloudFront, Route 53, ECR | Spec §8 | | | 2-5 | 2-5 | |
 | New AWS web app hosting for `cashight-gcp.nghuy.link` | CloudFront inside the always-free 1 TB / 10 M requests, S3 (a few MB), ACM (free), Route 53 records (no new zone) | | | < 0.10 | < 0.1 | |
-| **Total** | | | | **≈ 31.5-48** | **≈ 32-39** | |
+| **Total** | | | | **≈ 42.7-59.3** | **≈ 43-50** | |
 
-The worst case sits under the $45 stop line (plan Task 1), but only because the two unverified IP lines are counted in full. The best case is the fixed GKE and load balancer cost: $29.45. The Google budget in spec §4.2 stays at $40/month.
+**Second pod (decided 2026-12-06).** With one replica, Autopilot's node consolidation evicted the only API pod right after the first release, which can leave the API briefly without a backend. The overlay now runs two replicas with a `PodDisruptionBudget` (spec §4.4, `deploy/cashight/overlays/v2-gke/pdb.yaml`), at +$11.20/month. With it, the best case ($40.65) is just over the $40 Google budget of spec §4.2, and the worst case ($54.16) is over the $45 stop line of plan Task 1; the worst case counts the two unverified IP lines in full. Decision: keep two replicas, and review this against the first Billing Report (about 7 days after go-live), which also settles the two IP lines. If the actual run rate stays above $45, either raise the budget and stop line or return to one replica (keeping the PodDisruptionBudget, which stops consolidation moving the pod but not node upgrades). The single-pod figures were: subtotal $29.45-42.96, total ≈ $31.5-48.
 
 **Free-tier credit.** The $74.40/month credit covers the management fee of exactly one zonal or Autopilot cluster per billing account. If any other cluster runs on the same billing account, the cluster fee for `cashight-v2-gke` is billed in full (+$73/month). Confirm in Billing, Reports that the credit is applied to `cashight-v2-gke` before relying on the $0 line.
 
 **Still to settle after the first bill.** Two lines cannot be decided from the catalog and are recorded as unverified: whether a static IP in use by a forwarding rule is charged, and whether Autopilot node external IPs are billed to the customer. Read them off the first Billing Report grouped by SKU and replace the ranges above with the actual figure.
+
+## 12. Acceptance record
+
+### Before go-live (plan Task 10, 2026-12-06)
+
+Run against the live stack before DNS: the API through the static IP `34.120.79.4` (`--connect-to`, from `scripts/v2-gke/api-endpoint.sh`), the web app through the CloudFront domain. The API was at revision `746cfc47db` with 2 replicas and the PodDisruptionBudget (#194). The drain fix (#195, `SHUTDOWN_DELAY_MS` 45 s) was not merged yet; the last row stays open until its release is green.
+
+| Check | Result |
+|---|---|
+| 1. Pods | Pass. 2 `cashight-api` pods `Running` on Autopilot nodes (`nap-` node pool, zones `asia-southeast1-b` and others; the cluster autoscaler moves them, see the last rows). Plan text revised: 2 pods, not 1 (#194). |
+| 2. Gateway and certificate | Pass. Gateway `cashight` `Programmed=True`, address `34.120.79.4`. Certificate Manager certificate `cashight-v2-gke-api` `ACTIVE`, expires 2027-03-05. |
+| 3. TLS and redirect | Pass. `/health` 200 `{"status":"ok","revision":"746cfc47db"}`; chain `api.cashight-gcp.nghuy.link` ← Google Trust Services WR3 ← GTS Root R1, verify code 0. `http://` → 301 to `https://api.cashight-gcp.nghuy.link:443/health`. |
+| 4. Smoke and CORS | Pass. `smoke-serverless.mjs` with `SMOKE_SCOPE=api` and a minted smoke token: 11/11, including the authenticated capability and Cost Explorer AWS-then-CACHE checks; both summary routes 404. Preflight to `/statements`: `Origin: https://cashight-gcp.nghuy.link` → 204 with that origin in `Access-Control-Allow-Origin`; `Origin: https://cashight-v2.nghuy.link` → 204 with `https://cashight-gcp.nghuy.link` (the fixed origin, never the requester's), so a browser on v2 is refused. |
+| 4a. Web app distribution | Pass. Through `d3gjc9sjygq5l8.cloudfront.net` with SNI `cashight-gcp.nghuy.link`: 200, certificate verifies, `index.html` (`<title>Cashight</title>`). Headers: HSTS (1 year, subdomains, preload), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin`, X-XSS-Protection. No Content-Security-Policy: the response headers policy does not set one (nor does v1's); noted, not a failure. |
+| 5. Memory | Pass. After 12 dashboard loads (month, quarter, year, default; all 200): peak RSS (`VmHWM`) 111 MiB and 114 MiB, cgroup `memory.peak` 74 and 77 MiB, `kubectl top` 62 and 65 Mi. Under the 200 MiB line, so requests stay at 250m / 256Mi (v2-minimal measured 122 MiB). The image is distroless: read with `/nodejs/bin/node`, there is no `cat`. |
+| 6. Logs | Pass. Cloud Logging, namespace `cashight`, 157 entries (10:46–12:47 UTC), all structured JSON (`request` 129, `listening` 15, `shutting down` 13). No `authorization`, `bearer` or JWT. The only 13–19-digit runs are inside `requestId` UUIDs; none in any other field. |
+| Rolling release without 503 | **Open.** The releases after #193 and #194 (runs 47649555401, 47649581202) rolled out, then failed 2 of 11 smoke checks on load balancer 503 `failed_to_connect_to_backend` and rolled back: the load balancer kept routing to a draining pod for up to 21 s, and the pod closed after 5 s. Fix #195 (45 s drain, 90 s grace). Closed when the release from #195 is green. |
+| Pod churn | Observed. The cluster autoscaler moved the API pods repeatedly (node scale-down at 12:43 and 12:45 UTC, a zone-a node that lived about 2 minutes); the PodDisruptionBudget kept one pod serving through each move. With the 5 s drain each move can cause a few 503s; with #195 it should not. Re-check the move rate after #195's release, and whether the soft zone spread and consolidation work against each other. |
