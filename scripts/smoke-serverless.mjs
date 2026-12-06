@@ -7,7 +7,7 @@
  * lived native Cognito access token is supplied, the suite also verifies the
  * server-derived session capabilities response.
  *
- * Required environment variables:
+ * Required environment variables (each only for the scope that uses it):
  *   APP_URL  — base URL of the frontend (e.g. https://next.cashight.nghuy.link)
  *   API_URL  — base URL of the API    (e.g. https://api.cashight.nghuy.link)
  *
@@ -17,8 +17,13 @@
  *   SMOKE_API_CONNECT_TO — connect to this host (e.g. the ALB) for API_URL's
  *     hostname, which still names the server for TLS and the Host header; for
  *     a first deploy, before the API's DNS record exists
+ *   SMOKE_APP_CONNECT_TO — the same for APP_URL's hostname (e.g. the
+ *     CloudFront domain), before the web app's DNS record exists
  *   SMOKE_EXPECT_AI_SUMMARY_DISABLED — set to true where AI summaries are off
  *     (v2 minimal); with a native token, asserts both summary routes answer 404
+ *   SMOKE_SCOPE — all (default), api or app: run only the API checks or only
+ *     the web app checks, for a release that deploys the API and the web app
+ *     in separate jobs (v2-gke-release.yaml)
  *
  * Exit 0 = all checks passed
  * Exit 1 = one or more checks failed
@@ -39,6 +44,15 @@ const REQUIRE_NATIVE_AUTH = process.env.SMOKE_REQUIRE_NATIVE_AUTH === 'true';
 const AWS_INVOICE_FIXTURE = process.env.AWS_INVOICE_FIXTURE ?? '';
 const EXPECT_AI_SUMMARY_DISABLED = process.env.SMOKE_EXPECT_AI_SUMMARY_DISABLED === 'true';
 const API_CONNECT_TO = process.env.SMOKE_API_CONNECT_TO ?? '';
+const APP_CONNECT_TO = process.env.SMOKE_APP_CONNECT_TO ?? '';
+const SCOPE = process.env.SMOKE_SCOPE || 'all';
+
+/** The host to connect to for a hostname, when an override applies. */
+function connectTarget(hostname) {
+  if (API_CONNECT_TO && API_URL && hostname === new URL(API_URL).hostname) return API_CONNECT_TO;
+  if (APP_CONNECT_TO && APP_URL && hostname === new URL(APP_URL).hostname) return APP_CONNECT_TO;
+  return '';
+}
 
 // ── HTTP client ───────────────────────────────────────────────────────────────
 
@@ -54,10 +68,13 @@ function request(url, options = {}) {
         // keeps the smoke request useful if an edge filter is reintroduced.
         headers: { 'User-Agent': 'cashight-smoke-tests/1.0', ...(options.headers ?? {}) },
         timeout: 15000,
-        // Resolve the API hostname to SMOKE_API_CONNECT_TO; TLS SNI and the
-        // Host header still carry the API hostname.
-        ...(API_CONNECT_TO && API_URL && parsed.hostname === new URL(API_URL).hostname
-          ? { lookup: (_host, lookupOptions, callback) => dns.lookup(API_CONNECT_TO, lookupOptions, callback) }
+        // Resolve the API (or web app) hostname to its SMOKE_*_CONNECT_TO;
+        // TLS SNI and the Host header still carry the hostname.
+        ...(connectTarget(parsed.hostname)
+          ? {
+              lookup: (_host, lookupOptions, callback) =>
+                dns.lookup(connectTarget(parsed.hostname), lookupOptions, callback),
+            }
           : {}),
       },
       (res) => {
@@ -341,15 +358,9 @@ async function runAwsInvoiceSmoke(fixturePath, nativeToken) {
 
 // ── Smoke tests ───────────────────────────────────────────────────────────────
 
-async function main() {
-  if (!APP_URL) throw new Error('APP_URL env var is required');
-  if (!API_URL) throw new Error('API_URL env var is required');
-  requireNativeAccessToken(NATIVE_ACCESS_TOKEN, REQUIRE_NATIVE_AUTH);
+// ── API checks ────────────────────────────────────────────────────────────────
 
-  console.log(`\nSmoke tests`);
-  console.log(`  APP: ${APP_URL}`);
-  console.log(`  API: ${API_URL}\n`);
-
+async function apiChecks() {
   // API health
   await check('GET /health returns 200', async () => {
     const res = await request(`${API_URL}/health`);
@@ -481,7 +492,11 @@ async function main() {
       '  - authenticated AWS invoice fixture check skipped (SMOKE_NATIVE_ACCESS_TOKEN or AWS_INVOICE_FIXTURE not set)',
     );
   }
+}
 
+// ── Web app checks ────────────────────────────────────────────────────────────
+
+async function appChecks() {
   // Static SPA routes exist and serve HTML
   await check('GET / returns 200 with HTML', async () => {
     const res = await request(`${APP_URL}/`);
@@ -553,6 +568,26 @@ async function main() {
       'Missing X-Content-Type-Options: nosniff',
     );
   });
+}
+
+async function main() {
+  if (!['all', 'api', 'app'].includes(SCOPE)) {
+    throw new Error(`SMOKE_SCOPE must be all, api or app, not '${SCOPE}'`);
+  }
+  const runApi = SCOPE !== 'app';
+  const runApp = SCOPE !== 'api';
+  if (runApp && !APP_URL) throw new Error('APP_URL env var is required');
+  if (runApi && !API_URL) throw new Error('API_URL env var is required');
+  if (runApi) requireNativeAccessToken(NATIVE_ACCESS_TOKEN, REQUIRE_NATIVE_AUTH);
+
+  console.log(`\nSmoke tests${SCOPE === 'all' ? '' : ` (${SCOPE} only)`}`);
+  if (runApp) console.log(`  APP: ${APP_URL}`);
+  if (runApi) console.log(`  API: ${API_URL}`);
+  console.log('');
+
+  if (runApi) await apiChecks();
+  if (runApp) await appChecks();
+
 
   // Results
   const passed = results.filter((r) => r.passed).length;
