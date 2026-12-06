@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, '../..');
 const bootstrap = path.join(root, 'scripts/v2-gke/bootstrap-project.sh');
 const apiEndpoint = path.join(root, 'scripts/v2-gke/api-endpoint.sh');
 const teardown = path.join(root, 'scripts/v2-gke/teardown.sh');
+const deployWorkers = path.join(root, 'scripts/v2-workers/deploy-workers.sh');
 
 let dir: string;
 let calls: string;
@@ -262,5 +263,57 @@ exit 0`,
     expect(log.some((l) => l.startsWith('kubectl') && l.includes('delete'))).toBe(false);
     expect(log.some((l) => l.includes('compute addresses describe'))).toBe(true);
     expect(destroyed()).toBe(true);
+  });
+});
+
+describe('v2-workers/deploy-workers.sh', () => {
+  const FUNCTIONS = ['cashight-gcp-parser-worker', 'cashight-gcp-invoice-parser-worker'];
+
+  function bundles() {
+    const dist = path.join(dir, 'dist');
+    for (const bundle of ['parser-worker', 'invoice-parser-worker']) {
+      mkdirSync(path.join(dist, bundle), { recursive: true });
+      writeFileSync(path.join(dist, bundle, 'index.js'), 'exports.handler = async () => {};');
+      writeFileSync(path.join(dist, bundle, 'pdf.worker.mjs'), '');
+    }
+    return dist;
+  }
+
+  function stubAws() {
+    stub(
+      'aws',
+      `case "$*" in
+  *"get-alias"*) echo 3 ;;
+  *"update-function-code"*) echo 4 ;;
+esac
+exit 0`,
+    );
+  }
+
+  it('deploys and moves the live alias of exactly the two cashight-gcp functions', () => {
+    stubAws();
+    const state = path.join(dir, 'state');
+    const result = run(deployWorkers, [bundles(), state]);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const lambdaCalls = recorded().filter((l) => l.startsWith('aws lambda'));
+    expect(lambdaCalls.length).toBeGreaterThan(0);
+    const targets = lambdaCalls.map((l) => /--function-name (\S+)/.exec(l)?.[1]);
+    expect(new Set(targets)).toEqual(new Set(FUNCTIONS));
+    for (const fn of FUNCTIONS) {
+      expect(lambdaCalls.some((l) => l.includes('update-alias') && l.includes(fn) && l.includes('--function-version 4'))).toBe(true);
+    }
+    // The prior live versions are recorded first, for a rollback.
+    expect(readFileSync(state, 'utf8')).toBe(FUNCTIONS.map((fn) => `${fn}=3\n`).join(''));
+  });
+
+  it('refuses before any AWS call when a bundle lacks the pdfjs worker file', () => {
+    stubAws();
+    const dist = bundles();
+    rmSync(path.join(dist, 'parser-worker', 'pdf.worker.mjs'));
+    const result = run(deployWorkers, [dist, path.join(dir, 'state')]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('pdf.worker.mjs');
+    expect(recorded()).toEqual([]);
   });
 });

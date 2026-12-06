@@ -457,12 +457,12 @@ No v2 script gains a guard: the GKE stack shares nothing with v2 that two stacks
 - Tags: `Environment = v2-workers`.
 - Produces outputs: both function names and ARNs.
 
-- [ ] **Step 1: Write the failing tests.** `workers.tftest.hcl` (`override_data` for the data root's state with `cashight-gcp` names and ARNs): two functions named `cashight-gcp-parser-worker` and `cashight-gcp-invoice-parser-worker`, memory, timeouts and reserved concurrency exactly as in `terraform/v2-minimal/workers.tf`; `lifecycle.ignore_changes` covers code and alias version; event source mappings have batch size 1 and the `cashight-gcp-parse` / `cashight-gcp-invoice-parse` queue ARNs; the environment's `TABLE_NAME`, `UPLOAD_BUCKET` and `STATEMENTS_BUCKET` come from the data root. Script test: `scripts/v2-workers/deploy-workers.sh` (stubbed `aws`) touches only the two `cashight-gcp` functions.
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement** by copying the resource blocks and renaming as above (no `import` or `removed` blocks: nothing exists in AWS or in any state).
-- [ ] **Step 4: Run tests, linters and `shellcheck`**, and `grep -rn 'cashight-v2\|cashight/v2/terraform.tfstate' terraform/v2-workers scripts/v2-workers`. Expected: PASS, and the grep prints nothing.
-- [ ] **Step 5: Live.** Confirm first: `aws lambda get-function --function-name cashight-gcp-parser-worker` → `ResourceNotFoundException` (and the same for the invoice worker). Then `terraform -chdir=terraform/v2-workers init && plan` shows only creates → apply. Expected: both functions `Active`, alias `live` at version `1`, both event source mappings `Enabled` on the `cashight-gcp` queues; a second plan shows **No changes**.
-- [ ] **Step 6: Commit.** `git commit -m "feat(terraform): cashight-gcp worker Lambdas in their own root, terraform/v2-workers"`
+- [x] **Step 1: Write the failing tests.** `workers.tftest.hcl` (`override_data` for the data root's state with `cashight-gcp` names and ARNs): two functions named `cashight-gcp-parser-worker` and `cashight-gcp-invoice-parser-worker`, memory, timeouts and reserved concurrency exactly as in `terraform/v2-minimal/workers.tf`; `lifecycle.ignore_changes` covers code and alias version; event source mappings have batch size 1 and the `cashight-gcp-parse` / `cashight-gcp-invoice-parse` queue ARNs; the environment's `TABLE_NAME`, `UPLOAD_BUCKET` and `STATEMENTS_BUCKET` come from the data root. Script test: `scripts/v2-workers/deploy-workers.sh` (stubbed `aws`) touches only the two `cashight-gcp` functions.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement** by copying the resource blocks and renaming as above (no `import` or `removed` blocks: nothing exists in AWS or in any state).
+- [x] **Step 4: Run tests, linters and `shellcheck`**, and `grep -rn 'cashight-v2\|cashight/v2/terraform.tfstate' terraform/v2-workers scripts/v2-workers`. Expected: PASS, and the grep prints nothing.
+- [x] **Step 5: Live.** Confirm first: `aws lambda get-function --function-name cashight-gcp-parser-worker` → `ResourceNotFoundException` (and the same for the invoice worker). Then `terraform -chdir=terraform/v2-workers init && plan` shows only creates → apply. Expected: both functions `Active`, alias `live` at version `1`, both event source mappings `Enabled` on the `cashight-gcp` queues; a second plan shows **No changes**.
+- [x] **Step 6: Commit.** `git commit -m "feat(terraform): cashight-gcp worker Lambdas in their own root, terraform/v2-workers"`
 
 ### Task 9: Release workflow `v2-gke-release.yaml`
 
