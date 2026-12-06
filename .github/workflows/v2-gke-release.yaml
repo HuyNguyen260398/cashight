@@ -8,11 +8,12 @@ name: v2 GKE Release
 #            resolves its digest.
 #   deploy - deploys both cashight-gcp worker Lambdas, applies the v2-gke
 #            overlay pinned to the digest, then gates on rollout status, the
-#            /health revision and the smoke suite. On any failure it rolls the
-#            Deployment and the Lambda aliases back and fails.
+#            /health revision and the smoke suite's API checks. On any failure
+#            it rolls the Deployment and the Lambda aliases back and fails.
 #   spa    - builds the SPA with AI summaries off and deploys it, only after
-#            the API checks pass. Harmless before go-live: nothing resolves to
-#            the distribution until DNS does.
+#            the API checks pass, then runs the smoke suite's web app checks.
+#            Harmless before go-live: nothing resolves to the distribution
+#            until DNS does.
 #
 # Independent of the v2 platform and v2 minimal: no target switch reads or
 # selects this workflow, and it touches none of their resources. Every run
@@ -254,9 +255,13 @@ jobs:
           echo "::add-mask::${token}"
           echo "token=${token}" >> "${GITHUB_OUTPUT}"
 
-      - name: Smoke tests
+      # The web app checks run in the spa job, after the upload: here the
+      # distribution may still serve the previous build (or nothing, on the
+      # first release).
+      - name: Smoke tests (API)
         run: node scripts/smoke-serverless.mjs
         env:
+          SMOKE_SCOPE: api
           SMOKE_NATIVE_ACCESS_TOKEN: ${{ steps.token.outputs.token }}
           SMOKE_REQUIRE_NATIVE_AUTH: 'true'
           SMOKE_EXPECT_AI_SUMMARY_DISABLED: 'true'
@@ -326,3 +331,25 @@ jobs:
         env:
           FRONTEND_BUCKET: ${{ vars.GKE_FRONTEND_BUCKET }}
           CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.GKE_CLOUDFRONT_DISTRIBUTION_ID }}
+
+      # Until go-live, cashight-gcp.nghuy.link has no record; connect to the
+      # distribution's own domain (its certificate covers the hostname).
+      - name: Find the web app endpoint
+        id: endpoint
+        env:
+          CLOUDFRONT_DOMAIN: ${{ vars.GKE_CLOUDFRONT_DOMAIN }}
+        run: |
+          set -euo pipefail
+          if getent hosts "${APP_URL#https://}" >/dev/null 2>&1; then
+            echo "connect_to=" >> "${GITHUB_OUTPUT}"
+          else
+            [ -n "${CLOUDFRONT_DOMAIN}" ] || { echo "GKE_CLOUDFRONT_DOMAIN is not set" >&2; exit 1; }
+            echo "connect_to=${CLOUDFRONT_DOMAIN}" >> "${GITHUB_OUTPUT}"
+            echo "::notice::${APP_URL#https://} has no DNS record yet; checked through ${CLOUDFRONT_DOMAIN}."
+          fi
+
+      - name: Smoke tests (web app)
+        run: node scripts/smoke-serverless.mjs
+        env:
+          SMOKE_SCOPE: app
+          SMOKE_APP_CONNECT_TO: ${{ steps.endpoint.outputs.connect_to }}

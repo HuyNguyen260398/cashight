@@ -195,6 +195,8 @@ describe('v2-gke-release workflow', () => {
     expect(steps[stepIndex(steps, 'wait-revision.sh')].env?.CONNECT_TO).toContain(output);
     const smoke = steps[stepIndex(steps, 'smoke-serverless.mjs')];
     expect(smoke.env?.SMOKE_API_CONNECT_TO).toContain(output);
+    // The web app is checked in the spa job, after its upload.
+    expect(smoke.env?.SMOKE_SCOPE).toBe('api');
     expect(smoke.env?.SMOKE_EXPECT_AI_SUMMARY_DISABLED).toBe('true');
     expect(smoke.env?.SMOKE_REQUIRE_NATIVE_AUTH).toBe('true');
   });
@@ -224,6 +226,20 @@ describe('v2-gke-release workflow', () => {
     expect(deploy?.env).toEqual({
       FRONTEND_BUCKET: '${{ vars.GKE_FRONTEND_BUCKET }}',
       CLOUDFRONT_DISTRIBUTION_ID: '${{ vars.GKE_CLOUDFRONT_DISTRIBUTION_ID }}',
+    });
+  });
+
+  it('checks the web app after uploading it, through the distribution until DNS exists', () => {
+    const steps = workflow().jobs.spa.steps;
+    const upload = stepIndex(steps, 'deploy-frontend.mjs');
+    const smoke = stepIndex(steps, 'smoke-serverless.mjs');
+    expect(upload).toBeGreaterThan(-1);
+    expect(smoke).toBeGreaterThan(upload);
+    const endpoint = steps.find((s) => s.env?.CLOUDFRONT_DOMAIN);
+    expect(endpoint?.env?.CLOUDFRONT_DOMAIN).toBe('${{ vars.GKE_CLOUDFRONT_DOMAIN }}');
+    expect(steps[smoke].env).toEqual({
+      SMOKE_SCOPE: 'app',
+      SMOKE_APP_CONNECT_TO: `\${{ steps.${endpoint!.id}.outputs.connect_to }}`,
     });
   });
 
