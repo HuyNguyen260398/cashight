@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, '../..');
 const bootstrap = path.join(root, 'scripts/v2-gke/bootstrap-project.sh');
 const apiEndpoint = path.join(root, 'scripts/v2-gke/api-endpoint.sh');
 const teardown = path.join(root, 'scripts/v2-gke/teardown.sh');
+const goLive = path.join(root, 'scripts/v2-gke/go-live.sh');
 const deployWorkers = path.join(root, 'scripts/v2-workers/deploy-workers.sh');
 
 let dir: string;
@@ -263,6 +264,262 @@ exit 0`,
     expect(log.some((l) => l.startsWith('kubectl') && l.includes('delete'))).toBe(false);
     expect(log.some((l) => l.includes('compute addresses describe'))).toBe(true);
     expect(destroyed()).toBe(true);
+  });
+});
+
+describe('go-live.sh', () => {
+  const STATIC_IP = '203.0.113.10';
+  const ORIGIN = 'https://cashight-gcp.nghuy.link';
+  const CREATES = [
+    'aws_route53_record.api[0]',
+    'aws_route53_record.app["A"]',
+    'aws_route53_record.app["AAAA"]',
+    'google_monitoring_uptime_check_config.api[0]',
+  ];
+  let tfvars: string;
+
+  type Setup = {
+    dnsLive?: string;
+    certState?: string;
+    health?: string | null;
+    lastRun?: string;
+    indexHtml?: boolean;
+    urls?: unknown;
+    records?: string;
+    planChanges?: { actions: string[]; address: string }[];
+    cors?: Record<string, string[] | null>;
+    resolves?: boolean;
+    apiResolvesTo?: string;
+    appStatus?: string;
+    uptimeListed?: boolean;
+  };
+
+  function setup({
+    dnsLive = 'false',
+    certState = 'ACTIVE',
+    health = '{"status":"ok","revision":"55cb7444"}',
+    lastRun = 'completed success',
+    indexHtml = true,
+    urls = [[`${ORIGIN}/auth/callback/`], [`${ORIGIN}/signin/`]],
+    records = '',
+    planChanges = CREATES.map((address) => ({ actions: ['create'], address })),
+    cors = {
+      'cashight-gcp-uploads-111122223333': [ORIGIN],
+      'cashight-gcp-cost-exports-111122223333': [ORIGIN, ORIGIN],
+    },
+    resolves = true,
+    apiResolvesTo = STATIC_IP,
+    appStatus = '200',
+    uptimeListed = true,
+  }: Setup = {}) {
+    const planJson = path.join(dir, 'plan.json');
+    writeFileSync(
+      planJson,
+      JSON.stringify({
+        resource_changes: [
+          { address: 'aws_route53_record.cert_authorization', change: { actions: ['no-op'] } },
+          ...planChanges.map((c) => ({ address: c.address, change: { actions: c.actions } })),
+        ],
+        planned_values: {
+          outputs: {
+            uploads_bucket: { value: 'cashight-gcp-uploads-111122223333' },
+            cost_exports_bucket: { value: 'cashight-gcp-cost-exports-111122223333' },
+          },
+        },
+      }),
+    );
+    stub(
+      'terraform',
+      `case "$*" in
+  *"output -raw dns_live"*) echo -n "${dnsLive}" ;;
+  *"output -raw project_id"*) echo -n cashight ;;
+  *"output -raw static_ip_address"*) echo -n ${STATIC_IP} ;;
+  *"output -raw frontend_bucket"*) echo -n cashight-gcp-frontend-111122223333 ;;
+  *"output -raw cognito_user_pool_id"*) echo -n ap-southeast-1_TEST ;;
+  *"output -raw gcp_spa_client_id"*) echo -n gcpclient ;;
+  *"show -json"*) cat "${planJson}" ;;
+esac
+exit 0`,
+    );
+    stub(
+      'gcloud',
+      `case "$*" in
+  *"certificate-manager certificates describe"*) echo "${certState}" ;;
+  *"monitoring uptime list-configs"*) ${uptimeListed ? 'echo cashight-gcp-api-health' : 'true'} ;;
+esac
+exit 0`,
+    );
+    stub(
+      'curl',
+      `case "$*" in
+  *"/health"*) ${health === null ? 'exit 22' : `echo '${health}'`} ;;
+  *) echo -n "${appStatus}" ;;
+esac
+exit 0`,
+    );
+    stub('gh', `echo "${lastRun}"`);
+    const corsCases = Object.entries(cors)
+      .map(([b, o]) => `  *"get-bucket-cors --bucket ${b} "*) ${o === null ? 'exit 254' : `echo '${JSON.stringify(o)}'`} ;;`)
+      .join('\n');
+    stub(
+      'aws',
+      `case "$*" in
+  *"s3api head-object"*) exit ${indexHtml ? 0 : 254} ;;
+  *"cognito-idp describe-user-pool-client"*) echo '${JSON.stringify(urls)}' ;;
+  *"route53 list-hosted-zones-by-name"*) echo /hostedzone/ZTEST ;;
+  *"route53 list-resource-record-sets"*) echo -n "${records}" ;;
+${corsCases}
+esac
+exit 0`,
+    );
+    stub(
+      'dig',
+      `case "$*" in
+  *" NS nghuy.link"*) echo ns-1.awsdns-01.org. ;;
+  *"A api.cashight-gcp.nghuy.link"*) ${resolves ? `echo ${apiResolvesTo}` : 'true'} ;;
+  *"A cashight-gcp.nghuy.link"*) ${resolves ? 'echo 198.51.100.7' : 'true'} ;;
+esac
+exit 0`,
+    );
+    stub('node', 'exit 0');
+  }
+
+  const env = (extra: Record<string, string> = {}) => ({
+    TFVARS: tfvars,
+    POLL_SECONDS: '0',
+    AUTHORITATIVE_TIMEOUT_SECONDS: '0',
+    RESOLVER_TIMEOUT_SECONDS: '0',
+    ...extra,
+  });
+  const applied = () => recorded().some((l) => l.startsWith('terraform') && / apply /.test(l));
+  const tfvarsText = () => readFileSync(tfvars, 'utf8');
+
+  beforeEach(() => {
+    tfvars = path.join(dir, 'terraform.tfvars');
+    writeFileSync(tfvars, 'project_id = "cashight"\ndns_live   = false\n');
+  });
+
+  it('exits 1 with a usage message and no calls on an unknown argument', () => {
+    setup();
+    const result = run(goLive, ['--now'], env());
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('usage');
+    expect(recorded()).toEqual([]);
+  });
+
+  it('checks everything, plans only the records and the uptime check, persists dns_live, applies, then verifies through DNS', () => {
+    setup();
+    const result = run(goLive, [], env());
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const log = recorded();
+    const at = (predicate: (l: string) => boolean) => log.findIndex(predicate);
+    const steps = [
+      at((l) => l.includes('certificate-manager certificates describe cashight-v2-gke-api')),
+      at((l) => l.startsWith('curl') && l.includes(`api.cashight-gcp.nghuy.link:443:${STATIC_IP}:443`) && l.includes('/health')),
+      at((l) => l.startsWith('gh run list') && l.includes('--branch cashight-gke')),
+      at((l) => l.includes('s3api head-object') && l.includes('--key index.html')),
+      at((l) => l.includes('describe-user-pool-client') && l.includes('--client-id gcpclient')),
+      at((l) => l.includes('route53 list-resource-record-sets')),
+      at((l) => l.startsWith('terraform') && l.includes(' plan ') && l.includes('-var dns_live=true')),
+      at((l) => l.includes('get-bucket-cors --bucket cashight-gcp-uploads-111122223333')),
+      at((l) => l.includes('get-bucket-cors --bucket cashight-gcp-cost-exports-111122223333')),
+      at((l) => l.startsWith('terraform') && / apply /.test(l)),
+      at((l) => l.startsWith('dig') && l.includes('@ns-1.awsdns-01.org.')),
+      at((l) => l.startsWith('node scripts/smoke-serverless.mjs')),
+      at((l) => l.includes('monitoring uptime list-configs')),
+    ];
+    expect(steps.every((i) => i >= 0)).toBe(true);
+    expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+    // The saved plan is applied, so what was checked is what is applied.
+    expect(log.find((l) => l.startsWith('terraform') && / apply /.test(l))).not.toContain('-var');
+    // A later apply.sh keeps the records.
+    expect(tfvarsText()).toBe('project_id = "cashight"\ndns_live   = true\n');
+    // Only terraform/v2-gke; no repository variables, no V2_TARGET.
+    expect(log.filter((l) => l.startsWith('terraform')).every((l) => /-chdir=terraform\/v2-gke( |$)/.test(l))).toBe(true);
+    expect(log.some((l) => l.startsWith('gh variable'))).toBe(false);
+    expect(log.some((l) => l.includes('V2_TARGET') || l.includes('v2-gke-data') || l.includes('v2-workers'))).toBe(false);
+    expect(readFileSync(goLive, 'utf8')).not.toMatch(/V2_TARGET=|\$V2_TARGET|\$\{V2_TARGET/);
+  });
+
+  it('appends dns_live when terraform.tfvars does not set it', () => {
+    setup();
+    writeFileSync(tfvars, 'project_id = "cashight"\n');
+    expect(run(goLive, [], env()).status).toBe(0);
+    expect(tfvarsText()).toBe('project_id = "cashight"\ndns_live = true\n');
+  });
+
+  it('--check runs every check and the plan, then stops: no apply, terraform.tfvars unchanged', () => {
+    setup();
+    const result = run(goLive, ['--check'], env());
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('aws_route53_record.app["AAAA"]');
+    expect(recorded().some((l) => l.includes('get-bucket-cors'))).toBe(true);
+    expect(applied()).toBe(false);
+    expect(tfvarsText()).toContain('dns_live   = false');
+  });
+
+  const refusals: [string, Setup, string][] = [
+    ['the certificate is not ACTIVE', { certState: 'PROVISIONING' }, 'PROVISIONING'],
+    ['/health fails through the static IP', { health: null }, '/health'],
+    ['/health answers but not ok', { health: '{"status":"degraded"}' }, 'degraded'],
+    ['the latest release run is red', { lastRun: 'completed failure' }, 'completed failure'],
+    ['index.html is missing', { indexHtml: false }, 'index.html'],
+    ['the client has an extra URL', { urls: [[`${ORIGIN}/auth/callback/`, 'https://evil.example/cb'], [`${ORIGIN}/signin/`]] }, 'evil.example'],
+    ['a foreign record holds the hostname', { records: 'cashight-gcp.nghuy.link.\tCNAME' }, 'CNAME'],
+    ['the plan changes more than the records', { planChanges: [{ actions: ['delete', 'create'], address: 'google_container_cluster.this' }] }, 'google_container_cluster.this'],
+    ['the plan updates an allowed address instead of creating it', { planChanges: [{ actions: ['update'], address: 'aws_route53_record.api[0]' }] }, 'update aws_route53_record.api[0]'],
+    ['a bucket allows another origin', { cors: { 'cashight-gcp-uploads-111122223333': [ORIGIN, 'https://cashight-v2.nghuy.link'], 'cashight-gcp-cost-exports-111122223333': [ORIGIN] } }, 'cashight-v2.nghuy.link'],
+    ['a bucket has no CORS rules', { cors: { 'cashight-gcp-uploads-111122223333': [ORIGIN], 'cashight-gcp-cost-exports-111122223333': null } }, 'cashight-gcp-cost-exports-111122223333'],
+  ];
+
+  it.each(refusals)('refuses before any change when %s', (_name, overrides, message) => {
+    setup(overrides);
+    const result = run(goLive, [], env());
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(message);
+    expect(applied()).toBe(false);
+    expect(tfvarsText()).toContain('dns_live   = false');
+  });
+
+  it('accepts its own records when dns_live is already true, and applies nothing when the plan is empty', () => {
+    setup({ dnsLive: 'true', records: 'cashight-gcp.nghuy.link.\tA', planChanges: [] });
+    const result = run(goLive, [], env());
+    expect(result.status).toBe(0);
+    expect(recorded().some((l) => l.includes('route53 list-resource-record-sets'))).toBe(false);
+    expect(applied()).toBe(false);
+    expect(recorded().some((l) => l.startsWith('node scripts/smoke-serverless.mjs'))).toBe(true);
+  });
+
+  it('fails after the apply when the hostnames never resolve, before the smoke tests', () => {
+    setup({ resolves: false });
+    const result = run(goLive, [], env());
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('does not resolve');
+    expect(applied()).toBe(true);
+    expect(recorded().some((l) => l.startsWith('node'))).toBe(false);
+  });
+
+  it('fails when the API hostname resolves somewhere other than the static IP', () => {
+    setup({ apiResolvesTo: '192.0.2.99' });
+    const result = run(goLive, [], env());
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('does not resolve');
+    expect(recorded().some((l) => l.startsWith('node'))).toBe(false);
+  });
+
+  it('fails when the web app does not answer 200 through DNS', () => {
+    setup({ appStatus: '403' });
+    const result = run(goLive, [], env());
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('403');
+  });
+
+  it('fails when the uptime check is not listed', () => {
+    setup({ uptimeListed: false });
+    const result = run(goLive, [], env());
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('cashight-gcp-api-health');
   });
 });
 

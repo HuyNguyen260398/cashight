@@ -88,6 +88,16 @@ output "dns_live" {
   value       = var.dns_live
 }
 
+output "uploads_bucket" {
+  description = "The cashight-gcp uploads bucket (data root), whose CORS go-live.sh checks."
+  value       = local.data.uploads_bucket_name
+}
+
+output "cost_exports_bucket" {
+  description = "The cashight-gcp cost-exports bucket (data root), whose CORS go-live.sh checks."
+  value       = local.data.cost_exports_bucket_name
+}
+
 
 output "ci_service_account_email" {
   description = "Google service account the release workflow impersonates (repo variable GKE_CI_SERVICE_ACCOUNT)."
