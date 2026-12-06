@@ -9,6 +9,9 @@
 # known at plan time.
 
 mock_provider "google" {}
+mock_provider "google" {
+  alias = "billing"
+}
 mock_provider "kubernetes" {}
 
 provider "aws" {
@@ -30,8 +33,13 @@ provider "aws" {
   skip_metadata_api_check     = true
 }
 
+# Pinned, so a local terraform.tfvars (dns_live = true since go-live) does not
+# change what the runs below test; runs override them where they need to.
 variables {
-  project_id = "cashight"
+  project_id      = "cashight"
+  dns_live        = false
+  enable_budget   = false
+  billing_account = ""
 }
 
 override_data {
@@ -958,6 +966,76 @@ run "dns_live_records_and_uptime_check" {
       one(google_monitoring_uptime_check_config.api[0].http_check).validate_ssl == true
     )
     error_message = "the uptime check is GET /health over validated TLS on 443"
+  }
+}
+
+# ── Budget (Task 13) ─────────────────────────────────────────────────────────
+
+override_data {
+  target = data.google_project.this
+  values = { number = "407242879910" }
+}
+
+run "budget_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(google_billing_budget.this) == 0
+    error_message = "no budget unless enable_budget"
+  }
+}
+
+run "budget_needs_a_billing_account" {
+  command = plan
+
+  variables {
+    enable_budget   = true
+    billing_account = ""
+  }
+
+  expect_failures = [var.billing_account]
+}
+
+run "budget_on_the_whole_project" {
+  command = plan
+
+  variables {
+    enable_budget   = true
+    billing_account = "000000-111111-222222"
+  }
+
+  assert {
+    condition = (
+      length(google_billing_budget.this) == 1 &&
+      google_billing_budget.this[0].billing_account == "000000-111111-222222" &&
+      google_billing_budget.this[0].display_name == "cashight-v2-gke"
+    )
+    error_message = "one budget on the given billing account"
+  }
+
+  assert {
+    condition = (
+      one(google_billing_budget.this[0].budget_filter).projects == toset(["projects/407242879910"]) &&
+      one(google_billing_budget.this[0].budget_filter).credit_types_treatment == "INCLUDE_ALL_CREDITS" &&
+      one(google_billing_budget.this[0].budget_filter).calendar_period == "MONTH"
+    )
+    error_message = "the whole project, monthly, net of credits (the free-tier credit offsets the cluster fee); no label filter, see budget.tf"
+  }
+
+  assert {
+    condition = (
+      one(one(google_billing_budget.this[0].amount).specified_amount).currency_code == "VND" &&
+      one(one(google_billing_budget.this[0].amount).specified_amount).units == "1421000"
+    )
+    error_message = "1,421,000 VND (about $55; the billing account bills in VND)"
+  }
+
+  assert {
+    condition = (
+      [for r in google_billing_budget.this[0].threshold_rules : r.threshold_percent] == [0.5, 0.9, 1.0] &&
+      alltrue([for r in google_billing_budget.this[0].threshold_rules : r.spend_basis == "CURRENT_SPEND"])
+    )
+    error_message = "alerts at 50, 90 and 100 % of actual spend"
   }
 }
 

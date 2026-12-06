@@ -43,3 +43,21 @@ variable "github_repository" {
   type        = string
   default     = "HuyNguyen260398/cashight"
 }
+
+variable "enable_budget" {
+  description = "Create the Google billing budget (budget.tf). Needs a billing-account-level role (Billing Account Costs Manager or Administrator) for whoever applies."
+  type        = bool
+  default     = false
+}
+
+variable "billing_account" {
+  description = "Billing account ID (XXXXXX-XXXXXX-XXXXXX) of project cashight. Set locally in terraform.tfvars, never committed. Required when enable_budget is true."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = !var.enable_budget || can(regex("^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$", var.billing_account))
+    error_message = "enable_budget needs billing_account, in the form XXXXXX-XXXXXX-XXXXXX."
+  }
+}
+
