@@ -60,8 +60,16 @@ override_data {
       uploads_bucket_arn      = "arn:aws:s3:::cashight-gcp-uploads-111122223333"
       statements_bucket_arn   = "arn:aws:s3:::cashight-gcp-statements-111122223333"
       cost_exports_bucket_arn = "arn:aws:s3:::cashight-gcp-cost-exports-111122223333"
+      uploads_bucket_name      = "cashight-gcp-uploads-111122223333"
+      cost_exports_bucket_name = "cashight-gcp-cost-exports-111122223333"
     }
   }
+}
+
+override_resource {
+  target          = google_compute_global_address.api
+  override_during = plan
+  values          = { address = "203.0.113.10" }
 }
 
 override_data {
@@ -854,3 +862,102 @@ run "ci_outputs" {
     error_message = "the CI account the repository variable comes from"
   }
 }
+
+# ── Go-live (Task 11) ────────────────────────────────────────────────────────
+
+run "dns_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_route53_record.api) == 0 && length(aws_route53_record.app) == 0
+    error_message = "no hostname record before go-live"
+  }
+
+  assert {
+    condition     = length(google_monitoring_uptime_check_config.api) == 0
+    error_message = "no uptime check probes a hostname that does not resolve"
+  }
+
+  assert {
+    condition     = output.dns_live == false
+    error_message = "dns_live output mirrors the variable"
+  }
+
+  assert {
+    condition     = output.uploads_bucket == "cashight-gcp-uploads-111122223333" && output.cost_exports_bucket == "cashight-gcp-cost-exports-111122223333"
+    error_message = "the two cashight-gcp buckets go-live.sh checks the CORS of, passed through from the data root"
+  }
+}
+
+run "dns_live_records_and_uptime_check" {
+  command = plan
+
+  variables {
+    dns_live = true
+  }
+
+  assert {
+    condition     = output.dns_live == true
+    error_message = "dns_live output mirrors the variable"
+  }
+
+  assert {
+    condition = (
+      length(aws_route53_record.api) == 1 &&
+      aws_route53_record.api[0].zone_id == "ZTEST" &&
+      aws_route53_record.api[0].name == "api.cashight-gcp.nghuy.link" &&
+      aws_route53_record.api[0].type == "A" &&
+      aws_route53_record.api[0].ttl == 60 &&
+      aws_route53_record.api[0].records == toset(["203.0.113.10"]) &&
+      length(aws_route53_record.api[0].alias) == 0
+    )
+    error_message = "the API is an A record, TTL 60, to the static IP"
+  }
+
+  assert {
+    condition     = keys(aws_route53_record.app) == ["A", "AAAA"]
+    error_message = "the web app has exactly an A and an AAAA alias"
+  }
+
+  assert {
+    condition = alltrue([
+      for type, r in aws_route53_record.app : (
+        r.zone_id == "ZTEST" &&
+        r.name == "cashight-gcp.nghuy.link" &&
+        r.type == type &&
+        length(r.alias) == 1 &&
+        one(r.alias).name == "dtest.cloudfront.net" &&
+        one(r.alias).zone_id == "Z2FDTNDATAQYW2" &&
+        one(r.alias).evaluate_target_health == false
+      )
+    ])
+    error_message = "both web app records alias the new distribution, without target health"
+  }
+
+  assert {
+    condition     = length(google_monitoring_uptime_check_config.api) == 1
+    error_message = "the uptime check exists only with dns_live"
+  }
+
+  assert {
+    condition = (
+      google_monitoring_uptime_check_config.api[0].display_name == "cashight-gcp-api-health" &&
+      google_monitoring_uptime_check_config.api[0].period == "60s" &&
+      google_monitoring_uptime_check_config.api[0].timeout == "10s" &&
+      one(google_monitoring_uptime_check_config.api[0].monitored_resource).type == "uptime_url" &&
+      one(google_monitoring_uptime_check_config.api[0].monitored_resource).labels == tomap({ host = "api.cashight-gcp.nghuy.link", project_id = "cashight" })
+    )
+    error_message = "the uptime check probes the API hostname every 60 s with a 10 s timeout"
+  }
+
+  assert {
+    condition = (
+      one(google_monitoring_uptime_check_config.api[0].http_check).path == "/health" &&
+      one(google_monitoring_uptime_check_config.api[0].http_check).port == 443 &&
+      one(google_monitoring_uptime_check_config.api[0].http_check).use_ssl == true &&
+      one(google_monitoring_uptime_check_config.api[0].http_check).validate_ssl == true
+    )
+    error_message = "the uptime check is GET /health over validated TLS on 443"
+  }
+}
+
