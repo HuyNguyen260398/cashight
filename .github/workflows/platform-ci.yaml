@@ -16,6 +16,7 @@ on:
       - 'deploy/**'
       - 'scripts/platform/**'
       - 'scripts/v2-minimal/**'
+      - 'scripts/v2-gke/**'
       - '.yamllint.yml'
       - '.github/workflows/platform-ci.yaml'
 
@@ -151,6 +152,12 @@ jobs:
       - name: v2-minimal manifests
         run: bash scripts/platform/check-minimal-manifests.sh
 
+      # The GKE overlay: kinds CI's RBAC covers, AWS web-identity token,
+      # cashight-gcp data plane, Gateway, routes and health check, with the
+      # Gateway API and HealthCheckPolicy schemas (pinned CRDs-catalog).
+      - name: v2-gke manifests
+        run: bash scripts/platform/check-gke-manifests.sh
+
       - name: yamllint
         run: yamllint -c .yamllint.yml deploy
 
@@ -229,4 +236,4 @@ jobs:
           sudo install /tmp/shellcheck-v0.11.0/shellcheck /usr/local/bin/shellcheck
 
       - name: shellcheck
-        run: shellcheck scripts/platform/*.sh scripts/v2-minimal/*.sh
+        run: shellcheck scripts/platform/*.sh scripts/v2-minimal/*.sh scripts/v2-gke/*.sh

@@ -1,0 +1,23 @@
+# The load balancer's default health check is GET / on the serving port, which
+# the API answers 404 (no route). /readyz answers 200, and 503 while the pod
+# drains (backend/server/http-server.ts), so the load balancer stops sending
+# to a pod before it shuts down.
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: cashight-api
+spec:
+  default:
+    checkIntervalSec: 5
+    timeoutSec: 5
+    healthyThreshold: 1
+    unhealthyThreshold: 2
+    config:
+      type: HTTP
+      httpHealthCheck:
+        portSpecification: USE_SERVING_PORT
+        requestPath: /readyz
+  targetRef:
+    group: ""
+    kind: Service
+    name: cashight-api

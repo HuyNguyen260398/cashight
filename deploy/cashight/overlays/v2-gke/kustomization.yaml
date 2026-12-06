@@ -1,0 +1,28 @@
+# v2 on GKE Autopilot (docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md):
+# the merged API on cluster cashight-v2-gke, served at
+# api.cashight-gcp.nghuy.link through a GKE Gateway. Applied with kubectl by
+# the release workflow; there is no Argo CD. Self-contained like v2-minimal.
+#
+# The cashight Namespace, its LimitRange and CI's RBAC belong to
+# terraform/v2-gke (CI's namespace-scoped access cannot create them), and
+# every kind here is one that RBAC covers. Account values below are copied
+# from `terraform output` of terraform/v2-gke and terraform/v2-gke-data;
+# scripts/v2-gke/check-overlay.sh compares them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cashight
+resources:
+  - serviceaccount.yaml
+  - env.yaml
+  - deployment.yaml
+  - service.yaml
+  - gateway.yaml
+  - httproute.yaml
+  - healthcheckpolicy.yaml
+# Rewritten in the runner on every release; the committed digest is only a
+# placeholder that renders.
+images:
+  - name: cashight-backend
+    # terraform -chdir=terraform/v2-gke output -raw artifact_repository
+    newName: asia-southeast1-docker.pkg.dev/cashight/cashight/cashight-backend
+    digest: sha256:d325c3ef47f9a44f6bf2f9c6a1fa860dad93334559378744e17e368d957a188a
