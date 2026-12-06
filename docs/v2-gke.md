@@ -6,7 +6,15 @@ v2-on-GKE is the always-on variant of Cashight's v2 architecture. The web app is
 
 Design: [`docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md`](./superpowers/specs/2026-12-01-cashight-v2-gke-design.md). Plan: [`docs/superpowers/plans/2026-12-01-cashight-v2-gke.md`](./superpowers/plans/2026-12-01-cashight-v2-gke.md).
 
-Sections 2-9 (architecture, bring-up, operations, acceptance) are written in plan Task 13; this file currently holds the overview, the cost record (§10), which is recorded before anything is billed, and the acceptance record (§12).
+Sections 2-9 (architecture, bring-up, operations, acceptance) are written in plan Task 13; this file currently holds the overview, the rollback (§5), the cost record (§10), which is recorded before anything is billed, and the acceptance record (§12).
+
+## 5. Rollback
+
+Not run in production. Two kinds, both from the workstation with the credentials of `scripts/v2-gke/apply.sh`.
+
+**Take the stack off DNS.** Set `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then run `bash scripts/v2-gke/apply.sh`. The plan removes `aws_route53_record.api[0]` (`api.cashight-gcp.nghuy.link`), `aws_route53_record.app["A"]` and `["AAAA"]` (`cashight-gcp.nghuy.link`) and the uptime check `cashight-gcp-api-health`, and nothing else: read it before it applies. The API keeps serving through the static IP, and the web app through the CloudFront domain, so `go-live.sh` can put it back. Resolvers that cached the records keep them for up to the TTL (60 s for the API; the aliases follow CloudFront's). `dns_live` must stay in `terraform.tfvars`: `go-live.sh` writes it there because a plan without it would remove the records. `teardown.sh` refuses while `dns_live` is true.
+
+**A bad release.** The release workflow rolls a failed release back itself (`scripts/v2-minimal/rollback.sh`: the Deployment's previous revision and both workers' `live` aliases; drilled 2026-12-06, run 47644260089). For a bad release that passed its checks, dispatch `v2-gke-release.yaml` at a known-good commit (`gh workflow run v2-gke-release.yaml --ref <known-good branch or tag>`), or revert the commit on `cashight-gke` and merge, which starts a release. Do not hand-run the full smoke suite within 5 minutes of a release: a Cost Explorer refresh has a 5-minute cooldown per query, and the release's smoke check then fails.
 
 ## 10. Cost
 
@@ -54,3 +62,15 @@ Run against the live stack before DNS: the API through the static IP `34.120.79.
 | 6. Logs | Pass. Cloud Logging, namespace `cashight`, 157 entries (10:46–12:47 UTC), all structured JSON (`request` 129, `listening` 15, `shutting down` 13). No `authorization`, `bearer` or JWT. The only 13–19-digit runs are inside `requestId` UUIDs; none in any other field. |
 | Rolling release without 503 | Pass (2026-12-06). The release from #195 (run 47651068317, attempt 2) replaced both pods with revision `55cb7444` and went green: API smoke 11/11, web app smoke 8/8, workers `live` at version 8. A `/health` poll every 2 s through the static IP for the whole run: 42 samples, all 200 (17 on `746cfc47db`, then 25 on `55cb7444`). The load balancer logged no 5xx from 12:44 UTC on, through that rollout and attempt 1's rollback. Attempt 1 failed for another reason: a Cost Explorer `refresh` has a 5-minute cooldown per query (`REFRESH_COOLDOWN_SECONDS`, `backend/functions/cost-explorer-api/cache.ts`), and the hand-run smoke for check 4 had refreshed two minutes before, so the release smoke got `CACHE` (run 47649581202 failed the same way, 4 minutes after 47649555401). Do not run the full smoke by hand within 5 minutes of a release. |
 | Pod churn | Observed. The cluster autoscaler moved the API pods twice (node scale-down at 12:43 and 12:45 UTC, a zone-a node that lived about 2 minutes); the PodDisruptionBudget kept one pod serving through each move. No further moves in the following 20 minutes. After the release both pods share one node in `asia-southeast1-b`: the zone spread is a preference (`ScheduleAnyway`) and Autopilot packed them. Re-check the move rate and placement in the first week after go-live. |
+
+### Go-live (plan Task 11, 2026-12-06)
+
+| Check | Result |
+|---|---|
+| `go-live.sh --check` | Pass, twice (from the feature branch and from `cashight-gke` after #198 and the green release 47661732095): every precondition held, and the plan was exactly the four creates (`aws_route53_record.api[0]`, `aws_route53_record.app["A"]`, `["AAAA"]`, `google_monitoring_uptime_check_config.api[0]`). |
+| `go-live.sh` | Pass. 14:40:58–14:42:19 UTC (81 s): applied, both hostnames resolved at `ns-1777.awsdns-30.co.uk.` and at the local resolver, smoke through DNS 15/15 (API unauthenticated checks and the web app's 8), web app 200, uptime check listed. `terraform.tfvars` now has `dns_live = true`; a plain plan afterwards: no changes. |
+| Through DNS | `https://api.cashight-gcp.nghuy.link/health` 200 from `34.120.79.4`, certificate verifies; `https://cashight-gcp.nghuy.link/` 200 over IPv6 (two CloudFront AAAA records); no AAAA for the API. v1 `https://cashight.nghuy.link/` still 200. |
+| v1 token refused | The live allow-list (`COGNITO_CLIENT_IDS`) is `cashight-gcp-spa` and `cashight-smoke` only; v1's `cashight-spa` is not in it. All other clients in the pool (`cashight-spa`, `cashight-dev`) are browser-only (`code` flow, no secret), so the live request with a v1 token is part of the browser acceptance below. |
+| Uptime check | Pass. `cashight-gcp-api-health` (`cashight-gcp-api-health-KGg6WqkLoO4`, GET `/health` every 60 s) passed from all 6 checker regions within 10 minutes of go-live, no failed sample up to 14:52 UTC: `apac-singapore`, `eur-belgium`, `sa-brazil-sao_paulo`, `usa-iowa`, `usa-oregon`, `usa-virginia` (`uptime_check/check_passed`, 48–57 samples each). No notification channel: a failure alerts no one (spec §12 question 3). |
+| Browser acceptance | Pending (plan Task 11, Step 6): Google and Cognito sign-in, the TPBank and VIB sample uploads against `CLAUDE.md`, v1 sign-in, and a v1 `cashight-spa` access token answered 401 by the GKE API. |
+
