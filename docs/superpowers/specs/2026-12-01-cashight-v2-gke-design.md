@@ -311,8 +311,8 @@ Google side:
   `dns_live = true`** (count 0 otherwise), so it never probes a hostname that
   does not resolve. It costs nothing: executions are billed per region beyond
   1 million per project per month, and a 60 s check from every region stays
-  far below that. No alert policy or notification channel is configured
-  (§12, question 3).
+  far below that. Since 2026-12-07 an alert policy emails `alert_email` when
+  it fails (§12, question 3).
 
 AWS side (same root):
 
@@ -811,7 +811,9 @@ Verification (acceptance criteria):
 2. **Budget:** should Terraform create the $40 Google budget (needs Billing
    Account Costs Manager on the billing account), or will you create it by
    hand?
-3. **Uptime alerts:** the Cloud Monitoring uptime check (§4.2) has no alert
-   policy or notification channel, so a failure shows only in the console.
-   Which channel (email, another service) should it notify, if any? Adding one
-   is a follow-up; alert policies are billed per metric reference.
+3. ~~Uptime alerts~~ **Resolved 2026-12-07:** an email notification channel
+   to `alert_email` (gitignored `terraform.tfvars`) and the alert policy
+   `cashight-gcp-api-down` on the uptime check: more than one region failing
+   for a minute (`terraform/v2-gke/monitoring.tf`). No cost: alerting is not
+   billed before September 2027, and uptime-metric policies are exempt from
+   the announced charges.

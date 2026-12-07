@@ -61,3 +61,14 @@ variable "billing_account" {
   }
 }
 
+variable "alert_email" {
+  description = "Address the API-down alert emails (monitoring.tf). Set locally in terraform.tfvars, never committed. Empty means no alert; the alert also needs dns_live (the uptime check)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.alert_email == "" || can(regex("^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$", var.alert_email))
+    error_message = "alert_email must be an email address, or empty for no alert."
+  }
+}
+
