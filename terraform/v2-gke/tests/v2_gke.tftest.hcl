@@ -40,6 +40,7 @@ variables {
   dns_live        = false
   enable_budget   = false
   billing_account = ""
+  alert_email     = ""
 }
 
 override_data {
@@ -1036,6 +1037,108 @@ run "budget_on_the_whole_project" {
       alltrue([for r in google_billing_budget.this[0].threshold_rules : r.spend_basis == "CURRENT_SPEND"])
     )
     error_message = "alerts at 50, 90 and 100 % of actual spend"
+  }
+}
+
+# ── API-down alert ───────────────────────────────────────────────────────────
+
+override_resource {
+  target          = google_monitoring_uptime_check_config.api
+  override_during = plan
+  values          = { uptime_check_id = "cashight-gcp-api-health-TEST" }
+}
+
+override_resource {
+  target          = google_monitoring_notification_channel.email
+  override_during = plan
+  values          = { id = "projects/cashight/notificationChannels/111" }
+}
+
+run "no_alert_before_go_live" {
+  command = plan
+
+  variables {
+    alert_email = "owner@example.com"
+  }
+
+  assert {
+    condition     = length(google_monitoring_notification_channel.email) == 0 && length(google_monitoring_alert_policy.api_down) == 0
+    error_message = "no alert while there is no uptime check (dns_live false)"
+  }
+}
+
+run "no_alert_without_an_address" {
+  command = plan
+
+  variables {
+    dns_live = true
+  }
+
+  assert {
+    condition     = length(google_monitoring_notification_channel.email) == 0 && length(google_monitoring_alert_policy.api_down) == 0
+    error_message = "no alert without alert_email"
+  }
+}
+
+run "alert_email_is_validated" {
+  command = plan
+
+  variables {
+    dns_live    = true
+    alert_email = "not-an-address"
+  }
+
+  expect_failures = [var.alert_email]
+}
+
+run "api_down_alert" {
+  command = plan
+
+  variables {
+    dns_live    = true
+    alert_email = "owner@example.com"
+  }
+
+  assert {
+    condition = (
+      length(google_monitoring_notification_channel.email) == 1 &&
+      google_monitoring_notification_channel.email[0].type == "email" &&
+      google_monitoring_notification_channel.email[0].labels == tomap({ email_address = "owner@example.com" })
+    )
+    error_message = "one email channel to alert_email"
+  }
+
+  assert {
+    condition = (
+      length(google_monitoring_alert_policy.api_down) == 1 &&
+      google_monitoring_alert_policy.api_down[0].display_name == "cashight-gcp-api-down" &&
+      google_monitoring_alert_policy.api_down[0].combiner == "OR" &&
+      google_monitoring_alert_policy.api_down[0].enabled == true &&
+      one(google_monitoring_alert_policy.api_down[0].notification_channels) == "projects/cashight/notificationChannels/111" &&
+      length(google_monitoring_alert_policy.api_down[0].conditions) == 1
+    )
+    error_message = "one enabled policy, notifying the email channel"
+  }
+
+  assert {
+    condition = (
+      strcontains(one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).filter, "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\"") &&
+      strcontains(one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).filter, "metric.label.check_id=\"cashight-gcp-api-health-TEST\"") &&
+      strcontains(one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).filter, "resource.type=\"uptime_url\"")
+    )
+    error_message = "the condition reads this uptime check's pass/fail metric"
+  }
+
+  assert {
+    condition = (
+      one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).comparison == "COMPARISON_GT" &&
+      one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).threshold_value == 1 &&
+      one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).duration == "60s" &&
+      one(one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).aggregations).alignment_period == "1200s" &&
+      one(one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).aggregations).per_series_aligner == "ALIGN_NEXT_OLDER" &&
+      one(one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).aggregations).cross_series_reducer == "REDUCE_COUNT_FALSE"
+    )
+    error_message = "fires when more than one checker region fails for a minute (one region's blip does not page)"
   }
 }
 

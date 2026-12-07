@@ -4,6 +4,8 @@ project_id = "cashight"
 github_repository = "HuyNguyen260398/cashight"
 # Keep false until the DNS records should point at the live stack.
 dns_live = false
+# Address the API-down alert emails (monitoring.tf); empty means no alert. Set it locally, never commit it.
+alert_email = ""
 # true creates the Google budget (budget.tf, 1,421,000 VND, about $55); needs a
 # billing-account-level role for whoever applies. docs/v2-gke.md §11.
 enable_budget = false
