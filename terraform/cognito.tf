@@ -18,9 +18,10 @@ resource "aws_cognito_user_pool" "users" {
 
   username_attributes      = ["email"]
   auto_verified_attributes = ["email"]
-  # Required for every native sign-in (TOTP only). Google-federated sign-ins
-  # are not subject to Cognito MFA; they rely on Google 2-Step Verification.
-  mfa_configuration   = "ON"
+  # MFA is off: the owner no longer wants TOTP on native sign-in. Access stays
+  # gated by the admin-only native user, the 12-char password policy, and the
+  # ALLOWED_EMAIL auth-guard. Google sign-ins rely on Google 2-Step Verification.
+  mfa_configuration   = "OFF"
   deletion_protection = "ACTIVE"
 
   # Native users are created by an admin only; the public SignUp API is closed.
@@ -41,10 +42,6 @@ resource "aws_cognito_user_pool" "users" {
       name     = "verified_email"
       priority = 1
     }
-  }
-
-  software_token_mfa_configuration {
-    enabled = true
   }
 
   # SEC-003: auth-guard enforces ALLOWED_EMAIL before each token issuance and
