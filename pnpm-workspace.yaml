@@ -25,6 +25,10 @@ overrides:
   # (typescript-eslint) wants 5.x. Both lines have their own advisory.
   'brace-expansion@1': 1.1.21
   'brace-expansion@5': 5.0.12
+  # Windows command/argument-injection advisories; only reached via eslint.
+  cross-spawn: 7.1.1
+  # Unbounded pong DoS; reached via @google/genai's live-API websocket client.
+  ws: 8.23.0
 
 auditConfig:
   ignoreGhsas:
@@ -40,6 +44,10 @@ auditConfig:
     # Globs come from our own config, never untrusted input. Drop this entry
     # once eslint and typescript-eslint move to minimatch >=11.0.1.
     - GHSA-g3hv-75wg-m249
+    # minimatch <=11.0.7 escape() mismatch. Same lint-only path and same
+    # blocker as above (typescript-estree pins minimatch@10); we never call
+    # minimatch.escape() on untrusted input. Drop with the entry above.
+    - GHSA-c859-jr93-m5j4
 
 minimumReleaseAgeExclude:
   - '@next/env@16.4.5'
