@@ -16,9 +16,6 @@ vi.mock('@/app/components/category-pie', () => ({ CategoryPie: () => <div /> }))
 vi.mock('@/app/components/merchant-bar', () => ({ MerchantBar: () => <div /> }));
 vi.mock('@/app/components/trend-chart', () => ({ TrendChart: () => <div /> }));
 vi.mock('@/app/components/installment-area-chart', () => ({ InstallmentAreaChart: () => <div /> }));
-vi.mock('@/app/components/reveal-panel', () => ({
-  RevealPanel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
 
 const view = {} as AggregatedView;
 

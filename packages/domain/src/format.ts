@@ -37,9 +37,11 @@ export function formatVNDCompact(value: number): string {
 }
 
 /**
- * Format an ISO date string using the Vietnamese locale medium date style.
- * Example: "2026-05-15" → "15 thg 5, 2026"
+ * Format an ISO date as a day-first English medium date, to match the English
+ * labels around it ("As of …", "Uploaded …"). Currency stays vi-VN; dates used
+ * vi-VN too and read as "As of ngày 21 thg 11, 2026".
+ * Example: "2026-05-15" → "15 May 2026"
  */
 export function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(iso));
+  return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(new Date(iso));
 }

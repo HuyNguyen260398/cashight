@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   // alongside a developer's active `pnpm dev` process without sharing locks.
   distDir: process.env.NEXT_DIST_DIR ?? '.next',
 
+  // Next's dev-only badge sits bottom-left and intercepts real taps on the
+  // phone bottom tab bar. Only the Playwright server (NEXT_E2E=1) hides it;
+  // a developer's `pnpm dev` keeps it.
+  ...(process.env.NEXT_E2E === '1' ? { devIndicators: false as const } : {}),
+
   // ── Static SPA export ──────────────────────────────────────────────────────
   // CloudFront/S3 serves the static output; there is no Next.js server process.
   output: 'export',

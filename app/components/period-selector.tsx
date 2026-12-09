@@ -1,9 +1,11 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import SegmentedControl from '@cloudscape-design/components/segmented-control';
+import Select from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import {
   previousPeriod,
   nextPeriod,
@@ -13,7 +15,26 @@ import {
   type PeriodType,
 } from '@/lib/period';
 
-export function PeriodSelector({ current }: { current: PeriodSpec }) {
+const PERIOD_TYPES: ReadonlyArray<{ id: PeriodType; text: string }> = [
+  { id: 'month', text: 'Month' },
+  { id: 'quarter', text: 'Quarter' },
+  { id: 'year', text: 'Year' },
+];
+
+/**
+ * `inline` (desktop, page header): segmented control and stepper in one row.
+ * `phone`: a period-type select and a full-width stepper, rendered as two
+ * cells of the parent's `.period-filters` grid beside the bank select. The
+ * segmented control collapses to a select with a visible "Period type" label
+ * on narrow screens, which left it misaligned with the unlabelled bank select.
+ */
+export function PeriodSelector({
+  current,
+  layout = 'inline',
+}: {
+  current: PeriodSpec;
+  layout?: 'inline' | 'phone';
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -61,42 +82,59 @@ export function PeriodSelector({ current }: { current: PeriodSpec }) {
     }
   }
 
-  return (
-    <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-      <Tabs
-        value={current.type}
-        onValueChange={(t) => setPeriod(toType(t as PeriodType))}
-      >
-        <TabsList className="h-10 rounded-lg bg-gray-100 text-gray-500 dark:bg-white/[0.06] dark:text-gray-400">
-          <TabsTrigger value="month">Month</TabsTrigger>
-          <TabsTrigger value="quarter">Quarter</TabsTrigger>
-          <TabsTrigger value="year">Year</TabsTrigger>
-        </TabsList>
-      </Tabs>
+  const previous = (
+    <Button
+      variant="icon"
+      iconName="angle-left"
+      ariaLabel="Previous period"
+      onClick={() => setPeriod(previousPeriod(current))}
+    />
+  );
+  const next = (
+    <Button
+      variant="icon"
+      iconName="angle-right"
+      ariaLabel="Next period"
+      onClick={() => setPeriod(nextPeriod(current))}
+    />
+  );
 
-      <div className="flex items-center justify-center gap-1 rounded-lg border border-gray-200 bg-white p-1 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8 rounded-md text-gray-500"
-          aria-label="Previous period"
-          onClick={() => setPeriod(previousPeriod(current))}
-        >
-          <ChevronLeft />
-        </Button>
-        <span className="min-w-[120px] text-center text-sm font-medium text-gray-700 dark:text-gray-300">
-          {periodLabel(current)}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8 rounded-md text-gray-500"
-          aria-label="Next period"
-          onClick={() => setPeriod(nextPeriod(current))}
-        >
-          <ChevronRight />
-        </Button>
-      </div>
-    </div>
+  if (layout === 'phone') {
+    const selected = PERIOD_TYPES.find((option) => option.id === current.type)!;
+    return (
+      <>
+        <Select
+          ariaLabel="Period type"
+          selectedOption={{ value: selected.id, label: selected.text }}
+          options={PERIOD_TYPES.map((option) => ({ value: option.id, label: option.text }))}
+          onChange={({ detail }) => setPeriod(toType(detail.selectedOption.value as PeriodType))}
+        />
+        <div className="period-filters__stepper">
+          {previous}
+          <Box fontWeight="bold" textAlign="center">
+            {periodLabel(current)}
+          </Box>
+          {next}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+      <SegmentedControl
+        label="Period type"
+        selectedId={current.type}
+        options={[...PERIOD_TYPES]}
+        onChange={({ detail }) => setPeriod(toType(detail.selectedId as PeriodType))}
+      />
+      <SpaceBetween direction="horizontal" size="xxs" alignItems="center">
+        {previous}
+        <Box fontWeight="bold" textAlign="center" display="inline-block">
+          <span style={{ display: 'inline-block', minWidth: 96 }}>{periodLabel(current)}</span>
+        </Box>
+        {next}
+      </SpaceBetween>
+    </SpaceBetween>
   );
 }

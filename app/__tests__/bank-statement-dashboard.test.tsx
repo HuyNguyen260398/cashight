@@ -74,8 +74,30 @@ it('refreshes analytics after deleting the last statement without navigating', a
   render(<BankStatementDashboard />);
   await screen.findByText('****2222');
   await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
-  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(screen.queryByText('****2222')).not.toBeInTheDocument());
   await waitFor(() => expect(screen.getByRole('link', { name: 'Go to latest' })).toBeVisible());
   expect(router.push).not.toHaveBeenCalled();
+});
+
+it('scrolls the hash section into view once the dashboard above it has rendered', async () => {
+  search = 'bank=VIB&period=month&year=2026&month=7';
+  window.history.replaceState(null, '', '/#statement-history');
+  const scrolled: string[] = [];
+  const original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { scrolled.push(this.id); };
+  try {
+    let resolve!: (value: Response) => void;
+    vi.mocked(apiFetch).mockImplementation(async (url) => url.includes('/dashboard') ? new Promise((done) => { resolve = done; }) : Response.json({ items: [vib], nextCursor: null }));
+    render(<BankStatementDashboard />);
+    await screen.findByText('****2222');
+    expect(scrolled).toEqual([]);
+    resolve(Response.json(dashboard('VIB', 1)));
+    await waitFor(() => expect(scrolled).toEqual(['statement-history']));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(scrolled).toEqual(['statement-history']);
+  } finally {
+    Element.prototype.scrollIntoView = original;
+    window.history.replaceState(null, '', '/');
+  }
 });

@@ -3,32 +3,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { CostExplorerReportRequest } from '@cashight/domain/aws-cost-explorer';
-import {
-  AlertTriangle,
-  Cloud,
-  Loader2,
-  PanelRightClose,
-  PanelRightOpen,
-  RefreshCw,
-  X,
-} from 'lucide-react';
+import Alert from '@cloudscape-design/components/alert';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
+import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import { colorBackgroundLayoutMain, shadowContainerActive } from '@cloudscape-design/design-tokens';
 
 import { ReportParameters } from './report-parameters';
 import { CostBreakdown } from './cost-breakdown';
 import { CostOverview } from './cost-overview';
 import { CostUsageGraph } from './cost-usage-graph';
 import { CognitoReauthWarning } from './cognito-reauth-warning';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useCostExplorer } from '@/frontend/hooks/use-cost-explorer';
+import { useIsPhone } from '@/frontend/lib/device';
 import { useSessionCapabilities } from '@/frontend/hooks/use-session-capabilities';
 import {
   createDefaultCostReportRequest,
   parseCostReportSearch,
   serializeCostReportSearch,
 } from '@/frontend/lib/aws-cost-explorer-url';
-import { cn } from '@/lib/utils';
+import styles from './cost-explorer-layout.module.css';
+import { AlertHeading } from '@/app/components/console/alert-heading';
 
 const PARAMETERS_PANEL_ID = 'cost-report-parameters';
 
@@ -36,7 +37,7 @@ const PARAMETERS_PANEL_ID = 'cost-report-parameters';
  * The width at which the parameters panel is a real sidebar column. Below it
  * the panel would otherwise land beneath the charts, far past the fold, so it
  * becomes a right-hand slide-over instead — the same drawer pattern the
- * navigation uses in admin-shell.tsx, mirrored to the other edge.
+ * console uses for side panels, on the right-hand edge.
  */
 const SIDEBAR_QUERY = '(min-width: 1280px)';
 
@@ -55,14 +56,32 @@ function isSidebarLayout(): boolean {
   return window.matchMedia(SIDEBAR_QUERY).matches;
 }
 
+const PAGE_TITLE = 'AWS Cost Explorer';
+const PAGE_DESCRIPTION = 'Explore deployment-account costs with cached, read-only AWS queries.';
+
 function PanelSkeleton({ label }: { label: string }) {
   return (
-    <Card aria-label={label} aria-busy="true">
-      <CardContent className="space-y-4 pt-1">
-        <Skeleton className="h-5 w-48" />
-        <Skeleton className="h-52 w-full" />
-      </CardContent>
-    </Card>
+    <Container>
+      <div aria-label={label} aria-busy="true">
+        <StatusIndicator type="loading">{label}…</StatusIndicator>
+      </div>
+    </Container>
+  );
+}
+
+function PageShell({ actions, children }: { actions?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div>
+      <ContentLayout
+        header={
+          <Header variant="h1" description={PAGE_DESCRIPTION} actions={actions}>
+            {PAGE_TITLE}
+          </Header>
+        }
+      >
+        <SpaceBetween size="l">{children}</SpaceBetween>
+      </ContentLayout>
+    </div>
   );
 }
 
@@ -75,31 +94,21 @@ function AccessState({
   error?: string | null;
   onRetry?: () => void;
 }) {
+  const offline = useIsOffline();
   return (
-    <main className="space-y-6" aria-busy={!error}>
-      <header className="surface-card p-5 md:p-6">
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
-            {error ? (
-              <AlertTriangle className="size-5" aria-hidden />
-            ) : (
-              <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden />
-            )}
-          </span>
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900 dark:text-white/90">
-              AWS Cost Explorer
-            </h1>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{label}</p>
-          </div>
-        </div>
-        {error && onRetry ? (
-          <Button type="button" variant="outline" className="mt-4 min-h-11" onClick={onRetry}>
-            Try again
-          </Button>
-        ) : null}
-      </header>
-    </main>
+    <div aria-busy={!error}>
+      <ContentLayout header={<Header variant="h1">{PAGE_TITLE}</Header>}>
+        {error && offline ? (
+          <OfflineNotice />
+        ) : error ? (
+          <Alert type="error" action={onRetry ? <Button onClick={onRetry}>Try again</Button> : undefined}>
+            {label}
+          </Alert>
+        ) : (
+          <StatusIndicator type="loading">{label}</StatusIndicator>
+        )}
+      </ContentLayout>
+    </div>
   );
 }
 
@@ -119,6 +128,7 @@ function useRefreshCooldown(until: string | null): boolean {
 }
 
 function NativeCostExplorerDashboard() {
+  const offline = useIsOffline();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const initialRequest = useMemo(
@@ -140,6 +150,7 @@ function NativeCostExplorerDashboard() {
     deleteReport,
     exportCsv,
   } = useCostExplorer();
+  const phone = useIsPhone();
   const cooldownActive = useRefreshCooldown(state.refreshCooldownUntil);
   /**
    * Open by default only where it is a sidebar. As a drawer it overlays the
@@ -220,113 +231,45 @@ function NativeCostExplorerDashboard() {
     state.error?.code === 'COGNITO_REAUTH_REQUIRED'
   ) {
     return (
-      <main className="space-y-6">
-        <header className="surface-card p-5 md:p-6">
-          <p className="text-sm font-medium text-brand-500 dark:text-brand-400">
-            AWS billing analytics
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold text-gray-900 dark:text-white/90">
-            AWS Cost Explorer
-          </h1>
-        </header>
+      <PageShell>
         <CognitoReauthWarning />
-      </main>
+      </PageShell>
     );
   }
 
-  return (
-    <main className="space-y-6">
-      <header className="surface-card flex flex-col gap-4 p-5 md:p-6 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
-            <Cloud className="size-5" aria-hidden />
-          </span>
-          <div>
-            <p className="text-sm font-medium text-brand-500 dark:text-brand-400">
-              AWS billing analytics
-            </p>
-            <h1 className="mt-0.5 text-2xl font-semibold text-gray-900 dark:text-white/90">
-              AWS Cost Explorer
-            </h1>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Explore deployment-account costs with cached, read-only AWS queries.
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11"
-              disabled={cooldownActive || state.status === 'loading'}
-              onClick={refresh}
-              aria-label="Refresh from AWS"
-            >
-              <RefreshCw className={state.status === 'loading' ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden />
-              Refresh from AWS
-            </Button>
-            {cooldownActive ? (
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                Manual refresh available after{' '}
-                {new Intl.DateTimeFormat('en-US', {
-                  hour: 'numeric',
-                  minute: '2-digit',
-                  timeZone: 'UTC',
-                }).format(new Date(state.refreshCooldownUntil!))}{' '}
-                UTC
-              </p>
-            ) : null}
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 self-start"
-            aria-expanded={parametersVisible}
-            aria-controls={PARAMETERS_PANEL_ID}
-            onClick={() => setParametersVisible((visible) => !visible)}
-          >
-            {parametersVisible ? (
-              <PanelRightClose aria-hidden />
-            ) : (
-              <PanelRightOpen aria-hidden />
-            )}
-            {parametersVisible ? 'Hide report parameters' : 'Show report parameters'}
-          </Button>
-        </div>
-      </header>
+  const parameters = (
+          <ReportParameters
+            initialRequest={initialRequest}
+            granularDataEnabled={false}
+            compact
+            onApply={run}
+            savedReports={reports}
+            reportsLoading={reportsLoading}
+            reportsError={reportsError}
+            onSaveReport={saveReport}
+            onDeleteReport={deleteReport}
+            chartStyle={chartStyle}
+            onChartStyleChange={changeChartStyle}
+          />
+  );
 
-      {state.status === 'error' ? (
-        <div className="rounded-2xl border border-error-200 bg-error-50 p-5 dark:border-error-500/30 dark:bg-error-500/10">
-          <h2 className="font-semibold text-gray-900 dark:text-white/90">
-            Couldn&apos;t load Cost Explorer
-          </h2>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-            {state.error?.message ?? 'The AWS cost query failed. Adjust the report or try again.'}
-          </p>
-        </div>
-      ) : null}
-
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        {/* One report column, so the sidebar starts level with the overview and
-            the breakdown stays directly under its own chart. */}
-        <div
-          className={cn(
-            'col-span-12 space-y-4 md:space-y-6',
-            parametersVisible && 'xl:col-span-8',
-          )}
-        >
+  // One report column, so the sidebar starts level with the overview and the
+  // breakdown stays directly under its own chart.
+  const report = (
+        <div className={styles.report}>
+          {/* SpaceBetween spaces its direct children only — it does not look
+              inside fragments — so each panel must be a separate child. */}
           {state.status === 'loading' || state.status === 'idle' ? (
-            <>
+            <SpaceBetween size="l">
               <div aria-live="polite">
-                <p className="sr-only">Loading cost and usage…</p>
+                <p className="visually-hidden">Loading cost and usage…</p>
                 <PanelSkeleton label="Loading cost and usage overview" />
               </div>
               <PanelSkeleton label="Loading cost and usage graph" />
               <PanelSkeleton label="Loading cost and usage breakdown" />
-            </>
+            </SpaceBetween>
           ) : state.status === 'success' ? (
-            <>
+            <SpaceBetween size="l">
               <CostOverview
                 request={activeRequest}
                 result={state.result}
@@ -347,70 +290,105 @@ function NativeCostExplorerDashboard() {
                 comparison={state.comparison}
                 onExportCsv={() => exportCsv(activeRequest)}
               />
-            </>
+            </SpaceBetween>
           ) : null}
         </div>
+  );
 
-        {/* Tap-outside scrim for the drawer. Absent at xl, where the panel is
-            a column beside the report rather than over it. */}
+  const panelStyle = parametersVisible
+    ? { background: colorBackgroundLayoutMain, boxShadow: shadowContainerActive }
+    : { background: colorBackgroundLayoutMain };
+
+  return (
+    <PageShell
+      actions={
+        <SpaceBetween direction="horizontal" size="xs" alignItems="start">
+          <SpaceBetween size="xxs">
+            <Button
+              iconName="refresh"
+              loading={state.status === 'loading'}
+              disabled={cooldownActive}
+              onClick={refresh}
+              ariaLabel="Refresh from AWS"
+            >
+              Refresh from AWS
+            </Button>
+            {cooldownActive ? (
+              <Box variant="small" color="text-body-secondary">
+                Manual refresh available after{' '}
+                {new Intl.DateTimeFormat('en-US', {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  timeZone: 'UTC',
+                }).format(new Date(state.refreshCooldownUntil!))}{' '}
+                UTC
+              </Box>
+            ) : null}
+          </SpaceBetween>
+          {phone ? null : <Button
+            iconName={parametersVisible ? 'angle-right-double' : 'angle-left-double'}
+            ariaExpanded={parametersVisible}
+            ariaControls={PARAMETERS_PANEL_ID}
+            onClick={() => setParametersVisible((visible) => !visible)}
+          >
+            {parametersVisible ? 'Hide report parameters' : 'Show report parameters'}
+          </Button>}
+        </SpaceBetween>
+      }
+    >
+      {state.status === 'error' && offline ? (
+        <OfflineNotice />
+      ) : state.status === 'error' ? (
+        <Alert type="error" header={<AlertHeading>Couldn&apos;t load Cost Explorer</AlertHeading>}>
+          {state.error?.message ?? 'The AWS cost query failed. Adjust the report or try again.'}
+        </Alert>
+      ) : null}
+
+      {phone ? (
+        <SpaceBetween size="l">
+          <ExpandableSection variant="container" headerText="Report parameters" defaultExpanded={false}>
+            {parameters}
+          </ExpandableSection>
+          {report}
+        </SpaceBetween>
+      ) : (
+      <div className={parametersVisible ? styles.withSidebar : styles.layout}>
+        {report}
+
+        {/* Tap-outside scrim for the drawer; hidden at the sidebar width. */}
         {parametersVisible ? (
           <button
             type="button"
             aria-hidden
             tabIndex={-1}
-            className="fixed inset-0 z-40 cursor-default bg-gray-900/50 xl:hidden"
+            className={styles.scrim}
             onClick={() => setParametersVisible(false)}
           />
         ) : null}
 
-        {/* One element, two layouts: a right-hand slide-over below xl, the
-            sidebar column at xl and up.
-
-            Never unmounted, and never display:none below xl — collapsing must
-            not discard an unapplied draft, and the panel has to stay in the box
-            tree for the slide to animate. `inert` is what keeps the off-screen
-            copy out of the tab order while it is closed. */}
+        {/* One element, two layouts: a right-hand slide-over below 1280px, a
+            sidebar column above. Never unmounted — collapsing must not discard
+            an unapplied draft — and `inert` keeps the closed copy out of the
+            tab order and the accessibility tree. */}
         <aside
           id={PARAMETERS_PANEL_ID}
-          // Not the `hidden` attribute: below xl the drawer has to stay in the
-          // box tree for the slide to animate, and `hidden` wins over any
-          // utility that would re-show it. `xl:hidden` drops the column where
-          // there is nothing to animate, and `inert` is what keeps the
-          // off-screen copy out of the tab order and the a11y tree.
           inert={!parametersVisible}
-          className={cn(
-            'fixed inset-y-0 right-0 z-50 w-[min(26rem,100vw-2.5rem)] overflow-y-auto bg-gray-50 p-4 shadow-theme-lg transition-transform duration-300 dark:bg-gray-950',
-            'xl:static xl:z-auto xl:col-span-4 xl:w-auto xl:overflow-visible xl:bg-transparent xl:p-0 xl:shadow-none xl:transition-none dark:xl:bg-transparent',
-            parametersVisible ? 'translate-x-0' : 'translate-x-full xl:hidden',
-          )}
+          className={`${styles.panel} ${parametersVisible ? styles.panelOpen : styles.panelClosed}`}
+          style={panelStyle}
         >
-          <div className="mb-3 flex justify-end xl:hidden">
+          <div className={styles.panelClose}>
             <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Close parameters drawer"
+              variant="icon"
+              iconName="close"
+              ariaLabel="Close parameters drawer"
               onClick={() => setParametersVisible(false)}
-            >
-              <X aria-hidden />
-            </Button>
+            />
           </div>
-          <ReportParameters
-            initialRequest={initialRequest}
-            granularDataEnabled={false}
-            compact
-            onApply={run}
-            savedReports={reports}
-            reportsLoading={reportsLoading}
-            reportsError={reportsError}
-            onSaveReport={saveReport}
-            onDeleteReport={deleteReport}
-            chartStyle={chartStyle}
-            onChartStyleChange={changeChartStyle}
-          />
+          {parameters}
         </aside>
       </div>
-    </main>
+      )}
+    </PageShell>
   );
 }
 
@@ -431,17 +409,9 @@ export function CostExplorerDashboard() {
   }
   if (!capabilities.data?.canViewAwsCosts) {
     return (
-      <main className="space-y-6">
-        <header className="surface-card p-5 md:p-6">
-          <p className="text-sm font-medium text-brand-500 dark:text-brand-400">
-            AWS billing analytics
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold text-gray-900 dark:text-white/90">
-            AWS Cost Explorer
-          </h1>
-        </header>
+      <PageShell>
         <CognitoReauthWarning />
-      </main>
+      </PageShell>
     );
   }
 

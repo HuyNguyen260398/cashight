@@ -57,6 +57,7 @@ yarn-error.log*
 
 # local dev stack data (fake S3 objects + fake DynamoDB table — real statements)
 /.local-data/
+/.local-data-e2e/
 
 # private migration snapshots (contain storage inventory metadata)
 /.migration-private/
@@ -64,3 +65,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local design assets
+/assets/
