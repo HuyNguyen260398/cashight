@@ -144,6 +144,11 @@ run "spa_client_has_read_and_write_scopes" {
   }
 }
 
+# The v2 parallel stack (cashight-v2.nghuy.link) signs in through this client
+# (open-points answer 4). Additive: the production URLs must stay.
+# SPA redirect URLs (no v2, no localhost) are asserted in
+# security_hardening.tftest.hcl (spa_client_hardened).
+
 run "cognito_resource_server_exists" {
   command = plan
 

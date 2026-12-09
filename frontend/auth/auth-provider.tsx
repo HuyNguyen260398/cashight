@@ -7,9 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { User } from 'oidc-client-ts';
+import { type User } from 'oidc-client-ts';
 import { isDevAuthBypass } from './config';
-import { getOidcManager } from './oidc';
+import { ensureFreshUser } from './oidc';
 
 interface AuthState {
   user: User | null;
@@ -31,9 +31,10 @@ const DEV_BYPASS_USER = {
 } as unknown as User;
 
 /**
- * Wraps the app and restores the OIDC session from sessionStorage on mount.
- * If the stored user is expired it attempts a silent renewal; on failure the
- * session is cleared and the user is treated as unauthenticated.
+ * Wraps the app and restores the OIDC session on mount and on resume. Both
+ * go through the shared `ensureFreshUser()`, which renews an expired or
+ * nearly expired token and clears the session only when Cognito rejects the
+ * renewal (a network failure keeps the remembered sign-in).
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Under the local bypass the session is known up front, so it seeds the
@@ -48,28 +49,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (isDevAuthBypass()) return;
 
-    const manager = getOidcManager();
-
-    async function restoreSession() {
+    async function syncSession() {
       try {
-        let user = await manager.getUser();
-
-        if (user?.expired) {
-          try {
-            user = await manager.signinSilent();
-          } catch {
-            await manager.removeUser();
-            user = null;
-          }
-        }
-
-        setState({ user: user ?? null, loading: false });
+        const user = await ensureFreshUser();
+        setState({ user, loading: false });
       } catch {
         setState({ user: null, loading: false });
       }
     }
 
-    void restoreSession();
+    // A phone app suspended for hours resumes with a stale access token;
+    // refresh it before the first request 401s. API requests share the same
+    // in-flight renewal, so a tap right after resume does not race it.
+    function refreshOnResume() {
+      if (document.visibilityState !== 'visible') return;
+      void syncSession();
+    }
+
+    function onVisibilityChange() {
+      refreshOnResume();
+    }
+
+    void syncSession();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, []);
 
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;

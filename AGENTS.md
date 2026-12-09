@@ -72,3 +72,13 @@ The PDF password secret may hold either a plain string (one password) or a JSON 
 ## Commit & Pull Request Guidelines
 
 Recent history uses concise Conventional Commit-style messages such as `docs: update CLAUDE.md to match the shipped app`, `fix: ship pdfjs worker into the bundle so parsing works on Amplify (upload 422)`, and `feat: add Cognito login provider`. Keep commits scoped and imperative. Pull requests should include a short summary, test results, linked issue or plan step when applicable, and screenshots for visible UI changes. For auth, storage, parser, PDF bundling, Amplify, or Terraform changes, call out configuration, privacy, runtime, and migration implications explicitly.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

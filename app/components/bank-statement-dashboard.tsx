@@ -2,9 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { notify } from '@/app/components/console/notifications';
+import Alert from '@cloudscape-design/components/alert';
+import { IosInstallHint, IOS_INSTALL_HINT_ENABLED } from '@/app/components/pwa/ios-install-hint';
+import { OfflineNotice, useIsOffline } from '@/app/components/pwa/offline-notice';
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { DEFAULT_BANK, bankShortName, parseBankFromSearch } from '@/lib/banks';
+import { useIsPhone } from '@/frontend/lib/device';
 import { parsePeriodFromSearch } from '@/lib/period';
 import type { UploadJob } from '@/frontend/api/contracts';
 import { useBankStatements } from '@/frontend/hooks/use-bank-statements';
@@ -19,14 +28,43 @@ import { EmptyState } from './empty-state';
 import { EmptyPeriodState } from './empty-period-state';
 import { UploadDropzone } from './upload-dropzone';
 import { BankStatementHistory } from './bank-statement-history';
+import { AlertHeading } from '@/app/components/console/alert-heading';
 
 function DashboardSkeleton() {
   return (
-    <div aria-label="Loading spending analytics" aria-busy="true" className="space-y-4 animate-pulse motion-reduce:animate-none">
-      <div className="h-40 rounded-2xl bg-gray-100 dark:bg-gray-800" />
-      <div className="h-64 rounded-2xl bg-gray-100 dark:bg-gray-800" />
-    </div>
+    <Container>
+      <div aria-label="Loading spending analytics" aria-busy="true">
+        <StatusIndicator type="loading">Loading spending analytics…</StatusIndicator>
+      </div>
+    </Container>
   );
+}
+
+/** The dashboard sections a URL hash (and the phone tab bar) can target. */
+const SECTION_HASHES = new Set(['#statement-history', '#statement-upload']);
+
+/**
+ * Scroll the hash's section into view once the async content above it has
+ * rendered. A scroll on navigation alone lands too high: the analytics load
+ * after it and push the section down. Runs once per URL and hash, so a later
+ * refresh does not yank the page back.
+ */
+function useScrollToSectionWhenReady(ready: boolean, search: string) {
+  const scrolledFor = useRef<string | null>(null);
+  const [hashChanges, setHashChanges] = useState(0);
+  useEffect(() => {
+    const onHashChange = () => setHashChanges((n) => n + 1);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!ready || !SECTION_HASHES.has(hash)) return;
+    const key = `${search}${hash}:${hashChanges}`;
+    if (scrolledFor.current === key) return;
+    scrolledFor.current = key;
+    document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [ready, search, hashChanges]);
 }
 
 export function BankStatementDashboard() {
@@ -36,6 +74,8 @@ export function BankStatementDashboard() {
 }
 
 function BankDashboardContent() {
+  const offline = useIsOffline();
+  const phone = useIsPhone();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const router = useRouter();
@@ -51,6 +91,8 @@ function BankDashboardContent() {
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const activeSearch = useRef<string | null>(search);
   const uploadNavigation = useRef(false);
+  const contentReady = !history.loading && (hasPeriod ? !dashboardLoading : emptyCollection || Boolean(history.error));
+  useScrollToSectionWhenReady(contentReady, search);
 
   // A retry belongs to the view where the upload finished. Reset it before
   // rendering a different period so it cannot block later initial navigation.
@@ -100,7 +142,7 @@ function BankDashboardContent() {
   async function handleDelete(id: string) {
     await deleteStatement(id);
     if (activeSearch.current !== search) return;
-    toast.success('Statement deleted');
+    notify({ type: 'success', content: 'Statement deleted' });
     refreshDashboard();
   }
 
@@ -109,47 +151,77 @@ function BankDashboardContent() {
   }
 
   return (
-    <main className="space-y-6">
-      <header className="surface-card flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <p className="text-sm font-medium text-brand-500 dark:text-brand-400">Spending overview</p>
-          <h1 className="mt-1 text-2xl font-semibold text-gray-900 dark:text-white/90">
+    <div>
+      <ContentLayout
+        header={
+          <Header
+            variant="h1"
+            description="Upload monthly statements and review your spending, installments, and merchants."
+            actions={
+              phone ? undefined : (
+                <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+                  <BankSelector current={effectiveBank ?? DEFAULT_BANK} available={view?.availableBanks ?? []} />
+                  <PeriodSelector current={spec} />
+                </SpaceBetween>
+              )
+            }
+          >
             {effectiveBank ? `${bankShortName(effectiveBank)} bank statements` : 'Bank statements'}
-          </h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Upload monthly statements and review your spending, installments, and merchants.</p>
-        </div>
-        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-          <BankSelector current={effectiveBank ?? DEFAULT_BANK} available={view?.availableBanks ?? []} />
-          <PeriodSelector current={spec} />
-        </div>
-      </header>
+          </Header>
+        }
+      >
+        <SpaceBetween size="l">
+          {/* Header actions sit between the title and its description on a
+              phone; a filter bar of its own keeps them together and aligned. */}
+          {phone && (
+            <div className="period-filters" role="group" aria-label="Statement filters">
+              <BankSelector current={effectiveBank ?? DEFAULT_BANK} available={view?.availableBanks ?? []} />
+              <PeriodSelector current={spec} layout="phone" />
+            </div>
+          )}
+          <IosInstallHint enabled={IOS_INSTALL_HINT_ENABLED} />
+          <section id="statement-upload" aria-label="Upload statement" className="console-anchor">
+            <UploadDropzone bank={effectiveBank ?? undefined} onSucceeded={handleUploadSucceeded} />
+          </section>
+          {uploadNotice ? (
+            <div role="status">
+              <Alert
+                type="info"
+                action={
+                  <Button onClick={() => { if (pendingUpload) handleUploadSucceeded(pendingUpload.job); }}>
+                    Refresh saved statement
+                  </Button>
+                }
+              >
+                {uploadNotice}
+              </Alert>
+            </div>
+          ) : null}
 
-      <section id="statement-upload" aria-label="Upload statement" className="scroll-mt-24">
-        <UploadDropzone bank={effectiveBank ?? undefined} onSucceeded={handleUploadSucceeded} />
-      </section>
-      {uploadNotice ? (
-        <div role="status" className="surface-card space-y-3 p-5">
-          <p className="text-sm text-gray-700 dark:text-gray-300">{uploadNotice}</p>
-          <Button variant="outline" onClick={() => { if (pendingUpload) handleUploadSucceeded(pendingUpload.job); }}>Refresh saved statement</Button>
-        </div>
-      ) : null}
+          {!hasPeriod ? (
+            emptyCollection ? <EmptyState /> : history.error ? null : <DashboardSkeleton />
+          ) : dashboardLoading ? (
+            <DashboardSkeleton />
+          ) : error && offline ? (
+            <OfflineNotice />
+          ) : error ? (
+            <div role="alert">
+              <Alert
+                type="error"
+                header={<AlertHeading>Couldn&apos;t load spending analytics</AlertHeading>}
+                action={<Button onClick={refreshDashboard}>Retry analytics</Button>}
+              >
+                {error}
+              </Alert>
+            </div>
+          ) : view?.statementCount === 0 ? (
+            <EmptyPeriodState spec={spec} bank={effectiveBank ?? DEFAULT_BANK} />
+          ) : view ? <Dashboard view={view} /> : <DashboardSkeleton />}
 
-      {!hasPeriod ? (
-        emptyCollection ? <EmptyState /> : history.error ? null : <DashboardSkeleton />
-      ) : dashboardLoading ? (
-        <DashboardSkeleton />
-      ) : error ? (
-        <div role="alert" className="surface-card space-y-3 p-6">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white/90">Couldn&apos;t load spending analytics</h2>
-          <p className="text-sm text-error-700 dark:text-error-400">{error}</p>
-          <Button variant="outline" onClick={refreshDashboard}>Retry analytics</Button>
-        </div>
-      ) : view?.statementCount === 0 ? (
-        <EmptyPeriodState spec={spec} bank={effectiveBank ?? DEFAULT_BANK} />
-      ) : view ? <Dashboard view={view} /> : <DashboardSkeleton />}
-
-      {history.refreshing && !history.loading ? <p role="status" className="sr-only">Refreshing statement history…</p> : null}
-      <BankStatementHistory items={history.items} bank={effectiveBank} loading={history.loading} error={history.error} onRetry={retryHistory} onDelete={handleDelete} />
-    </main>
+          {history.refreshing && !history.loading ? <p role="status" className="visually-hidden">Refreshing statement history…</p> : null}
+          <BankStatementHistory items={history.items} bank={effectiveBank} loading={history.loading} error={history.error} onRetry={retryHistory} onDelete={handleDelete} />
+        </SpaceBetween>
+      </ContentLayout>
+    </div>
   );
 }
