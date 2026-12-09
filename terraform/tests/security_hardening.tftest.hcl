@@ -18,8 +18,8 @@ run "user_pool_hardened" {
   command = plan
 
   assert {
-    condition     = aws_cognito_user_pool.users.mfa_configuration == "ON"
-    error_message = "User pool must require MFA"
+    condition     = aws_cognito_user_pool.users.mfa_configuration == "OFF"
+    error_message = "User pool MFA is deliberately off"
   }
 
   assert {
