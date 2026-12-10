@@ -31,7 +31,7 @@ override_data {
   values = { account_id = "111122223333" }
 }
 
-# v1's outputs: its statements bucket is being shared with this stack.
+# v1's outputs: its statements bucket is shared with this stack.
 override_data {
   target = data.terraform_remote_state.v1
   values = {
@@ -172,12 +172,12 @@ run "environment" {
   assert {
     condition = alltrue([
       for f in [aws_lambda_function.parser_worker, aws_lambda_function.invoice_parser_worker] :
-      f.environment[0].variables["TABLE_NAME"] == "cashight-gcp" &&
+      f.environment[0].variables["TABLE_NAME"] == "cashight" &&
       f.environment[0].variables["UPLOAD_BUCKET"] == "cashight-gcp-uploads-111122223333" &&
-      f.environment[0].variables["STATEMENTS_BUCKET"] == "cashight-gcp-statements-111122223333" &&
+      f.environment[0].variables["STATEMENTS_BUCKET"] == "cashight-statements" &&
       f.environment[0].variables["STORAGE_REGION"] == "ap-southeast-1"
     ])
-    error_message = "table and buckets come from the data root"
+    error_message = "table and statements bucket are v1's (shared); uploads come from the data root"
   }
 
   assert {

@@ -143,9 +143,9 @@ for key in GEMINI_PARAM OTEL_EXPORTER_OTLP_ENDPOINT PARSE_QUEUE_URL INVOICE_PARS
   check "ConfigMap must not set $key" "$env | has(\"$key\") | not"
 done
 check "ALLOWED_ORIGIN is $APP_ORIGIN" "$env.ALLOWED_ORIGIN == \"$APP_ORIGIN\""
-check "TABLE_NAME is cashight-gcp" "$env.TABLE_NAME == \"cashight-gcp\""
-check "STATEMENTS_BUCKET is a cashight-gcp-statements- bucket" \
-  "($env.STATEMENTS_BUCKET // \"\") | test(\"^cashight-gcp-statements-[0-9]{12}$\")"
+# Statements and invoices are shared with v1 (terraform/v2-gke/main.tf).
+check "TABLE_NAME is v1's shared table cashight" "$env.TABLE_NAME == \"cashight\""
+check "STATEMENTS_BUCKET is v1's shared bucket cashight-statements" "$env.STATEMENTS_BUCKET == \"cashight-statements\""
 check "UPLOAD_BUCKET is a cashight-gcp-uploads- bucket" \
   "($env.UPLOAD_BUCKET // \"\") | test(\"^cashight-gcp-uploads-[0-9]{12}$\")"
 check "EXPORT_BUCKET is a cashight-gcp-cost-exports- bucket" \

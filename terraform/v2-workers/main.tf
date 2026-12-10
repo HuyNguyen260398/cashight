@@ -30,10 +30,10 @@ locals {
   data       = data.terraform_remote_state.data.outputs
   account_id = data.aws_caller_identity.current.account_id
 
-  # Statements and AWS invoices are being shared with v1 (owner's choice,
-  # 2026-12-10), as in terraform/v2-gke/main.tf. Step 1 grants the workers
-  # v1's table and statements bucket alongside this stack's own; step 2
-  # switches TABLE_NAME and STATEMENTS_BUCKET and drops the old grants.
+  # Statements and AWS invoices are shared with v1 (owner's choice,
+  # 2026-12-10), as in terraform/v2-gke/main.tf: the workers write parsed
+  # results to v1's table and statements bucket. Uploads and queues stay this
+  # stack's own. docs/v2-gke.md §13.
   shared_table_name             = "cashight"
   shared_table_arn              = "arn:aws:dynamodb:${var.aws_region}:${local.account_id}:table/${local.shared_table_name}"
   shared_statements_bucket_name = data.terraform_remote_state.v1.outputs.statements_bucket_name
