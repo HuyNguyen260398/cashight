@@ -1,6 +1,7 @@
 # The GKE stack's parse workers as SQS-triggered Lambdas, copied from
 # terraform/v2-minimal/workers.tf (same addresses, arguments and grants) and
-# pointed at the cashight-gcp stores of terraform/v2-gke-data. CI deploys the
+# pointed at v1's table and statements bucket (shared data, main.tf) and the
+# cashight-gcp uploads and queues of terraform/v2-gke-data. CI deploys the
 # code (scripts/v2-workers/deploy-workers.sh): it publishes a version and moves
 # the `live` alias, so Terraform ignores the code and the alias version and
 # never fights it.
@@ -53,27 +54,27 @@ locals {
   worker_statements = {
     parser_worker = [
       { sid = "S3ReadDeleteUploads", actions = ["s3:GetObject", "s3:DeleteObject"], resources = ["${local.data.uploads_bucket_arn}/uploads/*"] },
-      { sid = "S3ReadWriteStatements", actions = ["s3:PutObject", "s3:GetObject"], resources = ["${local.data.statements_bucket_arn}/users/*", "${local.shared_statements_bucket_arn}/users/*"] },
-      { sid = "DynamoDBAccess", actions = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"], resources = [local.data.table_arn, local.shared_table_arn] },
+      { sid = "S3ReadWriteStatements", actions = ["s3:PutObject", "s3:GetObject"], resources = ["${local.shared_statements_bucket_arn}/users/*"] },
+      { sid = "DynamoDBAccess", actions = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"], resources = [local.shared_table_arn] },
       { sid = "GetPdfPassword", actions = ["ssm:GetParameter"], resources = [local.pdf_password_param_arn] },
       { sid = "SQSConsume", actions = local.sqs_consume, resources = [local.data.parse_queue_arn] },
       { sid = "Logs", actions = ["logs:CreateLogStream", "logs:PutLogEvents"], resources = ["${aws_cloudwatch_log_group.parser_worker.arn}:*"] },
     ]
     invoice_parser_worker = [
       { sid = "S3ReadDeleteInvoiceUploads", actions = ["s3:GetObject", "s3:DeleteObject"], resources = ["${local.data.uploads_bucket_arn}/uploads/aws-invoices/*"] },
-      { sid = "S3ReadWriteInvoices", actions = ["s3:GetObject", "s3:PutObject"], resources = ["${local.data.statements_bucket_arn}/users/*/aws-invoices/*", "${local.shared_statements_bucket_arn}/users/*/aws-invoices/*"] },
+      { sid = "S3ReadWriteInvoices", actions = ["s3:GetObject", "s3:PutObject"], resources = ["${local.shared_statements_bucket_arn}/users/*/aws-invoices/*"] },
       # Month-conflict detection needs a 404, not a 403, for a missing key.
-      { sid = "S3ListStatementsBucket", actions = ["s3:ListBucket"], resources = [local.data.statements_bucket_arn, local.shared_statements_bucket_arn] },
-      { sid = "DynamoDBInvoiceAccess", actions = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], resources = [local.data.table_arn, local.shared_table_arn] },
+      { sid = "S3ListStatementsBucket", actions = ["s3:ListBucket"], resources = [local.shared_statements_bucket_arn] },
+      { sid = "DynamoDBInvoiceAccess", actions = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], resources = [local.shared_table_arn] },
       { sid = "SQSConsumeInvoiceQueue", actions = local.sqs_consume, resources = [local.data.invoice_parse_queue_arn] },
       { sid = "Logs", actions = ["logs:CreateLogStream", "logs:PutLogEvents"], resources = ["${aws_cloudwatch_log_group.invoice_parser_worker.arn}:*"] },
     ]
   }
 
   worker_environment = {
-    TABLE_NAME        = local.data.table_name
+    TABLE_NAME        = local.shared_table_name
     UPLOAD_BUCKET     = local.data.uploads_bucket_name
-    STATEMENTS_BUCKET = local.data.statements_bucket_name
+    STATEMENTS_BUCKET = local.shared_statements_bucket_name
     STORAGE_REGION    = var.aws_region
   }
 }
