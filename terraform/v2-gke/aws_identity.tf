@@ -52,3 +52,21 @@ resource "aws_iam_role_policy" "api" {
   role   = aws_iam_role.api.id
   policy = module.api_access.policy_json
 }
+
+# The same grants on v1's table and statements bucket (shared data, main.tf).
+# Step 2 moves the API onto them and removes the module above.
+module "api_access_shared" {
+  source = "../modules/cashight_api_access"
+
+  account_id              = local.account_id
+  table_arn               = local.shared_table_arn
+  uploads_bucket_arn      = local.data.uploads_bucket_arn
+  statements_bucket_arn   = local.shared_statements_bucket_arn
+  cost_exports_bucket_arn = local.data.cost_exports_bucket_arn
+}
+
+resource "aws_iam_role_policy" "api_shared" {
+  name   = "cashight-v2-gke-api-shared"
+  role   = aws_iam_role.api.id
+  policy = module.api_access_shared.policy_json
+}
