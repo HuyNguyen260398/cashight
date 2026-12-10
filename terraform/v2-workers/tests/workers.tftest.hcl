@@ -31,6 +31,14 @@ override_data {
   values = { account_id = "111122223333" }
 }
 
+# v1's outputs: its statements bucket is being shared with this stack.
+override_data {
+  target = data.terraform_remote_state.v1
+  values = {
+    outputs = { statements_bucket_name = "cashight-statements" }
+  }
+}
+
 # terraform/v2-gke-data's outputs.
 override_data {
   target = data.terraform_remote_state.data

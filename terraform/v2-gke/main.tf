@@ -32,6 +32,15 @@ locals {
   data         = data.terraform_remote_state.data.outputs
   user_pool_id = data.terraform_remote_state.v1.outputs.cognito_user_pool_id
 
+  # Statements and AWS invoices are being shared with v1 (owner's choice,
+  # 2026-12-10). Step 1 grants access to v1's table and statements bucket
+  # alongside this stack's own; step 2 switches the API and workers over and
+  # drops the old grants. v1 has no table output, and its names are fixed.
+  shared_table_name             = "cashight"
+  shared_table_arn              = "arn:aws:dynamodb:${var.aws_region}:${local.account_id}:table/${local.shared_table_name}"
+  shared_statements_bucket_name = data.terraform_remote_state.v1.outputs.statements_bucket_name
+  shared_statements_bucket_arn  = "arn:aws:s3:::${local.shared_statements_bucket_name}"
+
   app_hostname = "cashight-gcp.nghuy.link"
   api_hostname = "api.cashight-gcp.nghuy.link"
 

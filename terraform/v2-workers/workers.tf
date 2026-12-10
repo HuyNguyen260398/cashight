@@ -53,18 +53,18 @@ locals {
   worker_statements = {
     parser_worker = [
       { sid = "S3ReadDeleteUploads", actions = ["s3:GetObject", "s3:DeleteObject"], resources = ["${local.data.uploads_bucket_arn}/uploads/*"] },
-      { sid = "S3ReadWriteStatements", actions = ["s3:PutObject", "s3:GetObject"], resources = ["${local.data.statements_bucket_arn}/users/*"] },
-      { sid = "DynamoDBAccess", actions = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"], resources = [local.data.table_arn] },
+      { sid = "S3ReadWriteStatements", actions = ["s3:PutObject", "s3:GetObject"], resources = ["${local.data.statements_bucket_arn}/users/*", "${local.shared_statements_bucket_arn}/users/*"] },
+      { sid = "DynamoDBAccess", actions = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"], resources = [local.data.table_arn, local.shared_table_arn] },
       { sid = "GetPdfPassword", actions = ["ssm:GetParameter"], resources = [local.pdf_password_param_arn] },
       { sid = "SQSConsume", actions = local.sqs_consume, resources = [local.data.parse_queue_arn] },
       { sid = "Logs", actions = ["logs:CreateLogStream", "logs:PutLogEvents"], resources = ["${aws_cloudwatch_log_group.parser_worker.arn}:*"] },
     ]
     invoice_parser_worker = [
       { sid = "S3ReadDeleteInvoiceUploads", actions = ["s3:GetObject", "s3:DeleteObject"], resources = ["${local.data.uploads_bucket_arn}/uploads/aws-invoices/*"] },
-      { sid = "S3ReadWriteInvoices", actions = ["s3:GetObject", "s3:PutObject"], resources = ["${local.data.statements_bucket_arn}/users/*/aws-invoices/*"] },
+      { sid = "S3ReadWriteInvoices", actions = ["s3:GetObject", "s3:PutObject"], resources = ["${local.data.statements_bucket_arn}/users/*/aws-invoices/*", "${local.shared_statements_bucket_arn}/users/*/aws-invoices/*"] },
       # Month-conflict detection needs a 404, not a 403, for a missing key.
-      { sid = "S3ListStatementsBucket", actions = ["s3:ListBucket"], resources = [local.data.statements_bucket_arn] },
-      { sid = "DynamoDBInvoiceAccess", actions = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], resources = [local.data.table_arn] },
+      { sid = "S3ListStatementsBucket", actions = ["s3:ListBucket"], resources = [local.data.statements_bucket_arn, local.shared_statements_bucket_arn] },
+      { sid = "DynamoDBInvoiceAccess", actions = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], resources = [local.data.table_arn, local.shared_table_arn] },
       { sid = "SQSConsumeInvoiceQueue", actions = local.sqs_consume, resources = [local.data.invoice_parse_queue_arn] },
       { sid = "Logs", actions = ["logs:CreateLogStream", "logs:PutLogEvents"], resources = ["${aws_cloudwatch_log_group.invoice_parser_worker.arn}:*"] },
     ]

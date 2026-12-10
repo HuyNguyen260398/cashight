@@ -84,7 +84,7 @@ override_resource {
 override_data {
   target = data.terraform_remote_state.v1
   values = {
-    outputs = { cognito_user_pool_id = "ap-southeast-1_TEST" }
+    outputs = { cognito_user_pool_id = "ap-southeast-1_TEST", statements_bucket_name = "cashight-statements" }
   }
 }
 
@@ -452,6 +452,23 @@ run "api_role_grants_this_stacks_data_only" {
       )
     ])
     error_message = "the API role reaches only this stack's table and buckets"
+  }
+
+  assert {
+    condition = alltrue([
+      for r in flatten([
+        for s in jsondecode(aws_iam_role_policy.api_shared.policy).Statement :
+        try(tolist(s.Resource), [s.Resource])
+        ]) : (
+        r == "*" ||
+        r == "arn:aws:billing::111122223333:billingview/*" ||
+        r == "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight" ||
+        startswith(r, "arn:aws:s3:::cashight-gcp-uploads-111122223333/") ||
+        startswith(r, "arn:aws:s3:::cashight-statements/") ||
+        startswith(r, "arn:aws:s3:::cashight-gcp-cost-exports-111122223333/")
+      )
+    ])
+    error_message = "the shared policy reaches only v1's table and statements bucket and this stack's uploads and exports"
   }
 
   assert {

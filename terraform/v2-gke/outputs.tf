@@ -113,3 +113,13 @@ output "aws_ci_role_arn" {
   description = "AWS role the release workflow assumes (repo variable GKE_AWS_CI_ROLE_ARN)."
   value       = aws_iam_role.github_ci.arn
 }
+
+output "shared_table_name" {
+  description = "v1's table, shared with this stack; check-overlay.sh compares TABLE_NAME to it."
+  value       = local.shared_table_name
+}
+
+output "shared_statements_bucket_name" {
+  description = "v1's statements bucket, shared with this stack; check-overlay.sh compares STATEMENTS_BUCKET to it."
+  value       = local.shared_statements_bucket_name
+}
