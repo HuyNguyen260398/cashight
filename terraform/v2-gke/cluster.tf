@@ -29,6 +29,26 @@ resource "google_container_cluster" "this" {
     channel = "CHANNEL_STANDARD"
   }
 
+  # Keep only the free system metrics. Autopilot's defaults also turn on
+  # the kube-state, cAdvisor and kubelet packages and Dataplane V2
+  # observability metrics, which Managed Service for Prometheus bills per
+  # sample ingested: about 11.6M samples, or $0.70 a day (~$21/month), on
+  # the first bill (docs/v2-gke.md §10). The uptime check and API-down
+  # alert do not use them. Managed Prometheus itself stays on (Autopilot
+  # requires it) and costs nothing with no scrape targets.
+  monitoring_config {
+    enable_components = ["SYSTEM_COMPONENTS"]
+
+    managed_prometheus {
+      enabled = true
+    }
+
+    advanced_datapath_observability_config {
+      enable_metrics = false
+      enable_relay   = false
+    }
+  }
+
   # DNS-based control-plane endpoint only, gated by IAM
   # (container.clusters.connect). No public control-plane IP (spec §4.2).
   control_plane_endpoints_config {
