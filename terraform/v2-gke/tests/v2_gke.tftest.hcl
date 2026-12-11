@@ -207,6 +207,14 @@ run "autopilot_cluster" {
     condition     = google_container_cluster.this.resource_labels == tomap({ environment = "v2-gke", project = "cashight", managed-by = "terraform" })
     error_message = "the cluster carries the stack's labels"
   }
+
+  assert {
+    condition = (
+      jsonencode(google_container_cluster.this.monitoring_config[0].enable_components) == jsonencode(["SYSTEM_COMPONENTS"]) &&
+      google_container_cluster.this.monitoring_config[0].advanced_datapath_observability_config[0].enable_metrics == false
+    )
+    error_message = "only the free system metrics are collected (Prometheus samples are billed)"
+  }
 }
 
 run "web_bucket_kept_while_protected" {
