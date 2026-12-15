@@ -52,6 +52,9 @@ data "aws_iam_policy_document" "xray_write" {
 }
 
 # ── auth-guard ────────────────────────────────────────────────────────────────
+# Lives in terraform/shared (the Cognito pool's trigger, which the GKE stack
+# also signs in through); the GKE release deploys it
+# (scripts/v2-workers/deploy-workers.sh).
 
 # ── session-capabilities-api ─────────────────────────────────────────────────
 
@@ -1187,30 +1190,6 @@ resource "aws_iam_role" "codedeploy" {
 resource "aws_iam_role_policy_attachment" "codedeploy_lambda" {
   role       = aws_iam_role.codedeploy.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSCodeDeployRoleForLambda"
-}
-
-# auth-guard
-resource "aws_codedeploy_app" "auth_guard" {
-  name             = "cashight-auth-guard"
-  compute_platform = "Lambda"
-}
-
-resource "aws_codedeploy_deployment_group" "auth_guard" {
-  app_name              = aws_codedeploy_app.auth_guard.name
-  deployment_group_name = "cashight-auth-guard-live"
-  service_role_arn      = aws_iam_role.codedeploy.arn
-
-  deployment_config_name = "CodeDeployDefault.LambdaCanary10Percent5Minutes"
-
-  deployment_style {
-    deployment_option = "WITH_TRAFFIC_CONTROL"
-    deployment_type   = "BLUE_GREEN"
-  }
-
-  auto_rollback_configuration {
-    enabled = true
-    events  = ["DEPLOYMENT_FAILURE"]
-  }
 }
 
 # session-capabilities-api

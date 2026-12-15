@@ -5,15 +5,12 @@ name: Application Deploy
 # artifact set so the deploy stays identical even when new commits land on main
 # mid-deploy. Nothing is rebuilt here — what ships is what CI validated.
 #
-# Two ways in:
-#   - a PR merged into main       → resolve that PR's green CI run
-#   - manual dispatch + ci_run_id → deploy any run, including an older one to
-#                                   roll back
+# v1 (the AWS serverless app) deploys by dispatch only, with the ci_run_id
+# to deploy (any green CI run, including an older one to roll back). Merges
+# to main release the GKE stack instead (v2-gke-release.yaml); see
+# docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md.
+# scripts/platform/check-release-triggers.sh keeps it that way.
 on:
-  pull_request:
-    types: [closed]
-    branches: [main]
-
   workflow_dispatch:
     inputs:
       ci_run_id:
@@ -26,10 +23,8 @@ permissions:
   id-token: write
   actions: read # download artifacts from other workflow runs
 
-# One production deploy at a time, across both triggers. Queue rather than
-# cancel: cancelling mid-canary would leave Lambda aliases half-shifted between
-# versions. Both entry points share this group, so an auto-deploy and a manual
-# dispatch can never shift the same aliases concurrently.
+# One production deploy at a time. Queue rather than cancel: cancelling
+# mid-canary would leave Lambda aliases half-shifted between versions.
 concurrency:
   group: production-deploy
   cancel-in-progress: false
@@ -39,13 +34,11 @@ jobs:
   # CI only runs on pull_request, where github.sha is an ephemeral merge-preview
   # commit that never matches any commit reachable from main. That SHA is what
   # got baked into the artifact names when CI uploaded them, and this workflow's
-  # own github.sha (the merge commit, or main's HEAD at dispatch time) can never
+  # own github.sha (main's HEAD at dispatch time) can never
   # match either. So resolve the real source commit and artifact name from the
   # CI run itself, once, and hand them to every job below.
   resolve:
     name: Resolve CI Run
-    # `closed` fires on every close; only a merge should deploy.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     outputs:
       ci_run_id: ${{ steps.ci.outputs.ci_run_id }}
@@ -59,32 +52,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          EVENT_NAME: ${{ github.event_name }}
           INPUT_RUN_ID: ${{ inputs.ci_run_id }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
 
-          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
-            RUN_ID="${INPUT_RUN_ID}"
-            PR=""
-          else
-            PR="${PR_NUMBER}"
-            # The squash/merge commit on main has no CI run and no artifacts —
-            # CI ran on the PR head, so that is the SHA to look up.
-            echo "PR #${PR} merged, head SHA ${PR_HEAD_SHA}"
-            # Newest success wins: a branch can be re-run after a flake.
-            RUN_ID=$(gh api \
-              "repos/${REPO}/actions/workflows/ci.yaml/runs?head_sha=${PR_HEAD_SHA}&per_page=100" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success")]
-                    | sort_by(.run_started_at) | last | .id // empty')
-
-            if [ -z "${RUN_ID}" ]; then
-              echo "::error::No successful CI run for ${PR_HEAD_SHA} (PR #${PR}). Nothing deployed."
-              exit 1
-            fi
-          fi
+          RUN_ID="${INPUT_RUN_ID}"
+          PR=""
 
           SHA=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq .head_sha)
 
@@ -150,7 +123,7 @@ jobs:
         run: |
           set -euo pipefail
           ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-          FUNCTIONS=(auth-guard session-capabilities-api uploads-api upload-status-api parser-worker statements-api dashboard-api summary-api cost-explorer-api aws-invoices-api invoice-parser-worker aws-invoice-summary-api)
+          FUNCTIONS=(session-capabilities-api uploads-api upload-status-api parser-worker statements-api dashboard-api summary-api cost-explorer-api aws-invoices-api invoice-parser-worker aws-invoice-summary-api)
           DEPLOY_IDS=()
 
           # Pre-flight: every target must already exist in AWS.

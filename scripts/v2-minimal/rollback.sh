@@ -3,7 +3,8 @@
 # v2-minimal-release.yaml and v2-gke-release.yaml:
 #   - deployment/cashight-api back to the revision record-revision.sh noted,
 #     if it moved (nothing to undo on the first deploy);
-#   - each worker's `live` alias back to the version deploy-workers.sh noted.
+#   - each worker's (and the auth guard's) `live` alias back to the version
+#     deploy-workers.sh noted.
 # Every step runs even when an earlier one errors. Always exits 1.
 #
 #   rollback.sh <state-file>
@@ -40,7 +41,7 @@ aliases=0
 while IFS='=' read -r function version; do
   case "$function" in
     # The v2-minimal workers and the GKE stack's (terraform/v2-workers).
-    cashight-v2-* | cashight-gcp-*) ;;
+    cashight-v2-* | cashight-gcp-* | cashight-auth-guard) ;;
     *) continue ;;
   esac
   aliases=$((aliases + 1))

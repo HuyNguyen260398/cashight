@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Deploys the GKE stack's two worker Lambdas (terraform/v2-workers) from
+# Deploys the GKE stack's two worker Lambdas (terraform/v2-workers) and the
+# shared auth guard (terraform/shared; the Cognito pool's sign-up and token
+# trigger, whose releases moved here from v1's Application Deploy) from
 # `pnpm build:lambdas` output:
 # for each, upload the zip, publish a version, wait for the update to finish
-# and point the `live` alias (the SQS event source mapping's target) at it.
+# and point the `live` alias (what the SQS event source mapping and the Cognito
+# triggers call) at it.
 #
-# Before touching any code it appends `<function>=<live version>` for both
-# functions to the state file, so a rollback can restore either alias even
+# Before touching any code it appends `<function>=<live version>` for every
+# function to the state file, so a rollback can restore each alias even
 # when the deploy stops halfway.
 #
 #   deploy-workers.sh <dist-lambdas-dir> <state-file>
@@ -17,16 +20,23 @@ set -euo pipefail
 }
 dist=$1 state=$2
 
-# bundle directory -> function name (terraform/v2-workers/workers.tf)
+# bundle directory -> function name (terraform/v2-workers/workers.tf,
+# terraform/shared/auth_guard.tf)
 workers=(
   "parser-worker:cashight-gcp-parser-worker"
   "invoice-parser-worker:cashight-gcp-invoice-parser-worker"
+  "auth-guard:cashight-auth-guard"
 )
 
 for worker in "${workers[@]}"; do
   bundle=${worker%%:*}
-  # pdfjs needs its worker file next to the bundle at runtime (CLAUDE.md).
-  for file in index.js pdf.worker.mjs; do
+  files=(index.js)
+  # pdfjs needs its worker file next to the parser bundles at runtime
+  # (CLAUDE.md); the auth guard does not use it.
+  case "$bundle" in
+    *parser-worker) files+=(pdf.worker.mjs) ;;
+  esac
+  for file in "${files[@]}"; do
     [ -f "$dist/$bundle/$file" ] || {
       echo "deploy-workers: $dist/$bundle/$file not found; run pnpm build:lambdas" >&2
       exit 1
