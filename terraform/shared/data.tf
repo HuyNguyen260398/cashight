@@ -1,8 +1,55 @@
+resource "aws_dynamodb_table" "cashight" {
+  name         = "cashight"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "PK"
+  range_key    = "SK"
+
+  attribute {
+    name = "PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "SK"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "expiresAtEpoch"
+    enabled        = true
+  }
+
+  point_in_time_recovery {
+    enabled = true
+  }
+
+  deletion_protection_enabled = true
+
+  server_side_encryption {
+    enabled = true
+  }
+
+  tags = {
+    Project = var.project_name
+    Name    = "cashight"
+  }
+
+  # Shared with GKE: never destroyed (spec §2).
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 resource "aws_s3_bucket" "statements" {
   bucket = var.statements_bucket_name
   tags = {
     Project = var.project_name
     Purpose = "Parsed credit card statements"
+  }
+
+  # Shared with GKE: never destroyed (spec §2).
+  lifecycle {
+    prevent_destroy = true
   }
 }
 

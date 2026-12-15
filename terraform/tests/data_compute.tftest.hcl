@@ -4,6 +4,34 @@
 
 # Keep the export IAM resource plan-time-known so its exact object prefix can
 # be asserted without creating the bucket during a test run.
+# terraform/shared's outputs (plan Task 2), pinned so plans are offline-safe.
+override_data {
+  target = data.terraform_remote_state.shared
+  values = {
+    outputs = {
+      table_name                  = "cashight"
+      table_arn                   = "arn:aws:dynamodb:ap-southeast-1:123456789012:table/cashight"
+      statements_bucket_name      = "cashight-statements"
+      statements_bucket_arn       = "arn:aws:s3:::cashight-statements"
+      cognito_user_pool_id        = "ap-southeast-1_MOCK"
+      cognito_user_pool_arn       = "arn:aws:cognito-idp:ap-southeast-1:123456789012:userpool/ap-southeast-1_stub"
+      cognito_user_pool_endpoint  = "cognito-idp.ap-southeast-1.amazonaws.com/ap-southeast-1_MOCK"
+      cognito_domain              = "cashight-cashight-2026"
+      cognito_dev_client_id       = "devclientmock"
+      cognito_smoke_client_id     = "smokeclientmock"
+      auth_guard_function_name    = "cashight-auth-guard"
+      security_alerts_topic_arn   = "arn:aws:sns:ap-southeast-1:123456789012:cashight-security-alerts"
+      pdf_password_parameter_name = "/cashight/prod/pdf-password"
+      pdf_password_parameter_arn  = "arn:aws:ssm:ap-southeast-1:123456789012:parameter/cashight/prod/pdf-password"
+      gemini_parameter_name       = "/cashight/prod/gemini-api-key"
+      gemini_parameter_arn        = "arn:aws:ssm:ap-southeast-1:123456789012:parameter/cashight/prod/gemini-api-key"
+      tfstate_bucket_arn          = "arn:aws:s3:::cashight-tfstate"
+      tfstate_kms_key_arn         = "arn:aws:kms:ap-southeast-1:123456789012:key/mock"
+      github_infra_role_arn       = "arn:aws:iam::123456789012:role/cashight-github-infra"
+    }
+  }
+}
+
 override_resource {
   target          = aws_s3_bucket.cost_exports
   override_during = plan
@@ -20,48 +48,12 @@ override_resource {
   }
 }
 
-override_resource {
-  target          = aws_s3_bucket.statements
-  override_during = plan
-  values = {
-    arn = "arn:aws:s3:::cashight-statements-stub"
-  }
-}
 
 override_resource {
   target          = aws_sqs_queue.invoice_parse_dlq
   override_during = plan
   values = {
     arn = "arn:aws:sqs:ap-southeast-1:123456789012:cashight-invoice-parse-dlq"
-  }
-}
-
-run "dynamodb_billing_mode" {
-  command = plan
-
-  assert {
-    condition     = aws_dynamodb_table.cashight.billing_mode == "PAY_PER_REQUEST"
-    error_message = "DynamoDB table must use PAY_PER_REQUEST billing — provisioned capacity not acceptable for this workload"
-  }
-}
-
-run "dynamodb_pitr_enabled" {
-  command = plan
-
-  assert {
-    condition = alltrue([
-      for pitr in aws_dynamodb_table.cashight.point_in_time_recovery : pitr.enabled
-    ])
-    error_message = "DynamoDB table must have point-in-time recovery enabled for durability"
-  }
-}
-
-run "dynamodb_deletion_protection" {
-  command = plan
-
-  assert {
-    condition     = aws_dynamodb_table.cashight.deletion_protection_enabled == true
-    error_message = "DynamoDB table must have deletion protection enabled to prevent accidental drops"
   }
 }
 
@@ -274,24 +266,6 @@ run "summary_api_concurrency" {
   }
 }
 
-run "dynamodb_ttl_attribute" {
-  command = plan
-
-  assert {
-    condition     = aws_dynamodb_table.cashight.ttl[0].attribute_name == "expiresAtEpoch"
-    error_message = "DynamoDB TTL attribute must be 'expiresAtEpoch'"
-  }
-}
-
-run "dynamodb_encryption_enabled" {
-  command = plan
-
-  assert {
-    condition     = aws_dynamodb_table.cashight.server_side_encryption[0].enabled == true
-    error_message = "DynamoDB must have server-side encryption enabled"
-  }
-}
-
 run "parser_worker_ephemeral_storage" {
   command = plan
 
@@ -327,7 +301,7 @@ run "lambda_roles_are_distinct" {
   # Compare role names instead — they are input attributes, always known
   # during plan, and each function has a unique role name in the config.
   assert {
-    condition     = aws_iam_role.lambda_auth_guard.name != aws_iam_role.lambda_parser_worker.name
+    condition     = "cashight-auth-guard-role" != aws_iam_role.lambda_parser_worker.name
     error_message = "Each Lambda function must have its own dedicated IAM role"
   }
   assert {
@@ -344,7 +318,7 @@ run "lambda_roles_are_distinct" {
   }
   assert {
     condition = !contains([
-      aws_iam_role.lambda_auth_guard.name,
+      "cashight-auth-guard-role",
       aws_iam_role.lambda_session_capabilities_api.name,
       aws_iam_role.lambda_uploads_api.name,
       aws_iam_role.lambda_upload_status_api.name,
@@ -575,7 +549,7 @@ run "cost_explorer_lambda_runtime_and_environment" {
 
   assert {
     condition = alltrue([
-      aws_lambda_function.cost_explorer_api.environment[0].variables["TABLE_NAME"] == aws_dynamodb_table.cashight.name,
+      aws_lambda_function.cost_explorer_api.environment[0].variables["TABLE_NAME"] == "cashight",
       aws_lambda_function.cost_explorer_api.environment[0].variables["EXPORT_BUCKET"] == aws_s3_bucket.cost_exports.bucket,
       aws_lambda_function.cost_explorer_api.environment[0].variables["GRANULAR_DATA_ENABLED"] == tostring(var.enable_cost_explorer_granular_data),
       aws_lambda_function.cost_explorer_api.environment[0].variables["ENABLE_LEGACY_AUTHZ_FALLBACK"] == tostring(var.enable_legacy_authz_fallback),

@@ -8,24 +8,6 @@ variable "project_name" {
   default = "cashight"
 }
 
-variable "statements_bucket_name" {
-  type        = string
-  description = "S3 bucket name for parsed statement JSON objects"
-  default     = "cashight-statements"
-}
-
-variable "bucket_suffix" {
-  type        = string
-  description = "Random suffix to ensure global uniqueness"
-  default     = "cashight-2026"
-}
-
-variable "allowed_email" {
-  type        = string
-  description = "Single email address permitted to sign in to Cashight."
-  default     = ""
-}
-
 variable "enable_legacy_authz_fallback" {
   type        = bool
   description = "Temporary migration flag allowing strict, signed-username compatibility for legacy authorization records. Set false after authorization backfill validation."
