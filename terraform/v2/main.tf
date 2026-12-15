@@ -1,13 +1,13 @@
 data "aws_caller_identity" "current" {}
 
-# v1 values v2 needs (the shared Cognito user pool). Read only: nothing in
-# this root writes a v1 resource.
-data "terraform_remote_state" "v1" {
+# terraform/shared: the Cognito pool v2 uses. Read only: nothing in this
+# root writes a shared resource.
+data "terraform_remote_state" "shared" {
   backend = "s3"
 
   config = {
     bucket     = "cashight-tfstate"
-    key        = "cashight/terraform.tfstate"
+    key        = "cashight/shared/terraform.tfstate"
     region     = "ap-southeast-1"
     encrypt    = true
     kms_key_id = "alias/cashight-tfstate"

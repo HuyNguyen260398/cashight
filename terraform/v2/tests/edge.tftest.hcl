@@ -20,7 +20,7 @@ override_data {
 }
 
 override_data {
-  target = data.terraform_remote_state.v1
+  target = data.terraform_remote_state.shared
   values = {
     outputs = {
       cognito_user_pool_id    = "ap-southeast-1_stub"
