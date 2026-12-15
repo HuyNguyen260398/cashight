@@ -1,6 +1,6 @@
 # The AWS role the GKE release workflow assumes: deploy the web app to this
 # stack's bucket and distribution, read the smoke client's secret, and update
-# the two cashight-gcp worker Lambdas. Copied from terraform/v2/ci.tf's
+# the two cashight-gcp worker Lambdas and the shared auth guard. Copied from terraform/v2/ci.tf's
 # cashight-v2-ci policy, minus ECR and EKS (images go to Artifact Registry),
 # scoped to this stack's own resources. cashight-v2-github-ci is not changed.
 
@@ -10,9 +10,13 @@ data "aws_iam_openid_connect_provider" "github" {
 }
 
 locals {
-  github_ci_subject = "repo:${var.github_repository}:ref:refs/heads/cashight-gke"
-  user_pool_arn     = "arn:aws:cognito-idp:${var.aws_region}:${local.account_id}:userpool/${local.user_pool_id}"
-  worker_functions  = ["cashight-gcp-parser-worker", "cashight-gcp-invoice-parser-worker"]
+  # cashight-gke while releases move to main, then main only (main-domain plan
+  # Tasks 4 and 6).
+  github_ci_subjects = [for branch in ["cashight-gke", "main"] : "repo:${var.github_repository}:ref:refs/heads/${branch}"]
+  user_pool_arn      = "arn:aws:cognito-idp:${var.aws_region}:${local.account_id}:userpool/${local.user_pool_id}"
+  # The two cashight-gcp workers and the shared auth guard (terraform/shared),
+  # the Cognito pool's trigger, whose releases moved here from v1.
+  deploy_functions = ["cashight-gcp-parser-worker", "cashight-gcp-invoice-parser-worker", "cashight-auth-guard"]
 }
 
 data "aws_iam_policy_document" "github_ci_trust" {
@@ -34,7 +38,7 @@ data "aws_iam_policy_document" "github_ci_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.github_ci_subject]
+      values   = local.github_ci_subjects
     }
   }
 }
@@ -97,7 +101,7 @@ data "aws_iam_policy_document" "github_ci" {
       "lambda:UpdateAlias",
     ]
     resources = flatten([
-      for name in local.worker_functions : [
+      for name in local.deploy_functions : [
         "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${name}",
         "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${name}:*",
       ]

@@ -686,12 +686,12 @@ run "outputs" {
 
 # ── CI identity: Google (Task 5) ─────────────────────────────────────────────
 
-run "wif_accepts_only_this_branch" {
+run "wif_accepts_only_the_release_branches" {
   command = plan
 
   assert {
-    condition     = google_iam_workload_identity_pool_provider.cashight.attribute_condition == "assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref == 'refs/heads/cashight-gke'"
-    error_message = "WIF accepts only this repository's cashight-gke branch (Review Focus 2)"
+    condition     = google_iam_workload_identity_pool_provider.cashight.attribute_condition == "assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref in ['refs/heads/cashight-gke', 'refs/heads/main']"
+    error_message = "WIF accepts only this repository's cashight-gke and main branches (main-domain plan Task 4)"
   }
 
   assert {
@@ -824,10 +824,10 @@ run "aws_ci_role_trust" {
     condition = toset([
       for c in data.aws_iam_policy_document.github_ci_trust.statement[0].condition : { test = c.test, variable = c.variable, values = c.values }
       ]) == toset([
-      { test = "StringEquals", variable = "token.actions.githubusercontent.com:sub", values = tolist(["repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-gke"]) },
+      { test = "StringEquals", variable = "token.actions.githubusercontent.com:sub", values = tolist(["repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-gke", "repo:HuyNguyen260398/cashight:ref:refs/heads/main"]) },
       { test = "StringEquals", variable = "token.actions.githubusercontent.com:aud", values = tolist(["sts.amazonaws.com"]) },
     ])
-    error_message = "the role trusts exactly the cashight-gke branch of this repository"
+    error_message = "the role trusts exactly the cashight-gke and main branches of this repository"
   }
 }
 
@@ -857,9 +857,11 @@ run "aws_ci_role_scope" {
         "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-gcp-parser-worker:*",
         "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-gcp-invoice-parser-worker",
         "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-gcp-invoice-parser-worker:*",
+        "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-auth-guard",
+        "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-auth-guard:*",
       ])
     }
-    error_message = "each statement reaches only this stack's bucket, distribution, the shared pool and the two cashight-gcp workers"
+    error_message = "each statement reaches only this stack's bucket, distribution, the shared pool, the two cashight-gcp workers and the shared auth guard"
   }
 
   assert {
