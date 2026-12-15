@@ -6,7 +6,7 @@
 
 output "tfstate_kms_key_arn" {
   description = "ARN of the KMS key encrypting the Terraform state bucket."
-  value       = aws_kms_key.tfstate.arn
+  value       = local.shared.tfstate_kms_key_arn
 }
 
 output "session_capabilities_lambda_name" {

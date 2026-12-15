@@ -6,6 +6,13 @@ resource "aws_kms_key" "tfstate" {
   enable_key_rotation     = true
 
   tags = { Name = "cashight-tfstate-key" }
+
+  # Shared with GKE: never destroyed (spec §2).
+  # Not returned by the AWS API, so unknown after import (plan Task 2).
+  lifecycle {
+    ignore_changes  = [deletion_window_in_days, bypass_policy_lockout_safety_check]
+    prevent_destroy = true
+  }
 }
 
 resource "aws_kms_alias" "tfstate" {
@@ -15,6 +22,11 @@ resource "aws_kms_alias" "tfstate" {
 
 resource "aws_s3_bucket" "tfstate" {
   bucket = "cashight-tfstate"
+
+  # Shared with GKE: never destroyed (spec §2).
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_s3_bucket_versioning" "tfstate" {
@@ -70,4 +82,39 @@ data "aws_iam_policy_document" "tfstate_tls_only" {
 resource "aws_s3_bucket_policy" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
   policy = data.aws_iam_policy_document.tfstate_tls_only.json
+}
+
+data "aws_iam_policy_document" "github_infra_trust" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    # Environment-scoped only — deliberately narrower than the deploy role, which
+    # also admits refs/heads/main.
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_repository}:environment:infrastructure"]
+    }
+  }
+}
+
+resource "aws_iam_role" "github_infra" {
+  name                 = "${var.project_name}-github-infra"
+  description          = "Terraform plan/apply from GitHub Actions. Admin-equivalent; gated by the infrastructure environment."
+  assume_role_policy   = data.aws_iam_policy_document.github_infra_trust.json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy_attachment" "github_infra_admin" {
+  role       = aws_iam_role.github_infra.name
+  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
 }

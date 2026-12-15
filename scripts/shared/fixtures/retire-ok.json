@@ -1,0 +1,4 @@
+{"resource_changes":[
+ {"address":"aws_lambda_function.parser_worker","type":"aws_lambda_function","change":{"actions":["delete"],"before":{"function_name":"cashight-parser-worker"}}},
+ {"address":"aws_s3_bucket.uploads","type":"aws_s3_bucket","change":{"actions":["delete"],"before":{"bucket":"cashight-uploads-x"}}}
+]}

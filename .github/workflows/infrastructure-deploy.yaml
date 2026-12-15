@@ -9,15 +9,23 @@ on:
         type: choice
         options: [plan, apply]
         default: plan
+      root:
+        description: "Terraform root: terraform (v1 app) or terraform/shared (what GKE and v1 share)"
+        required: true
+        type: choice
+        options: [terraform, terraform/shared]
+        default: terraform
+      plan_check:
+        description: "Guard the plan: move (imports/forgets only) or retire (nothing shared destroyed); scripts/shared/check-plan.sh"
+        required: true
+        type: choice
+        options: [none, move, retire]
+        default: none
 
 # Both jobs need id-token to assume the IAM role via GitHub OIDC.
 permissions:
   contents: read
   id-token: write
-
-defaults:
-  run:
-    working-directory: terraform
 
 jobs:
   plan:
@@ -27,6 +35,9 @@ jobs:
     # repo:<repo>:environment:infrastructure, so a job without this cannot
     # assume it. The environment's required reviewer is the human gate.
     environment: infrastructure
+    defaults:
+      run:
+        working-directory: ${{ inputs.root }}
 
     steps:
       - name: Checkout
@@ -86,11 +97,19 @@ jobs:
           grep -E "^Plan:|^No changes\." /tmp/tfplan.txt || true
           echo "::endgroup::"
 
+      - name: Check the plan
+        if: ${{ inputs.plan_check != 'none' }}
+        env:
+          MODE: ${{ inputs.plan_check }}
+        run: |
+          terraform show -json tfplan.bin > /tmp/tfplan.json
+          bash "$GITHUB_WORKSPACE/scripts/shared/check-plan.sh" "$MODE" /tmp/tfplan.json
+
       - name: Upload plan artifact
         uses: actions/upload-artifact@v7
         with:
           name: tfplan-${{ github.sha }}
-          path: terraform/tfplan.bin
+          path: ${{ inputs.root }}/tfplan.bin
           retention-days: 7
           if-no-files-found: error
 
@@ -100,6 +119,9 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     environment: infrastructure
+    defaults:
+      run:
+        working-directory: ${{ inputs.root }}
 
     steps:
       - name: Checkout
@@ -124,7 +146,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: tfplan-${{ github.sha }}
-          path: terraform
+          path: ${{ inputs.root }}
 
       # No TF_VAR_* here on purpose: applying a saved plan file uses the variable
       # values already baked into it at plan time, and Terraform rejects variable

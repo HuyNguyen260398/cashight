@@ -1,0 +1,5 @@
+{"resource_changes":[
+ {"address":"aws_dynamodb_table.cashight","type":"aws_dynamodb_table","change":{"actions":["no-op"],"importing":{"id":"cashight"},"before":{"name":"cashight"}}},
+ {"address":"data.aws_iam_policy_document.x","type":"aws_iam_policy_document","change":{"actions":["read"]}},
+ {"address":"aws_cognito_user_pool.users","type":"aws_cognito_user_pool","change":{"actions":["forget"],"before":{"name":"cashight-users"}}}
+]}

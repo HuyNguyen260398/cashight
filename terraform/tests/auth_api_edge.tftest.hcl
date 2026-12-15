@@ -8,13 +8,34 @@
 # These file-level overrides give them predictable values so strcontains()
 # assertions on the rendered body can be evaluated during a plan-mode run.
 
-override_resource {
-  target          = aws_cognito_user_pool.users
-  override_during = plan
+# terraform/shared's outputs (plan Task 2), pinned so plans are offline-safe.
+override_data {
+  target = data.terraform_remote_state.shared
   values = {
-    arn = "arn:aws:cognito-idp:ap-southeast-1:123456789012:userpool/ap-southeast-1_stub"
+    outputs = {
+      table_name                  = "cashight"
+      table_arn                   = "arn:aws:dynamodb:ap-southeast-1:123456789012:table/cashight"
+      statements_bucket_name      = "cashight-statements"
+      statements_bucket_arn       = "arn:aws:s3:::cashight-statements"
+      cognito_user_pool_id        = "ap-southeast-1_MOCK"
+      cognito_user_pool_arn       = "arn:aws:cognito-idp:ap-southeast-1:123456789012:userpool/ap-southeast-1_stub"
+      cognito_user_pool_endpoint  = "cognito-idp.ap-southeast-1.amazonaws.com/ap-southeast-1_MOCK"
+      cognito_domain              = "cashight-cashight-2026"
+      cognito_dev_client_id       = "devclientmock"
+      cognito_smoke_client_id     = "smokeclientmock"
+      auth_guard_function_name    = "cashight-auth-guard"
+      security_alerts_topic_arn   = "arn:aws:sns:ap-southeast-1:123456789012:cashight-security-alerts"
+      pdf_password_parameter_name = "/cashight/prod/pdf-password"
+      pdf_password_parameter_arn  = "arn:aws:ssm:ap-southeast-1:123456789012:parameter/cashight/prod/pdf-password"
+      gemini_parameter_name       = "/cashight/prod/gemini-api-key"
+      gemini_parameter_arn        = "arn:aws:ssm:ap-southeast-1:123456789012:parameter/cashight/prod/gemini-api-key"
+      tfstate_bucket_arn          = "arn:aws:s3:::cashight-tfstate"
+      tfstate_kms_key_arn         = "arn:aws:kms:ap-southeast-1:123456789012:key/mock"
+      github_infra_role_arn       = "arn:aws:iam::123456789012:role/cashight-github-infra"
+    }
   }
 }
+
 
 override_resource {
   target          = aws_api_gateway_rest_api.cashight
@@ -148,32 +169,6 @@ run "spa_client_has_read_and_write_scopes" {
 # (open-points answer 4). Additive: the production URLs must stay.
 # SPA redirect URLs (no v2, no localhost) are asserted in
 # security_hardening.tftest.hcl (spa_client_hardened).
-
-run "cognito_resource_server_exists" {
-  command = plan
-
-  assert {
-    condition     = aws_cognito_resource_server.cashight.identifier == "cashight"
-    error_message = "Resource server identifier must be 'cashight'"
-  }
-
-  assert {
-    condition     = length(aws_cognito_resource_server.cashight.scope) == 2
-    error_message = "Resource server must define exactly two scopes: read and write"
-  }
-}
-
-run "google_idp_configured" {
-  command = plan
-  assert {
-    condition     = aws_cognito_identity_provider.google.provider_type == "Google"
-    error_message = "Google IdP must have provider_type 'Google'"
-  }
-  assert {
-    condition     = aws_cognito_identity_provider.google.attribute_mapping["username"] == "sub"
-    error_message = "Google IdP must map username to 'sub'"
-  }
-}
 
 # ── Frontend S3 (SEC-007) ─────────────────────────────────────────────────────
 
@@ -537,7 +532,7 @@ run "legacy_flags_reach_only_compatibility_consumers" {
   }
 
   assert {
-    condition     = !contains(keys(aws_lambda_function.auth_guard.environment[0].variables), "ENABLE_LEGACY_AUTHZ_FALLBACK") && !contains(keys(aws_lambda_function.parser_worker.environment[0].variables), "ENABLE_LEGACY_AUTHZ_FALLBACK")
+    condition     = !contains(keys(aws_lambda_function.parser_worker.environment[0].variables), "ENABLE_LEGACY_AUTHZ_FALLBACK")
     error_message = "Auth compatibility flag must not reach non-request-authorizing Lambdas"
   }
 
@@ -554,45 +549,10 @@ run "legacy_flags_reach_only_compatibility_consumers" {
   }
 
   assert {
-    condition     = !contains(keys(aws_lambda_function.auth_guard.environment[0].variables), "ENABLE_LEGACY_WORKSPACE_FALLBACK") && !contains(keys(aws_lambda_function.uploads_api.environment[0].variables), "ENABLE_LEGACY_WORKSPACE_FALLBACK") && !contains(keys(aws_lambda_function.summary_api.environment[0].variables), "ENABLE_LEGACY_WORKSPACE_FALLBACK") && !contains(keys(aws_lambda_function.session_capabilities_api.environment[0].variables), "ENABLE_LEGACY_WORKSPACE_FALLBACK") && !contains(keys(aws_lambda_function.cost_explorer_api.environment[0].variables), "ENABLE_LEGACY_WORKSPACE_FALLBACK")
+    condition     = !contains(keys(aws_lambda_function.uploads_api.environment[0].variables), "ENABLE_LEGACY_WORKSPACE_FALLBACK") && !contains(keys(aws_lambda_function.summary_api.environment[0].variables), "ENABLE_LEGACY_WORKSPACE_FALLBACK") && !contains(keys(aws_lambda_function.session_capabilities_api.environment[0].variables), "ENABLE_LEGACY_WORKSPACE_FALLBACK") && !contains(keys(aws_lambda_function.cost_explorer_api.environment[0].variables), "ENABLE_LEGACY_WORKSPACE_FALLBACK")
     error_message = "Workspace compatibility flag must not reach Lambdas without a legacy statement path"
   }
 }
 
 # ── Smoke-test machine client ────────────────────────────────────────────────
 
-run "smoke_client_is_machine_only_and_scoped" {
-  command = plan
-
-  # Client credentials is not a preference here. The API demands the cashight/*
-  # scopes, and Cognito attaches custom scopes only to tokens from an OAuth
-  # flow — AdminInitiateAuth and SRP return aws.cognito.signin.user.admin
-  # alone, which authorizeRequest rejects. Changing this flow silently breaks
-  # every authenticated smoke check with a 403.
-  assert {
-    condition     = toset(aws_cognito_user_pool_client.smoke.allowed_oauth_flows) == toset(["client_credentials"])
-    error_message = "Smoke client must use client credentials; other flows do not carry the cashight scopes"
-  }
-
-  assert {
-    condition     = toset(aws_cognito_user_pool_client.smoke.allowed_oauth_scopes) == toset(["cashight/read", "cashight/write"])
-    error_message = "Smoke client must hold exactly the read and write scopes the smoke checks exercise"
-  }
-
-  # Client credentials requires a secret, and the workflow reads it from the
-  # pool at deploy time so no credential is stored in GitHub.
-  assert {
-    condition     = aws_cognito_user_pool_client.smoke.generate_secret
-    error_message = "Smoke client must have a secret to use the client-credentials flow"
-  }
-
-  # The API authorises on an AUTHZ record keyed by the token's sub, which for a
-  # client-credentials token is the client id. Without this record every smoke
-  # request is a 403. The item body interpolates that id and so is unknown at
-  # plan time; what this pins is that the record lands in the table the API
-  # actually reads.
-  assert {
-    condition     = aws_dynamodb_table_item.smoke_authorization.table_name == aws_dynamodb_table.cashight.name
-    error_message = "Smoke authorization record must be written to the table the API reads"
-  }
-}
