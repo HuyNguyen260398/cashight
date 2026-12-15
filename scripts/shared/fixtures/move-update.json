@@ -1,0 +1,4 @@
+{"resource_changes":[
+ {"address":"aws_s3_bucket.statements","type":"aws_s3_bucket","change":{"actions":["no-op"],"importing":{"id":"cashight-statements"}}},
+ {"address":"aws_dynamodb_table.cashight","type":"aws_dynamodb_table","change":{"actions":["update"],"importing":{"id":"cashight"},"before":{"name":"cashight"}}}
+]}

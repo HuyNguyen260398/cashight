@@ -1,0 +1,4 @@
+{"resource_changes":[
+ {"address":"aws_lambda_function.parser_worker","type":"aws_lambda_function","change":{"actions":["delete"],"before":{"function_name":"cashight-parser-worker"}}},
+ {"address":"aws_dynamodb_table.cashight","type":"aws_dynamodb_table","change":{"actions":["delete"],"before":{"name":"cashight"}}}
+]}
