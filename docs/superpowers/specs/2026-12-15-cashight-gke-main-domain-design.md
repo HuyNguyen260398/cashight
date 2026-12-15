@@ -1,6 +1,6 @@
 # GKE becomes Cashight: main domain cutover and a retirable v1 — design
 
-Date: 2026-12-15. Status: draft for approval.
+Date: 2026-12-15. Status: approved 2026-12-15; §3 and Phase 1 corrected the same day (auth guard, zone, OIDC provider; see §8).
 
 ## 1. Intent
 
@@ -27,13 +27,15 @@ Why: GKE is the platform going forward (≈ $41/month, measured; see `docs/v2-gk
 - Tearing down GKE's own idle `cashight-gcp` data (kept as before).
 
 **Anti-goals (failure even if it "works")**
-- Any plan that deletes or replaces the table `cashight`, the bucket `cashight-statements`, the KMS key that encrypts them, the Cognito user pool, the Route 53 zone, the Terraform state bucket or the GitHub OIDC provider.
+- Any plan that deletes or replaces the table `cashight`, the bucket `cashight-statements`, the Cognito user pool, the auth guard Lambda `cashight-auth-guard`, the Terraform state bucket or its KMS key.
+- A retirement that breaks GKE sign-in (the pool's triggers call the auth guard).
 - A retirement that cannot be undone with Terraform alone (plus a deploy).
 - Both stacks deploying on every merge.
 
 ## 3. Constraints
 
-- **The v1 root owns shared things.** `terraform/` (state key `cashight/terraform.tfstate`) holds, besides the v1 app: the DynamoDB table, the statements bucket, the Cognito pool (domain, resource server, Google IdP, dev and smoke clients, the smoke authorization item), the Route 53 zone `nghuy.link`, the Terraform state bucket and its KMS key, the GitHub OIDC provider and the infrastructure role, the PDF-password and Gemini SSM parameters, and the account's IAM Access Analyzer. `terraform/v2`, `terraform/v2-workers` and `terraform/v2-gke` read its outputs `cognito_user_pool_id` and `statements_bucket_name`.
+- **The v1 root owns shared things.** `terraform/` (state key `cashight/terraform.tfstate`) holds, besides the v1 app: the DynamoDB table, the statements bucket, the Cognito pool (domain, resource server, Google IdP, dev and smoke clients, the smoke authorization item), the Terraform state bucket and its KMS key, the infrastructure role, the PDF-password and Gemini SSM parameters, and the account's IAM Access Analyzer. The Route 53 zone `nghuy.link` and the GitHub OIDC provider are only looked up there (`data` sources), so they need no move.
+- **The Cognito pool calls a v1 Lambda.** Its `pre_sign_up` and `pre_token_generation` triggers are `aws_lambda_alias.auth_guard_live` (`cashight-auth-guard`, the allowlist gate), and its code ships through v1's Application Deploy. GKE sign-in depends on it, so it is shared, and its releases must move to the GKE release. `terraform/v2`, `terraform/v2-workers` and `terraform/v2-gke` read its outputs `cognito_user_pool_id` and `statements_bucket_name`.
 - **A CloudFront alias lives on one distribution at a time.** `cashight.nghuy.link` must leave v1's distribution before GKE's can claim it.
 - **Terraform is applied only after merge** (state never ahead of `main`), through the Infrastructure Deploy workflow or locally as the runbooks say; production applies show the plan first.
 - `main` is PR-only with strict required checks (CI, E2E).
@@ -59,8 +61,8 @@ New root `terraform/shared`, state key `cashight/shared/terraform.tfstate` in th
 |---|---|
 | Data | `aws_dynamodb_table.cashight`; `aws_s3_bucket.statements` and its policy, versioning, encryption, ownership, public-access block, lifecycle |
 | Identity | `aws_cognito_user_pool.users`, `_domain.users`, `aws_cognito_resource_server.cashight`, `aws_cognito_identity_provider.google`, clients `dev` and `smoke`, `aws_dynamodb_table_item.smoke_authorization` |
-| DNS | `aws_route53_zone.nghuy_link` |
-| State and CI | `state-security.tf` (state bucket, KMS key and alias, policy); `aws_iam_openid_connect_provider.github`, `aws_iam_role.github_infra` and its attachment |
+| Auth guard | `aws_lambda_function.auth_guard`, `aws_lambda_alias.auth_guard_live`, `aws_iam_role.lambda_auth_guard` and its attachment and two inline policies, `aws_cloudwatch_log_group.lambda_auth_guard`, `aws_lambda_permission.cognito_auth_guard`, `aws_cloudwatch_metric_alarm.auth_guard_denials`, `aws_sns_topic.security_alerts` and its subscription |
+| State and CI | `state-security.tf` (state bucket, KMS key and alias, policy); `aws_iam_role.github_infra` and its attachment |
 | Secrets | `aws_ssm_parameter.pdf_password`, `aws_ssm_parameter.gemini_api_key` (values set out of band; moving them avoids losing them on retirement) |
 | Account | `aws_accessanalyzer_analyzer.account` |
 
@@ -69,14 +71,17 @@ Rules:
 - `terraform/shared` exports the outputs others need (`cognito_user_pool_id`, `cognito_user_pool_arn`, `statements_bucket_name`, `table_name`, `zone_id`, KMS key ARN if used, SSM parameter names).
 - `terraform/` reads them with a `terraform_remote_state "shared"` data source instead of resource references.
 - `terraform/v2`, `terraform/v2-workers`, `terraform/v2-gke` switch their `v1` remote state to `shared` for those two outputs. Their plans must show no changes.
-- `prevent_destroy` on the table, bucket, pool, zone, state bucket and KMS key in `terraform/shared`.
+- `prevent_destroy` on the table, bucket, pool, auth guard function, state bucket and KMS key in `terraform/shared`.
+- The auth guard's CodeDeploy app and deployment group are deleted (not moved): from Phase 2 the GKE release publishes a version and moves the `live` alias directly, as it already does for its worker Lambdas.
 
-What stays in `terraform/` (the "v1 app"): Lambdas, aliases, CodeDeploy, their roles and log groups, API Gateway and its custom domain, the v1 CloudFront distribution, frontend bucket, ACM certificates, the uploads and cost-exports buckets, the parse queues and DLQs, the Lambda artifacts bucket, the `spa` Cognito client, the deploy role `github_deploy`, the SNS topic and the two alarms, and v1's Route 53 records.
+What stays in `terraform/` (the "v1 app"): Lambdas, aliases, CodeDeploy, their roles and log groups, API Gateway and its custom domain, the v1 CloudFront distribution, frontend bucket, ACM certificates, the uploads and cost-exports buckets, the parse queues and DLQs, the Lambda artifacts bucket, the `spa` Cognito client, the deploy role `github_deploy`, the `api_4xx_burst` alarm (publishing to the shared topic), and v1's Route 53 records.
 
 ### Phase 2 — releases from `main` go to GKE
 
 - `v2-gke-release.yaml`: trigger on pushes to `main` (same path filters) instead of `cashight-gke`.
-- `application-deploy.yaml`: drop the `pull_request: closed` trigger; keep `workflow_dispatch` (used for bring-back and while v1 lives at `cashight-old`).
+- `application-deploy.yaml`: drop the `pull_request: closed` trigger; keep `workflow_dispatch` (used for bring-back and while v1 lives at `cashight-old`); remove `auth-guard` from its function list.
+- `v2-gke-release.yaml`: a job builds and publishes `cashight-auth-guard` and moves its `live` alias (rollback on failure like the workers); the `cashight-gke-github-ci` role gets permission for that one function.
+- Trust: the Google WIF condition and the `cashight-gke-github-ci` role trust `refs/heads/main`. Because Terraform is applied only after merge, this lands first as a PR that trusts **both** branches, is applied, and only then does the trigger switch merge; a later PR drops `cashight-gke`.
 - `ci.yaml` and the Terraform CI keep running on PRs into `main`. Remove `cashight-gke` and `cashight-v2` from their branch lists only if nothing still targets them (builder's call).
 - `CLAUDE.md` and `docs/v2-gke.md`: the release now comes from `main`.
 
@@ -126,3 +131,7 @@ Soak: v1 stays at `cashight-old` for **two weeks** after a clean cutover (owner 
 - Accept a short outage at cutover instead of CloudFront's out-of-band alias-move procedure (single user; keeps Terraform the only writer).
 - Drop the `cashight-gcp` hostnames at cutover rather than keeping them as aliases.
 - Soak length of two weeks before retirement.
+
+## 8. Corrections after approval (2026-12-15)
+
+Found while planning, before any code: the Cognito pool's triggers call v1's `cashight-auth-guard` Lambda, so the auth guard (function, alias, role, log group, invoke permission, denials alarm, security SNS topic) moves to `terraform/shared` and its releases move to the GKE release; the Route 53 zone and the GitHub OIDC provider are `data` sources in `terraform/`, so they are not moved; the GKE release's Google and AWS trust is pinned to `refs/heads/cashight-gke` and must widen to `main` before the trigger switch.
