@@ -524,7 +524,7 @@ exit 0`,
 });
 
 describe('v2-workers/deploy-workers.sh', () => {
-  const FUNCTIONS = ['cashight-gcp-parser-worker', 'cashight-gcp-invoice-parser-worker'];
+  const FUNCTIONS = ['cashight-gcp-parser-worker', 'cashight-gcp-invoice-parser-worker', 'cashight-auth-guard'];
 
   function bundles() {
     const dist = path.join(dir, 'dist');
@@ -533,6 +533,9 @@ describe('v2-workers/deploy-workers.sh', () => {
       writeFileSync(path.join(dist, bundle, 'index.js'), 'exports.handler = async () => {};');
       writeFileSync(path.join(dist, bundle, 'pdf.worker.mjs'), '');
     }
+    // The auth guard does not use pdfjs: no pdf.worker.mjs.
+    mkdirSync(path.join(dist, 'auth-guard'), { recursive: true });
+    writeFileSync(path.join(dist, 'auth-guard', 'index.js'), 'exports.handler = async () => {};');
     return dist;
   }
 
@@ -547,7 +550,7 @@ exit 0`,
     );
   }
 
-  it('deploys and moves the live alias of exactly the two cashight-gcp functions', () => {
+  it('deploys and moves the live alias of exactly the two cashight-gcp workers and the auth guard', () => {
     stubAws();
     const state = path.join(dir, 'state');
     const result = run(deployWorkers, [bundles(), state]);
@@ -571,6 +574,16 @@ exit 0`,
     const result = run(deployWorkers, [dist, path.join(dir, 'state')]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('pdf.worker.mjs');
+    expect(recorded()).toEqual([]);
+  });
+
+  it('refuses before any AWS call when the auth guard bundle is missing', () => {
+    stubAws();
+    const dist = bundles();
+    rmSync(path.join(dist, 'auth-guard', 'index.js'));
+    const result = run(deployWorkers, [dist, path.join(dir, 'state')]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('auth-guard/index.js');
     expect(recorded()).toEqual([]);
   });
 });
