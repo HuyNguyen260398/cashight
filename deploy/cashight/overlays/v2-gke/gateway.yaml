@@ -1,0 +1,24 @@
+# One global external Application Load Balancer on the reserved static IP.
+# TLS comes from the Certificate Manager map (Google-managed certificate for
+# api.cashight-gcp.nghuy.link, DNS-authorized), so the https listener needs
+# no certificateRefs.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: cashight
+  annotations:
+    # terraform -chdir=terraform/v2-gke output -raw certificate_map_name
+    networking.gke.io/certmap: cashight-v2-gke
+spec:
+  gatewayClassName: gke-l7-global-external-managed
+  addresses:
+    # terraform -chdir=terraform/v2-gke output -raw static_ip_name
+    - type: NamedAddress
+      value: cashight-v2-gke-api
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+    - name: https
+      protocol: HTTPS
+      port: 443

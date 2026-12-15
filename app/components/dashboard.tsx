@@ -10,16 +10,21 @@ import { CategoryPie } from '@/app/components/category-pie';
 import { MerchantBar } from '@/app/components/merchant-bar';
 import { TrendChart } from '@/app/components/trend-chart';
 import { InstallmentAreaChart } from '@/app/components/installment-area-chart';
+import { isAiSummaryEnabled } from '@/frontend/config/features';
 
 const HALF = [{ colspan: { default: 12, m: 6 } }, { colspan: { default: 12, m: 6 } }];
 
 export function Dashboard({ view }: { view: AggregatedView }) {
   return (
     <SpaceBetween size="l">
-      <Grid gridDefinition={[{ colspan: { default: 12, m: 7 } }, { colspan: { default: 12, m: 5 } }]}>
+      {isAiSummaryEnabled() ? (
+        <Grid gridDefinition={[{ colspan: { default: 12, m: 7 } }, { colspan: { default: 12, m: 5 } }]}>
+          <KpiCards view={view} />
+          <AiSummaryCard view={view} />
+        </Grid>
+      ) : (
         <KpiCards view={view} />
-        <AiSummaryCard view={view} />
-      </Grid>
+      )}
 
       <Container
         header={

@@ -24,6 +24,7 @@ import { InvoiceKpiCards } from './invoice-kpi-cards';
 import { InvoiceMonthlyTrend } from './invoice-monthly-trend';
 import { InvoiceServicesTable } from './invoice-services-table';
 import { AlertHeading } from '@/app/components/console/alert-heading';
+import { isAiSummaryEnabled } from '@/frontend/config/features';
 
 export function parseInvoiceYearMonth(search: URLSearchParams): YearMonth | null {
   const year = search.get('year');
@@ -179,7 +180,9 @@ export function AwsInvoiceDashboard() {
           ) : (
             <SpaceBetween size="l">
               <div data-dashboard-panel="kpis"><InvoiceKpiCards dashboard={dashboard} /></div>
-              <div data-dashboard-panel="ai"><AwsInvoiceAiSummary yearMonth={requestedMonth} /></div>
+              {isAiSummaryEnabled() ? (
+                <div data-dashboard-panel="ai"><AwsInvoiceAiSummary yearMonth={requestedMonth} /></div>
+              ) : null}
               <div data-dashboard-panel="trend"><InvoiceMonthlyTrend dashboard={dashboard} /></div>
               <div data-dashboard-panel="cost-usage"><InvoiceCostUsageGraph yearMonth={requestedMonth} /></div>
               <div data-dashboard-panel="table">

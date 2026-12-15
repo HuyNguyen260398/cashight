@@ -1,0 +1,15 @@
+# Container-native load balancing: the Gateway's backends are the pod IPs
+# (NEGs), so the health check reaches the pod itself.
+apiVersion: v1
+kind: Service
+metadata:
+  name: cashight-api
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+spec:
+  selector:
+    app.kubernetes.io/name: cashight-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
