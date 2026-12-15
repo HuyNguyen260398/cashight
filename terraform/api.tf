@@ -5,7 +5,7 @@
 locals {
   api_template_vars = {
     region                       = var.region
-    user_pool_arn                = aws_cognito_user_pool.users.arn
+    user_pool_arn                = local.shared.cognito_user_pool_arn
     session_capabilities_api_arn = aws_lambda_alias.session_capabilities_api_live.arn
     cost_explorer_api_arn        = aws_lambda_alias.cost_explorer_api_live.arn
     uploads_api_arn              = aws_lambda_alias.uploads_api_live.arn

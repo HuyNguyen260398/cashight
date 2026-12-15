@@ -1,0 +1,5 @@
+{"resource_changes":[
+ {"address":"aws_cognito_identity_provider.google","type":"aws_cognito_identity_provider","change":{"actions":["update"],"importing":{"id":"pool:Google"},
+  "before":{"provider_details":{"client_id":"abc","client_secret":"s3cret"}},"after":{"provider_details":{"client_id":"abc","client_secret":"s3cret"}},
+  "before_sensitive":{},"after_sensitive":{"provider_details":{"client_id":true,"client_secret":true}}}}
+]}

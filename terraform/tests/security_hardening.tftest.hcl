@@ -6,6 +6,34 @@
 
 # The spa client's callback list includes the CloudFront domain, which is
 # unknown at plan; pin it so the URL assertions can be evaluated.
+# terraform/shared's outputs (plan Task 2), pinned so plans are offline-safe.
+override_data {
+  target = data.terraform_remote_state.shared
+  values = {
+    outputs = {
+      table_name                  = "cashight"
+      table_arn                   = "arn:aws:dynamodb:ap-southeast-1:123456789012:table/cashight"
+      statements_bucket_name      = "cashight-statements"
+      statements_bucket_arn       = "arn:aws:s3:::cashight-statements"
+      cognito_user_pool_id        = "ap-southeast-1_MOCK"
+      cognito_user_pool_arn       = "arn:aws:cognito-idp:ap-southeast-1:123456789012:userpool/ap-southeast-1_stub"
+      cognito_user_pool_endpoint  = "cognito-idp.ap-southeast-1.amazonaws.com/ap-southeast-1_MOCK"
+      cognito_domain              = "cashight-cashight-2026"
+      cognito_dev_client_id       = "devclientmock"
+      cognito_smoke_client_id     = "smokeclientmock"
+      auth_guard_function_name    = "cashight-auth-guard"
+      security_alerts_topic_arn   = "arn:aws:sns:ap-southeast-1:123456789012:cashight-security-alerts"
+      pdf_password_parameter_name = "/cashight/prod/pdf-password"
+      pdf_password_parameter_arn  = "arn:aws:ssm:ap-southeast-1:123456789012:parameter/cashight/prod/pdf-password"
+      gemini_parameter_name       = "/cashight/prod/gemini-api-key"
+      gemini_parameter_arn        = "arn:aws:ssm:ap-southeast-1:123456789012:parameter/cashight/prod/gemini-api-key"
+      tfstate_bucket_arn          = "arn:aws:s3:::cashight-tfstate"
+      tfstate_kms_key_arn         = "arn:aws:kms:ap-southeast-1:123456789012:key/mock"
+      github_infra_role_arn       = "arn:aws:iam::123456789012:role/cashight-github-infra"
+    }
+  }
+}
+
 override_resource {
   target          = aws_cloudfront_distribution.frontend
   override_during = plan
@@ -13,25 +41,6 @@ override_resource {
 }
 
 # ── Cognito user pool ────────────────────────────────────────────────────────
-
-run "user_pool_hardened" {
-  command = plan
-
-  assert {
-    condition     = aws_cognito_user_pool.users.mfa_configuration == "OFF"
-    error_message = "User pool MFA is deliberately off"
-  }
-
-  assert {
-    condition     = aws_cognito_user_pool.users.deletion_protection == "ACTIVE"
-    error_message = "User pool must have deletion protection"
-  }
-
-  assert {
-    condition     = aws_cognito_user_pool.users.admin_create_user_config[0].allow_admin_create_user_only == true
-    error_message = "Self sign-up must be disabled"
-  }
-}
 
 # ── App clients ──────────────────────────────────────────────────────────────
 
@@ -61,29 +70,10 @@ run "spa_client_hardened" {
   # AWS: rotation is incompatible with REFRESH_TOKEN_AUTH; the SPA refreshes via /oauth2/token.
   assert {
     condition = alltrue([
-      for c in [aws_cognito_user_pool_client.spa, aws_cognito_user_pool_client.dev] :
+      for c in [aws_cognito_user_pool_client.spa] :
       !contains(tolist(c.explicit_auth_flows), "ALLOW_REFRESH_TOKEN_AUTH")
     ])
     error_message = "Clients with refresh token rotation must not allow REFRESH_TOKEN_AUTH"
-  }
-}
-
-run "dev_client_localhost_only" {
-  command = plan
-
-  assert {
-    condition     = tolist(aws_cognito_user_pool_client.dev.callback_urls) == tolist(["http://localhost:3000/auth/callback/"])
-    error_message = "Dev client callback must be localhost only"
-  }
-
-  assert {
-    condition     = tolist(aws_cognito_user_pool_client.dev.logout_urls) == tolist(["http://localhost:3000/signin/"])
-    error_message = "Dev client logout must be localhost only"
-  }
-
-  assert {
-    condition     = aws_cognito_user_pool_client.dev.generate_secret == false
-    error_message = "Dev client is a public PKCE client"
   }
 }
 
@@ -162,17 +152,6 @@ run "security_alarms" {
 
   assert {
     condition = (
-      aws_cloudwatch_metric_alarm.auth_guard_denials.metric_name == "Errors"
-      && aws_cloudwatch_metric_alarm.auth_guard_denials.namespace == "AWS/Lambda"
-      && aws_cloudwatch_metric_alarm.auth_guard_denials.threshold == 3
-      && aws_cloudwatch_metric_alarm.auth_guard_denials.period == 300
-      && aws_cloudwatch_metric_alarm.auth_guard_denials.dimensions.FunctionName == "cashight-auth-guard"
-    )
-    error_message = "auth-guard denial alarm must watch Lambda Errors >= 3 per 5 min"
-  }
-
-  assert {
-    condition = (
       aws_cloudwatch_metric_alarm.api_4xx_burst.metric_name == "4XXError"
       && aws_cloudwatch_metric_alarm.api_4xx_burst.threshold == 50
       && aws_cloudwatch_metric_alarm.api_4xx_burst.dimensions.Stage == "prod"
@@ -182,44 +161,10 @@ run "security_alarms" {
 
   assert {
     condition = alltrue([
-      for a in [aws_cloudwatch_metric_alarm.auth_guard_denials, aws_cloudwatch_metric_alarm.api_4xx_burst] :
+      for a in [aws_cloudwatch_metric_alarm.api_4xx_burst] :
       a.treat_missing_data == "notBreaching" && a.comparison_operator == "GreaterThanOrEqualToThreshold"
     ])
     error_message = "Alarms must not breach on missing data and must use >= threshold"
   }
 }
 
-run "alert_subscription_optional" {
-  command = plan
-
-  variables {
-    allowed_email = ""
-  }
-
-  assert {
-    condition     = length(aws_sns_topic_subscription.security_alerts_email) == 0
-    error_message = "No email subscription without an address"
-  }
-}
-
-run "alert_subscription_created" {
-  command = plan
-
-  variables {
-    allowed_email = "owner@example.invalid"
-  }
-
-  assert {
-    condition     = length(aws_sns_topic_subscription.security_alerts_email) == 1 && aws_sns_topic_subscription.security_alerts_email[0].protocol == "email"
-    error_message = "Email subscription must exist when an address is set"
-  }
-}
-
-run "access_analyzer" {
-  command = plan
-
-  assert {
-    condition     = aws_accessanalyzer_analyzer.account.type == "ACCOUNT" && aws_accessanalyzer_analyzer.account.analyzer_name == "cashight-external-access"
-    error_message = "Account-level external access analyzer must exist"
-  }
-}

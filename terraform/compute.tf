@@ -21,28 +21,6 @@ data "archive_file" "placeholder" {
 # are written out of band (see docs/aws-cost-review-2026-07.md §8) so they never
 # land in the repo or in Terraform state as a managed attribute.
 
-resource "aws_ssm_parameter" "pdf_password" {
-  name        = "/cashight/prod/pdf-password"
-  description = "PDF statement password(s) for parser-worker; JSON map or plain string"
-  type        = "SecureString"
-  value       = "PLACEHOLDER — set out of band"
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
-resource "aws_ssm_parameter" "gemini_api_key" {
-  name        = "/cashight/prod/gemini-api-key"
-  description = "Gemini API key for summary-api"
-  type        = "SecureString"
-  value       = "PLACEHOLDER — set out of band"
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
 # NOTE: there is deliberately no google-oauth secret. Cognito's Google IdP takes
 # its credentials from var.google_oauth_client_id / _client_secret (cognito.tf),
 # so the secret that used to live here was never read by anything — no IAM grant
@@ -75,82 +53,6 @@ data "aws_iam_policy_document" "xray_write" {
 
 # ── auth-guard ────────────────────────────────────────────────────────────────
 
-resource "aws_iam_role" "lambda_auth_guard" {
-  name               = "cashight-auth-guard-role"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
-  tags               = { Project = var.project_name }
-}
-
-resource "aws_iam_role_policy_attachment" "lambda_auth_guard_basic" {
-  role       = aws_iam_role.lambda_auth_guard.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-}
-
-resource "aws_iam_role_policy" "lambda_auth_guard_xray" {
-  name   = "xray-write"
-  role   = aws_iam_role.lambda_auth_guard.id
-  policy = data.aws_iam_policy_document.xray_write.json
-}
-
-data "aws_iam_policy_document" "lambda_auth_guard_permissions" {
-  statement {
-    sid       = "DynamoDBAccess"
-    effect    = "Allow"
-    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
-    resources = [aws_dynamodb_table.cashight.arn]
-  }
-}
-
-resource "aws_iam_role_policy" "lambda_auth_guard_permissions" {
-  name   = "permissions"
-  role   = aws_iam_role.lambda_auth_guard.id
-  policy = data.aws_iam_policy_document.lambda_auth_guard_permissions.json
-}
-
-resource "aws_cloudwatch_log_group" "lambda_auth_guard" {
-  name              = "/aws/lambda/cashight-auth-guard"
-  retention_in_days = 30
-}
-
-resource "aws_lambda_function" "auth_guard" {
-  function_name    = "cashight-auth-guard"
-  role             = aws_iam_role.lambda_auth_guard.arn
-  handler          = "index.handler"
-  runtime          = "nodejs22.x"
-  timeout          = 30
-  memory_size      = 256
-  publish          = true
-  filename         = data.archive_file.placeholder.output_path
-  source_code_hash = data.archive_file.placeholder.output_base64sha256
-
-  environment {
-    variables = {
-      TABLE_NAME    = aws_dynamodb_table.cashight.name
-      ALLOWED_EMAIL = var.allowed_email
-    }
-  }
-
-  tracing_config {
-    mode = "Active"
-  }
-
-  lifecycle {
-    ignore_changes = [filename, source_code_hash]
-  }
-
-  depends_on = [aws_cloudwatch_log_group.lambda_auth_guard]
-}
-
-resource "aws_lambda_alias" "auth_guard_live" {
-  name             = "live"
-  function_name    = aws_lambda_function.auth_guard.function_name
-  function_version = aws_lambda_function.auth_guard.version
-
-  lifecycle {
-    ignore_changes = [function_version]
-  }
-}
-
 # ── session-capabilities-api ─────────────────────────────────────────────────
 
 resource "aws_iam_role" "lambda_session_capabilities_api" {
@@ -175,7 +77,7 @@ data "aws_iam_policy_document" "lambda_session_capabilities_api_permissions" {
     sid       = "ReadAuthorizationRecord"
     effect    = "Allow"
     actions   = ["dynamodb:GetItem"]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
 }
 
@@ -203,7 +105,7 @@ resource "aws_lambda_function" "session_capabilities_api" {
 
   environment {
     variables = {
-      TABLE_NAME                   = aws_dynamodb_table.cashight.name
+      TABLE_NAME                   = local.shared.table_name
       ENABLE_LEGACY_AUTHZ_FALLBACK = tostring(var.enable_legacy_authz_fallback)
     }
   }
@@ -302,7 +204,7 @@ data "aws_iam_policy_document" "lambda_cost_explorer_api_permissions" {
       "dynamodb:Query",
       "dynamodb:TransactWriteItems",
     ]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
 
   statement {
@@ -345,7 +247,7 @@ resource "aws_lambda_function" "cost_explorer_api" {
 
   environment {
     variables = {
-      TABLE_NAME                   = aws_dynamodb_table.cashight.name
+      TABLE_NAME                   = local.shared.table_name
       EXPORT_BUCKET                = aws_s3_bucket.cost_exports.bucket
       GRANULAR_DATA_ENABLED        = tostring(var.enable_cost_explorer_granular_data)
       ENABLE_LEGACY_AUTHZ_FALLBACK = tostring(var.enable_legacy_authz_fallback)
@@ -411,7 +313,7 @@ data "aws_iam_policy_document" "lambda_uploads_api_permissions" {
     sid       = "DynamoDBAccess"
     effect    = "Allow"
     actions   = ["dynamodb:PutItem", "dynamodb:GetItem"]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
 }
 
@@ -439,7 +341,7 @@ resource "aws_lambda_function" "uploads_api" {
 
   environment {
     variables = {
-      TABLE_NAME                   = aws_dynamodb_table.cashight.name
+      TABLE_NAME                   = local.shared.table_name
       UPLOAD_BUCKET                = aws_s3_bucket.uploads.bucket
       ENABLE_LEGACY_AUTHZ_FALLBACK = tostring(var.enable_legacy_authz_fallback)
     }
@@ -490,7 +392,7 @@ data "aws_iam_policy_document" "lambda_upload_status_api_permissions" {
     sid       = "DynamoDBAccess"
     effect    = "Allow"
     actions   = ["dynamodb:GetItem"]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
 }
 
@@ -518,7 +420,7 @@ resource "aws_lambda_function" "upload_status_api" {
 
   environment {
     variables = {
-      TABLE_NAME                       = aws_dynamodb_table.cashight.name
+      TABLE_NAME                       = local.shared.table_name
       ENABLE_LEGACY_AUTHZ_FALLBACK     = tostring(var.enable_legacy_authz_fallback)
       ENABLE_LEGACY_WORKSPACE_FALLBACK = tostring(var.enable_legacy_workspace_fallback)
     }
@@ -575,7 +477,7 @@ data "aws_iam_policy_document" "lambda_parser_worker_permissions" {
     sid       = "S3ReadWriteStatements"
     effect    = "Allow"
     actions   = ["s3:PutObject", "s3:GetObject", "s3:HeadObject"]
-    resources = ["${aws_s3_bucket.statements.arn}/users/*"]
+    resources = ["${local.shared.statements_bucket_arn}/users/*"]
   }
   statement {
     sid    = "DynamoDBAccess"
@@ -586,13 +488,13 @@ data "aws_iam_policy_document" "lambda_parser_worker_permissions" {
       "dynamodb:UpdateItem",
       "dynamodb:DeleteItem",
     ]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
   statement {
     sid       = "GetPdfPassword"
     effect    = "Allow"
     actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.pdf_password.arn]
+    resources = [local.shared.pdf_password_parameter_arn]
   }
   statement {
     sid    = "SQSConsume"
@@ -636,10 +538,10 @@ resource "aws_lambda_function" "parser_worker" {
 
   environment {
     variables = {
-      TABLE_NAME                       = aws_dynamodb_table.cashight.name
+      TABLE_NAME                       = local.shared.table_name
       UPLOAD_BUCKET                    = aws_s3_bucket.uploads.bucket
-      STATEMENTS_BUCKET                = aws_s3_bucket.statements.bucket
-      PDF_PASSWORD_PARAM               = aws_ssm_parameter.pdf_password.name
+      STATEMENTS_BUCKET                = local.shared.statements_bucket_name
+      PDF_PASSWORD_PARAM               = local.shared.pdf_password_parameter_name
       ENABLE_LEGACY_WORKSPACE_FALLBACK = tostring(var.enable_legacy_workspace_fallback)
     }
   }
@@ -699,13 +601,13 @@ data "aws_iam_policy_document" "lambda_statements_api_permissions" {
     sid       = "S3ReadDeleteStatements"
     effect    = "Allow"
     actions   = ["s3:GetObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.statements.arn}/users/*"]
+    resources = ["${local.shared.statements_bucket_arn}/users/*"]
   }
   statement {
     sid       = "DynamoDBAccess"
     effect    = "Allow"
     actions   = ["dynamodb:Query", "dynamodb:GetItem", "dynamodb:DeleteItem"]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
 }
 
@@ -733,8 +635,8 @@ resource "aws_lambda_function" "statements_api" {
 
   environment {
     variables = {
-      TABLE_NAME                       = aws_dynamodb_table.cashight.name
-      STATEMENTS_BUCKET                = aws_s3_bucket.statements.bucket
+      TABLE_NAME                       = local.shared.table_name
+      STATEMENTS_BUCKET                = local.shared.statements_bucket_name
       ENABLE_LEGACY_AUTHZ_FALLBACK     = tostring(var.enable_legacy_authz_fallback)
       ENABLE_LEGACY_WORKSPACE_FALLBACK = tostring(var.enable_legacy_workspace_fallback)
     }
@@ -785,13 +687,13 @@ data "aws_iam_policy_document" "lambda_dashboard_api_permissions" {
     sid       = "S3ReadStatements"
     effect    = "Allow"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.statements.arn}/users/*"]
+    resources = ["${local.shared.statements_bucket_arn}/users/*"]
   }
   statement {
     sid       = "DynamoDBAccess"
     effect    = "Allow"
     actions   = ["dynamodb:Query", "dynamodb:GetItem"]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
 }
 
@@ -819,8 +721,8 @@ resource "aws_lambda_function" "dashboard_api" {
 
   environment {
     variables = {
-      TABLE_NAME                       = aws_dynamodb_table.cashight.name
-      STATEMENTS_BUCKET                = aws_s3_bucket.statements.bucket
+      TABLE_NAME                       = local.shared.table_name
+      STATEMENTS_BUCKET                = local.shared.statements_bucket_name
       ENABLE_LEGACY_AUTHZ_FALLBACK     = tostring(var.enable_legacy_authz_fallback)
       ENABLE_LEGACY_WORKSPACE_FALLBACK = tostring(var.enable_legacy_workspace_fallback)
     }
@@ -871,19 +773,19 @@ data "aws_iam_policy_document" "lambda_summary_api_permissions" {
     sid       = "S3ReadStatements"
     effect    = "Allow"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.statements.arn}/users/*"]
+    resources = ["${local.shared.statements_bucket_arn}/users/*"]
   }
   statement {
     sid       = "DynamoDBAccess"
     effect    = "Allow"
     actions   = ["dynamodb:GetItem"]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
   statement {
     sid       = "GetGeminiKey"
     effect    = "Allow"
     actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.gemini_api_key.arn]
+    resources = [local.shared.gemini_parameter_arn]
   }
 }
 
@@ -912,9 +814,9 @@ resource "aws_lambda_function" "summary_api" {
 
   environment {
     variables = {
-      TABLE_NAME                   = aws_dynamodb_table.cashight.name
-      STATEMENTS_BUCKET            = aws_s3_bucket.statements.bucket
-      GEMINI_PARAM                 = aws_ssm_parameter.gemini_api_key.name
+      TABLE_NAME                   = local.shared.table_name
+      STATEMENTS_BUCKET            = local.shared.statements_bucket_name
+      GEMINI_PARAM                 = local.shared.gemini_parameter_name
       ENABLE_LEGACY_AUTHZ_FALLBACK = tostring(var.enable_legacy_authz_fallback)
     }
   }
@@ -970,7 +872,7 @@ data "aws_iam_policy_document" "lambda_aws_invoices_api_permissions" {
     sid       = "S3ReadDeleteInvoices"
     effect    = "Allow"
     actions   = ["s3:GetObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.statements.arn}/users/*/aws-invoices/*"]
+    resources = ["${local.shared.statements_bucket_arn}/users/*/aws-invoices/*"]
   }
   statement {
     sid    = "DynamoDBInvoiceAccess"
@@ -982,7 +884,7 @@ data "aws_iam_policy_document" "lambda_aws_invoices_api_permissions" {
       "dynamodb:UpdateItem",
       "dynamodb:DeleteItem",
     ]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
 }
 
@@ -1010,9 +912,9 @@ resource "aws_lambda_function" "aws_invoices_api" {
 
   environment {
     variables = {
-      TABLE_NAME        = aws_dynamodb_table.cashight.name
+      TABLE_NAME        = local.shared.table_name
       UPLOAD_BUCKET     = aws_s3_bucket.uploads.bucket
-      STATEMENTS_BUCKET = aws_s3_bucket.statements.bucket
+      STATEMENTS_BUCKET = local.shared.statements_bucket_name
     }
   }
 
@@ -1067,7 +969,7 @@ data "aws_iam_policy_document" "lambda_invoice_parser_worker_permissions" {
     sid       = "S3ReadWriteInvoices"
     effect    = "Allow"
     actions   = ["s3:GetObject", "s3:PutObject"]
-    resources = ["${aws_s3_bucket.statements.arn}/users/*/aws-invoices/*"]
+    resources = ["${local.shared.statements_bucket_arn}/users/*/aws-invoices/*"]
   }
   # Month-conflict detection reads the destination invoice, which does not exist
   # on the first upload of a month. Without ListBucket, S3 answers that missing
@@ -1079,7 +981,7 @@ data "aws_iam_policy_document" "lambda_invoice_parser_worker_permissions" {
     sid       = "S3ListStatementsBucket"
     effect    = "Allow"
     actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.statements.arn]
+    resources = [local.shared.statements_bucket_arn]
   }
   statement {
     sid    = "DynamoDBInvoiceAccess"
@@ -1089,7 +991,7 @@ data "aws_iam_policy_document" "lambda_invoice_parser_worker_permissions" {
       "dynamodb:PutItem",
       "dynamodb:UpdateItem",
     ]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
   statement {
     sid    = "SQSConsumeInvoiceQueue"
@@ -1133,9 +1035,9 @@ resource "aws_lambda_function" "invoice_parser_worker" {
 
   environment {
     variables = {
-      TABLE_NAME        = aws_dynamodb_table.cashight.name
+      TABLE_NAME        = local.shared.table_name
       UPLOAD_BUCKET     = aws_s3_bucket.uploads.bucket
-      STATEMENTS_BUCKET = aws_s3_bucket.statements.bucket
+      STATEMENTS_BUCKET = local.shared.statements_bucket_name
     }
   }
 
@@ -1192,19 +1094,19 @@ data "aws_iam_policy_document" "lambda_aws_invoice_summary_api_permissions" {
     sid       = "S3ReadInvoices"
     effect    = "Allow"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.statements.arn}/users/*/aws-invoices/*"]
+    resources = ["${local.shared.statements_bucket_arn}/users/*/aws-invoices/*"]
   }
   statement {
     sid       = "DynamoDBInvoiceRead"
     effect    = "Allow"
     actions   = ["dynamodb:GetItem", "dynamodb:Query"]
-    resources = [aws_dynamodb_table.cashight.arn]
+    resources = [local.shared.table_arn]
   }
   statement {
     sid       = "GetGeminiKey"
     effect    = "Allow"
     actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.gemini_api_key.arn]
+    resources = [local.shared.gemini_parameter_arn]
   }
 }
 
@@ -1232,9 +1134,9 @@ resource "aws_lambda_function" "aws_invoice_summary_api" {
 
   environment {
     variables = {
-      TABLE_NAME        = aws_dynamodb_table.cashight.name
-      STATEMENTS_BUCKET = aws_s3_bucket.statements.bucket
-      GEMINI_PARAM      = aws_ssm_parameter.gemini_api_key.name
+      TABLE_NAME        = local.shared.table_name
+      STATEMENTS_BUCKET = local.shared.statements_bucket_name
+      GEMINI_PARAM      = local.shared.gemini_parameter_name
     }
   }
 
@@ -1260,17 +1162,6 @@ resource "aws_lambda_alias" "aws_invoice_summary_api_live" {
 }
 
 # ── Lambda invoke permissions ─────────────────────────────────────────────────
-
-# Cognito may invoke auth-guard (e.g. pre-token-generation or post-authentication
-# triggers). The Cognito pool ARN is known at this point.
-resource "aws_lambda_permission" "cognito_auth_guard" {
-  statement_id  = "AllowCognito"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.auth_guard.function_name
-  qualifier     = aws_lambda_alias.auth_guard_live.name
-  principal     = "cognito-idp.amazonaws.com"
-  source_arn    = aws_cognito_user_pool.users.arn
-}
 
 # API Gateway invoke permissions for the API functions are
 # added in Task 12 once aws_apigatewayv2_api.cashight is provisioned and its

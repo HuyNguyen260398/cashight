@@ -105,7 +105,7 @@ data "aws_iam_policy_document" "lambda_deploy" {
     sid       = "ReadSmokeClientSecret"
     effect    = "Allow"
     actions   = ["cognito-idp:DescribeUserPoolClient"]
-    resources = [aws_cognito_user_pool.users.arn]
+    resources = [local.shared.cognito_user_pool_arn]
   }
 }
 
@@ -164,8 +164,8 @@ data "aws_iam_policy_document" "terraform_state_read" {
       "s3:ListBucket",
     ]
     resources = [
-      aws_s3_bucket.tfstate.arn,
-      "${aws_s3_bucket.tfstate.arn}/*",
+      local.shared.tfstate_bucket_arn,
+      "${local.shared.tfstate_bucket_arn}/*",
     ]
   }
 
@@ -177,7 +177,7 @@ data "aws_iam_policy_document" "terraform_state_read" {
       "kms:DescribeKey",
       "kms:GenerateDataKey",
     ]
-    resources = [aws_kms_key.tfstate.arn]
+    resources = [local.shared.tfstate_kms_key_arn]
   }
 }
 
@@ -209,41 +209,6 @@ resource "aws_iam_role_policy" "terraform_state_read" {
 # If tighter scoping is wanted later, split this into a read-only plan role and
 # an admin apply role, and give the plan job the read-only one.
 
-data "aws_iam_policy_document" "github_infra_trust" {
-  statement {
-    effect  = "Allow"
-    actions = ["sts:AssumeRoleWithWebIdentity"]
-    principals {
-      type        = "Federated"
-      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
-    }
-    condition {
-      test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:aud"
-      values   = ["sts.amazonaws.com"]
-    }
-    # Environment-scoped only — deliberately narrower than the deploy role, which
-    # also admits refs/heads/main.
-    condition {
-      test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:environment:infrastructure"]
-    }
-  }
-}
-
-resource "aws_iam_role" "github_infra" {
-  name                 = "${var.project_name}-github-infra"
-  description          = "Terraform plan/apply from GitHub Actions. Admin-equivalent; gated by the infrastructure environment."
-  assume_role_policy   = data.aws_iam_policy_document.github_infra_trust.json
-  max_session_duration = 3600
-}
-
-resource "aws_iam_role_policy_attachment" "github_infra_admin" {
-  role       = aws_iam_role.github_infra.name
-  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
-}
-
 # ── Outputs ───────────────────────────────────────────────────────────────────
 
 output "github_deploy_role_arn" {
@@ -252,6 +217,6 @@ output "github_deploy_role_arn" {
 }
 
 output "github_infra_role_arn" {
-  value       = aws_iam_role.github_infra.arn
+  value       = local.shared.github_infra_role_arn
   description = "Set as the AWS_INFRA_ROLE_ARN GitHub Actions variable."
 }

@@ -14,6 +14,7 @@ expect() { # <want-exit> <want-output-substring|-> <mode> <fixture>
 }
 expect 0 - move move-ok.json
 expect 1 'FAIL: aws_dynamodb_table.cashight ["update"]' move move-update.json
+expect 0 - move move-sensitive-only.json
 expect 0 - retire retire-ok.json
 expect 1 'FAIL: aws_dynamodb_table.cashight ["delete"]' retire retire-table.json
 expect 2 - other move-ok.json
