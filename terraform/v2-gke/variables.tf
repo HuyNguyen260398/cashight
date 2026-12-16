@@ -39,7 +39,7 @@ variable "dns_live" {
 }
 
 variable "github_repository" {
-  description = "The only GitHub repository whose release branches may deploy (WIF condition and AWS CI role trust)."
+  description = "The only GitHub repository whose main branch may deploy (WIF condition and AWS CI role trust)."
   type        = string
   default     = "HuyNguyen260398/cashight"
 }

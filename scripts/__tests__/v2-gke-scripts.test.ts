@@ -417,7 +417,7 @@ exit 0`,
     const steps = [
       at((l) => l.includes('certificate-manager certificates describe cashight-v2-gke-api')),
       at((l) => l.startsWith('curl') && l.includes(`api.cashight-gcp.nghuy.link:443:${STATIC_IP}:443`) && l.includes('/health')),
-      at((l) => l.startsWith('gh run list') && l.includes('--branch cashight-gke')),
+      at((l) => l.startsWith('gh run list') && l.includes('--branch main')),
       at((l) => l.includes('s3api head-object') && l.includes('--key index.html')),
       at((l) => l.includes('describe-user-pool-client') && l.includes('--client-id gcpclient')),
       at((l) => l.includes('route53 list-resource-record-sets')),

@@ -6,7 +6,7 @@ name: Platform CI
 # applies them, so no AWS credentials are needed.
 on:
   pull_request:
-    branches: [main, cashight-v2, cashight-gke]
+    branches: [main]
     paths:
       - 'terraform/platform/**'
       - 'terraform/platform-base/**'

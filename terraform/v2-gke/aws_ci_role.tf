@@ -10,9 +10,8 @@ data "aws_iam_openid_connect_provider" "github" {
 }
 
 locals {
-  # cashight-gke while releases move to main, then main only (main-domain plan
-  # Tasks 4 and 6).
-  github_ci_subjects = [for branch in ["cashight-gke", "main"] : "repo:${var.github_repository}:ref:refs/heads/${branch}"]
+  # main only: the release branch (main-domain plan Task 6).
+  github_ci_subjects = ["repo:${var.github_repository}:ref:refs/heads/main"]
   user_pool_arn      = "arn:aws:cognito-idp:${var.aws_region}:${local.account_id}:userpool/${local.user_pool_id}"
   # The two cashight-gcp workers and the shared auth guard (terraform/shared),
   # the Cognito pool's trigger, whose releases moved here from v1.

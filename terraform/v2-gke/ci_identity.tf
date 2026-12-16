@@ -1,8 +1,7 @@
 # Keyless CI identity on Google: GitHub's OIDC token is exchanged through
 # Workload Identity Federation for the cashight-v2-gke-ci service account. No
 # service account key exists. The provider accepts only this repository's
-# release branches: cashight-gke while releases move to main, then main only
-# (main-domain plan Tasks 4 and 6).
+# main branch, the release branch (main-domain plan Task 6).
 
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "github"
@@ -13,10 +12,10 @@ resource "google_iam_workload_identity_pool" "github" {
 }
 
 resource "google_iam_workload_identity_pool_provider" "cashight" {
-  #checkov:skip=CKV_GCP_125:The condition pins assertion.repository and assertion.ref exactly (this repository's release branches), which is what a pinned assertion.sub would assert; the check only recognises the sub form. The exact string is a plan Global Constraint and is pinned by terraform test.
+  #checkov:skip=CKV_GCP_125:The condition pins assertion.repository and assertion.ref exactly (this repository's main branch), which is what a pinned assertion.sub would assert; the check only recognises the sub form. The exact string is a plan Global Constraint and is pinned by terraform test.
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "cashight"
-  display_name                       = "cashight (cashight-gke)"
+  display_name                       = "cashight (main)"
 
   attribute_mapping = {
     "google.subject"       = "assertion.sub"
@@ -24,7 +23,7 @@ resource "google_iam_workload_identity_pool_provider" "cashight" {
     "attribute.ref"        = "assertion.ref"
   }
 
-  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref in ['refs/heads/cashight-gke', 'refs/heads/main']"
+  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -39,7 +38,7 @@ resource "google_service_account" "ci" {
 }
 
 # Only principals from this repository (and, through the provider's
-# condition, only its release branches) may impersonate the account.
+# condition, only its main branch) may impersonate the account.
 resource "google_service_account_iam_member" "ci_workload_identity" {
   service_account_id = google_service_account.ci.name
   role               = "roles/iam.workloadIdentityUser"

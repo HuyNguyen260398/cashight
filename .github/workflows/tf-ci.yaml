@@ -2,7 +2,7 @@ name: Terraform CI
 
 on:
   pull_request:
-    branches: [main, cashight-v2, cashight-gke]
+    branches: [main]
     paths:
       - 'terraform/**'
       - '.github/workflows/tf-ci.yaml'

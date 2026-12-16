@@ -695,8 +695,8 @@ run "wif_accepts_only_the_release_branches" {
   command = plan
 
   assert {
-    condition     = google_iam_workload_identity_pool_provider.cashight.attribute_condition == "assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref in ['refs/heads/cashight-gke', 'refs/heads/main']"
-    error_message = "WIF accepts only this repository's cashight-gke and main branches (main-domain plan Task 4)"
+    condition     = google_iam_workload_identity_pool_provider.cashight.attribute_condition == "assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref == 'refs/heads/main'"
+    error_message = "WIF accepts only this repository's main branch (main-domain plan Task 6)"
   }
 
   assert {
@@ -829,10 +829,10 @@ run "aws_ci_role_trust" {
     condition = toset([
       for c in data.aws_iam_policy_document.github_ci_trust.statement[0].condition : { test = c.test, variable = c.variable, values = c.values }
       ]) == toset([
-      { test = "StringEquals", variable = "token.actions.githubusercontent.com:sub", values = tolist(["repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-gke", "repo:HuyNguyen260398/cashight:ref:refs/heads/main"]) },
+      { test = "StringEquals", variable = "token.actions.githubusercontent.com:sub", values = tolist(["repo:HuyNguyen260398/cashight:ref:refs/heads/main"]) },
       { test = "StringEquals", variable = "token.actions.githubusercontent.com:aud", values = tolist(["sts.amazonaws.com"]) },
     ])
-    error_message = "the role trusts exactly the cashight-gke and main branches of this repository"
+    error_message = "the role trusts exactly the main branch of this repository"
   }
 }
 
