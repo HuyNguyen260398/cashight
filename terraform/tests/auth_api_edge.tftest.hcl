@@ -507,7 +507,7 @@ run "cost_explorer_routes_validate_and_share_one_alias" {
         "/aws/cost-explorer/reports"            = "'GET,POST,OPTIONS'"
         "/aws/cost-explorer/reports/{reportId}" = "'DELETE,OPTIONS'"
       } : yamldecode(aws_api_gateway_rest_api.cashight.body).paths[route].options["x-amazon-apigateway-integration"].responses.default.responseParameters["method.response.header.Access-Control-Allow-Methods"] == methods &&
-      yamldecode(aws_api_gateway_rest_api.cashight.body).paths[route].options["x-amazon-apigateway-integration"].responses.default.responseParameters["method.response.header.Access-Control-Allow-Origin"] == "'https://cashight.nghuy.link'"
+      yamldecode(aws_api_gateway_rest_api.cashight.body).paths[route].options["x-amazon-apigateway-integration"].responses.default.responseParameters["method.response.header.Access-Control-Allow-Origin"] == "'https://cashight-old.nghuy.link'"
     ])
     error_message = "Every Cost Explorer preflight must expose only its route methods to the production origin"
   }
@@ -557,7 +557,7 @@ run "legacy_flags_reach_only_compatibility_consumers" {
 # ── Smoke-test machine client ────────────────────────────────────────────────
 
 
-# ── v1's -old names (main-domain plan Task 7, PR A) ──────────────────────────
+# ── v1's -old names (main-domain plan Task 7, PRs A and B) ──────────────────────────
 # cashight-old.nghuy.link and api.cashight-old.nghuy.link are added alongside
 # the current names, so v1 keeps working while its build moves over (PR B).
 
@@ -625,18 +625,23 @@ run "v1_origin_is_one_value_everywhere" {
         aws_lambda_function.summary_api,
         aws_lambda_function.aws_invoices_api,
         aws_lambda_function.aws_invoice_summary_api,
-      ] : fn.environment[0].variables["ALLOWED_ORIGIN"] == "https://cashight.nghuy.link"
+      ] : fn.environment[0].variables["ALLOWED_ORIGIN"] == "https://cashight-old.nghuy.link"
     ])
     error_message = "every API Lambda sets ALLOWED_ORIGIN to v1's origin"
   }
 
   assert {
-    condition     = strcontains(aws_api_gateway_rest_api.cashight.body, "- \"https://cashight.nghuy.link\"") && !strcontains(aws_api_gateway_rest_api.cashight.body, "cashight-old")
+    condition     = strcontains(aws_api_gateway_rest_api.cashight.body, "- \"https://cashight-old.nghuy.link\"") && !strcontains(aws_api_gateway_rest_api.cashight.body, "'https://cashight.nghuy.link'")
     error_message = "the OpenAPI CORS origin is v1's origin"
   }
 
   assert {
-    condition     = contains(tolist(aws_s3_bucket_cors_configuration.uploads.cors_rule)[0].allowed_origins, "https://cashight.nghuy.link") && tolist(aws_s3_bucket_cors_configuration.cost_exports.cors_rule)[0].allowed_origins == toset(["https://cashight.nghuy.link"])
+    condition     = contains(tolist(aws_s3_bucket_cors_configuration.uploads.cors_rule)[0].allowed_origins, "https://cashight-old.nghuy.link") && !contains(tolist(aws_s3_bucket_cors_configuration.uploads.cors_rule)[0].allowed_origins, "https://cashight.nghuy.link") && tolist(aws_s3_bucket_cors_configuration.cost_exports.cors_rule)[0].allowed_origins == toset(["https://cashight-old.nghuy.link"])
     error_message = "bucket CORS allows v1's origin"
+  }
+
+  assert {
+    condition     = strcontains(aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].content_security_policy[0].content_security_policy, "https://api.cashight-old.nghuy.link") && !strcontains(aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].content_security_policy[0].content_security_policy, "https://api.cashight.nghuy.link")
+    error_message = "the CSP lets v1's web app call only v1's API name"
   }
 }

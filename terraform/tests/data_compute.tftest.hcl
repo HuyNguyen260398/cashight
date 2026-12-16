@@ -389,7 +389,7 @@ run "cost_exports_cors_is_exact" {
   assert {
     condition = length(aws_s3_bucket_cors_configuration.cost_exports.cors_rule) == 1 && alltrue([
       for rule in aws_s3_bucket_cors_configuration.cost_exports.cors_rule :
-      toset(rule.allowed_origins) == toset(["https://cashight.nghuy.link"])
+      toset(rule.allowed_origins) == toset(["https://cashight-old.nghuy.link"])
     ])
     error_message = "Cost export CORS must allow only the production app origin"
   }
