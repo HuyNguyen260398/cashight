@@ -108,6 +108,7 @@ resource "aws_lambda_function" "session_capabilities_api" {
 
   environment {
     variables = {
+      ALLOWED_ORIGIN               = local.v1_origin
       TABLE_NAME                   = local.shared.table_name
       ENABLE_LEGACY_AUTHZ_FALLBACK = tostring(var.enable_legacy_authz_fallback)
     }
@@ -250,6 +251,7 @@ resource "aws_lambda_function" "cost_explorer_api" {
 
   environment {
     variables = {
+      ALLOWED_ORIGIN               = local.v1_origin
       TABLE_NAME                   = local.shared.table_name
       EXPORT_BUCKET                = aws_s3_bucket.cost_exports.bucket
       GRANULAR_DATA_ENABLED        = tostring(var.enable_cost_explorer_granular_data)
@@ -344,6 +346,7 @@ resource "aws_lambda_function" "uploads_api" {
 
   environment {
     variables = {
+      ALLOWED_ORIGIN               = local.v1_origin
       TABLE_NAME                   = local.shared.table_name
       UPLOAD_BUCKET                = aws_s3_bucket.uploads.bucket
       ENABLE_LEGACY_AUTHZ_FALLBACK = tostring(var.enable_legacy_authz_fallback)
@@ -423,6 +426,7 @@ resource "aws_lambda_function" "upload_status_api" {
 
   environment {
     variables = {
+      ALLOWED_ORIGIN                   = local.v1_origin
       TABLE_NAME                       = local.shared.table_name
       ENABLE_LEGACY_AUTHZ_FALLBACK     = tostring(var.enable_legacy_authz_fallback)
       ENABLE_LEGACY_WORKSPACE_FALLBACK = tostring(var.enable_legacy_workspace_fallback)
@@ -638,6 +642,7 @@ resource "aws_lambda_function" "statements_api" {
 
   environment {
     variables = {
+      ALLOWED_ORIGIN                   = local.v1_origin
       TABLE_NAME                       = local.shared.table_name
       STATEMENTS_BUCKET                = local.shared.statements_bucket_name
       ENABLE_LEGACY_AUTHZ_FALLBACK     = tostring(var.enable_legacy_authz_fallback)
@@ -724,6 +729,7 @@ resource "aws_lambda_function" "dashboard_api" {
 
   environment {
     variables = {
+      ALLOWED_ORIGIN                   = local.v1_origin
       TABLE_NAME                       = local.shared.table_name
       STATEMENTS_BUCKET                = local.shared.statements_bucket_name
       ENABLE_LEGACY_AUTHZ_FALLBACK     = tostring(var.enable_legacy_authz_fallback)
@@ -817,6 +823,7 @@ resource "aws_lambda_function" "summary_api" {
 
   environment {
     variables = {
+      ALLOWED_ORIGIN               = local.v1_origin
       TABLE_NAME                   = local.shared.table_name
       STATEMENTS_BUCKET            = local.shared.statements_bucket_name
       GEMINI_PARAM                 = local.shared.gemini_parameter_name
@@ -915,6 +922,7 @@ resource "aws_lambda_function" "aws_invoices_api" {
 
   environment {
     variables = {
+      ALLOWED_ORIGIN    = local.v1_origin
       TABLE_NAME        = local.shared.table_name
       UPLOAD_BUCKET     = aws_s3_bucket.uploads.bucket
       STATEMENTS_BUCKET = local.shared.statements_bucket_name
@@ -1137,6 +1145,7 @@ resource "aws_lambda_function" "aws_invoice_summary_api" {
 
   environment {
     variables = {
+      ALLOWED_ORIGIN    = local.v1_origin
       TABLE_NAME        = local.shared.table_name
       STATEMENTS_BUCKET = local.shared.statements_bucket_name
       GEMINI_PARAM      = local.shared.gemini_parameter_name

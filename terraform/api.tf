@@ -5,6 +5,7 @@
 locals {
   api_template_vars = {
     region                       = var.region
+    allowed_origin               = local.v1_origin
     user_pool_arn                = local.shared.cognito_user_pool_arn
     session_capabilities_api_arn = aws_lambda_alias.session_capabilities_api_live.arn
     cost_explorer_api_arn        = aws_lambda_alias.cost_explorer_api_live.arn
@@ -140,6 +141,36 @@ resource "aws_route53_record" "api" {
   alias {
     name                   = aws_api_gateway_domain_name.api.regional_domain_name
     zone_id                = aws_api_gateway_domain_name.api.regional_zone_id
+    evaluate_target_health = false
+  }
+}
+
+# v1's -old API name (main-domain plan Task 7), on the same stage.
+resource "aws_api_gateway_domain_name" "api_old" {
+  domain_name              = "api.cashight-old.nghuy.link"
+  regional_certificate_arn = aws_acm_certificate_validation.api_old.certificate_arn
+
+  endpoint_configuration {
+    types = ["REGIONAL"]
+  }
+
+  tags = { Project = var.project_name }
+}
+
+resource "aws_api_gateway_base_path_mapping" "api_old" {
+  api_id      = aws_api_gateway_rest_api.cashight.id
+  stage_name  = aws_api_gateway_stage.prod.stage_name
+  domain_name = aws_api_gateway_domain_name.api_old.domain_name
+}
+
+resource "aws_route53_record" "api_old" {
+  zone_id = data.aws_route53_zone.nghuy_link.zone_id
+  name    = "api.cashight-old.nghuy.link"
+  type    = "A"
+
+  alias {
+    name                   = aws_api_gateway_domain_name.api_old.regional_domain_name
+    zone_id                = aws_api_gateway_domain_name.api_old.regional_zone_id
     evaluate_target_health = false
   }
 }

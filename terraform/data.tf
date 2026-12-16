@@ -56,7 +56,7 @@ resource "aws_s3_bucket_cors_configuration" "uploads" {
     allowed_headers = ["*"]
     allowed_methods = ["PUT"]
     allowed_origins = [
-      "https://cashight.nghuy.link",
+      local.v1_origin,
       "https://next.cashight.nghuy.link",
       "http://localhost:3000",
     ]
@@ -176,7 +176,7 @@ resource "aws_s3_bucket_cors_configuration" "cost_exports" {
   cors_rule {
     allowed_headers = ["*"]
     allowed_methods = ["GET"]
-    allowed_origins = ["https://cashight.nghuy.link"]
+    allowed_origins = [local.v1_origin]
     expose_headers  = ["ETag"]
     max_age_seconds = 300
   }

@@ -556,3 +556,87 @@ run "legacy_flags_reach_only_compatibility_consumers" {
 
 # ── Smoke-test machine client ────────────────────────────────────────────────
 
+
+# ── v1's -old names (main-domain plan Task 7, PR A) ──────────────────────────
+# cashight-old.nghuy.link and api.cashight-old.nghuy.link are added alongside
+# the current names, so v1 keeps working while its build moves over (PR B).
+
+run "v1_old_names_alongside_current" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for n in ["next.cashight.nghuy.link", "cashight-old.nghuy.link"] : contains(aws_acm_certificate.frontend.subject_alternative_names, n)]) && aws_acm_certificate.frontend.domain_name == "cashight.nghuy.link"
+    error_message = "the CloudFront certificate covers cashight-old.nghuy.link next to the current names"
+  }
+
+  assert {
+    condition     = toset(aws_cloudfront_distribution.frontend.aliases) == toset(["cashight.nghuy.link", "next.cashight.nghuy.link", "cashight-old.nghuy.link"])
+    error_message = "CloudFront answers on cashight-old.nghuy.link next to the current names"
+  }
+
+  assert {
+    condition     = aws_route53_record.frontend_old.name == "cashight-old.nghuy.link" && aws_route53_record.frontend_old.type == "A"
+    error_message = "cashight-old.nghuy.link points at CloudFront"
+  }
+
+  assert {
+    condition     = aws_acm_certificate.api_old.domain_name == "api.cashight-old.nghuy.link"
+    error_message = "a regional certificate for api.cashight-old.nghuy.link"
+  }
+
+  assert {
+    condition     = aws_api_gateway_domain_name.api_old.domain_name == "api.cashight-old.nghuy.link" && aws_api_gateway_domain_name.api.domain_name == "api.cashight.nghuy.link"
+    error_message = "API Gateway answers on api.cashight-old.nghuy.link and still on api.cashight.nghuy.link"
+  }
+
+  assert {
+    condition     = aws_route53_record.api_old.name == "api.cashight-old.nghuy.link" && aws_route53_record.api_old.type == "A"
+    error_message = "api.cashight-old.nghuy.link points at the API's regional domain"
+  }
+
+  assert {
+    condition = alltrue([
+      for url in [
+        "https://cashight.nghuy.link/auth/callback/",
+        "https://cashight-old.nghuy.link/auth/callback/",
+      ] : contains(aws_cognito_user_pool_client.spa.callback_urls, url)
+      ]) && alltrue([
+      for url in [
+        "https://cashight.nghuy.link/signin/",
+        "https://cashight-old.nghuy.link/signin/",
+      ] : contains(aws_cognito_user_pool_client.spa.logout_urls, url)
+    ])
+    error_message = "the spa client accepts both v1 hostnames for sign-in and sign-out"
+  }
+}
+
+run "v1_origin_is_one_value_everywhere" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for fn in [
+        aws_lambda_function.session_capabilities_api,
+        aws_lambda_function.cost_explorer_api,
+        aws_lambda_function.uploads_api,
+        aws_lambda_function.upload_status_api,
+        aws_lambda_function.statements_api,
+        aws_lambda_function.dashboard_api,
+        aws_lambda_function.summary_api,
+        aws_lambda_function.aws_invoices_api,
+        aws_lambda_function.aws_invoice_summary_api,
+      ] : fn.environment[0].variables["ALLOWED_ORIGIN"] == "https://cashight.nghuy.link"
+    ])
+    error_message = "every API Lambda sets ALLOWED_ORIGIN to v1's origin"
+  }
+
+  assert {
+    condition     = strcontains(aws_api_gateway_rest_api.cashight.body, "- \"https://cashight.nghuy.link\"") && !strcontains(aws_api_gateway_rest_api.cashight.body, "cashight-old")
+    error_message = "the OpenAPI CORS origin is v1's origin"
+  }
+
+  assert {
+    condition     = contains(tolist(aws_s3_bucket_cors_configuration.uploads.cors_rule)[0].allowed_origins, "https://cashight.nghuy.link") && tolist(aws_s3_bucket_cors_configuration.cost_exports.cors_rule)[0].allowed_origins == toset(["https://cashight.nghuy.link"])
+    error_message = "bucket CORS allows v1's origin"
+  }
+}
