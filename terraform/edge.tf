@@ -116,7 +116,7 @@ locals {
     "font-src 'self' data:",
     join(" ", [
       "connect-src 'self'",
-      "https://api.cashight.nghuy.link",
+      local.v1_api_origin,
       "https://cognito-idp.${var.region}.amazonaws.com",
       "https://${local.shared.cognito_domain}.auth.${var.region}.amazoncognito.com",
       "https://${aws_s3_bucket.uploads.bucket}.s3.${var.region}.amazonaws.com",
@@ -200,6 +200,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   aliases = var.cutover_dns_to_cloudfront ? [
     "cashight.nghuy.link",
     "next.cashight.nghuy.link",
+    "cashight-old.nghuy.link",
     ] : [
     "next.cashight.nghuy.link",
   ]
@@ -344,6 +345,21 @@ resource "aws_route53_record" "frontend_prod" {
 
   zone_id = data.aws_route53_zone.nghuy_link.zone_id
   name    = "cashight.nghuy.link"
+  type    = "A"
+
+  alias {
+    name                   = aws_cloudfront_distribution.frontend.domain_name
+    zone_id                = aws_cloudfront_distribution.frontend.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+# ── Route 53 — v1's -old name (cashight-old.nghuy.link → CloudFront) ──────────
+# Main-domain plan Task 7: v1 moves here before GKE takes cashight.nghuy.link.
+
+resource "aws_route53_record" "frontend_old" {
+  zone_id = data.aws_route53_zone.nghuy_link.zone_id
+  name    = "cashight-old.nghuy.link"
   type    = "A"
 
   alias {

@@ -11,7 +11,7 @@ info:
 # SEC-006: CORS is locked to exactly one allowed origin.
 x-amazon-apigateway-cors:
   allowOrigins:
-    - "https://cashight.nghuy.link"
+    - "${allowed_origin}"
   allowMethods:
     - GET
     - POST
@@ -36,17 +36,17 @@ x-amazon-apigateway-gateway-responses:
   UNAUTHORIZED:
     statusCode: 401
     responseParameters:
-      gatewayresponse.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+      gatewayresponse.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
   ACCESS_DENIED:
     statusCode: 403
     responseParameters:
-      gatewayresponse.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+      gatewayresponse.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
   DEFAULT_4XX:
     responseParameters:
-      gatewayresponse.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+      gatewayresponse.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
   DEFAULT_5XX:
     responseParameters:
-      gatewayresponse.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+      gatewayresponse.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
 
 components:
   schemas:
@@ -114,7 +114,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
             responseTemplates:
               application/json: '{"status":"ok"}'
 
@@ -163,7 +163,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -219,7 +219,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -273,7 +273,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -327,7 +327,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -381,7 +381,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -435,7 +435,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -505,7 +505,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -560,7 +560,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'DELETE,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -609,7 +609,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -690,7 +690,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,DELETE,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -737,7 +737,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -784,7 +784,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -837,7 +837,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -875,7 +875,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -921,7 +921,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -955,7 +955,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -1020,7 +1020,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,DELETE,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -1061,7 +1061,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -1097,7 +1097,7 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
 
@@ -1148,6 +1148,6 @@ paths:
           default:
             statusCode: "200"
             responseParameters:
-              method.response.header.Access-Control-Allow-Origin: "'https://cashight.nghuy.link'"
+              method.response.header.Access-Control-Allow-Origin: "'${allowed_origin}'"
               method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
               method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'"
