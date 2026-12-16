@@ -38,10 +38,6 @@ mock_provider "aws" {
   }
 }
 
-variables {
-  adopt_live_resources = false
-}
-
 run "names_are_the_live_names" {
   command = plan
 

@@ -82,9 +82,14 @@ override_resource {
 }
 
 override_data {
-  target = data.terraform_remote_state.v1
+  target = data.terraform_remote_state.shared
   values = {
-    outputs = { cognito_user_pool_id = "ap-southeast-1_TEST", statements_bucket_name = "cashight-statements" }
+    outputs = {
+      cognito_user_pool_id   = "ap-southeast-1_TEST"
+      statements_bucket_name = "cashight-statements"
+      table_name             = "cashight"
+      table_arn              = "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight"
+    }
   }
 }
 

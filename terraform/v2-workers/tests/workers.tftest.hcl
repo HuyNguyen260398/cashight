@@ -31,11 +31,16 @@ override_data {
   values = { account_id = "111122223333" }
 }
 
-# v1's outputs: its statements bucket is shared with this stack.
+# terraform/shared's outputs: the table and statements bucket v1 and this
+# stack share.
 override_data {
-  target = data.terraform_remote_state.v1
+  target = data.terraform_remote_state.shared
   values = {
-    outputs = { statements_bucket_name = "cashight-statements" }
+    outputs = {
+      statements_bucket_name = "cashight-statements"
+      table_name             = "cashight"
+      table_arn              = "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight"
+    }
   }
 }
 
