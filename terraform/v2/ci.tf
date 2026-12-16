@@ -60,7 +60,7 @@ data "aws_iam_openid_connect_provider" "github" {
 
 locals {
   github_ci_subjects = ["repo:HuyNguyen260398/cashight:ref:refs/heads/cashight-v2"]
-  user_pool_arn      = "arn:aws:cognito-idp:${var.region}:${local.account_id}:userpool/${data.terraform_remote_state.v1.outputs.cognito_user_pool_id}"
+  user_pool_arn      = "arn:aws:cognito-idp:${var.region}:${local.account_id}:userpool/${data.terraform_remote_state.shared.outputs.cognito_user_pool_id}"
 }
 
 data "aws_iam_policy_document" "github_ci_trust" {

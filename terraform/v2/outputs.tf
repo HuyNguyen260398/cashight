@@ -60,7 +60,7 @@ output "invoice_parse_queue_arn" {
 
 output "cognito_user_pool_id" {
   description = "The shared (v1) Cognito user pool, passed through for 4c."
-  value       = data.terraform_remote_state.v1.outputs.cognito_user_pool_id
+  value       = data.terraform_remote_state.shared.outputs.cognito_user_pool_id
 }
 
 output "frontend_bucket_name" {
