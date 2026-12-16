@@ -259,10 +259,10 @@ jobs:
       # get the real Cognito authority/client instead of a fake one.
       - name: Static export (production)
         env:
-          NEXT_PUBLIC_API_BASE_URL: https://api.cashight.nghuy.link
+          NEXT_PUBLIC_API_BASE_URL: https://api.cashight-old.nghuy.link
           NEXT_PUBLIC_COGNITO_AUTHORITY: ${{ vars.COGNITO_AUTHORITY }}
           NEXT_PUBLIC_COGNITO_CLIENT_ID: ${{ vars.COGNITO_SPA_CLIENT_ID }}
-          NEXT_PUBLIC_APP_ORIGIN: https://cashight.nghuy.link
+          NEXT_PUBLIC_APP_ORIGIN: https://cashight-old.nghuy.link
           NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER: ${{ vars.NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER || 'false' }}
           NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE: ${{ vars.NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE || 'false' }}
         run: NODE_OPTIONS=--disable-warning=DEP0205 pnpm build
@@ -351,8 +351,8 @@ jobs:
       - name: Run smoke tests
         run: node scripts/smoke-serverless.mjs
         env:
-          APP_URL: https://next.cashight.nghuy.link
-          API_URL: https://api.cashight.nghuy.link
+          APP_URL: https://cashight-old.nghuy.link
+          API_URL: https://api.cashight-old.nghuy.link
           SMOKE_REQUIRE_NATIVE_AUTH: 'true'
           SMOKE_NATIVE_ACCESS_TOKEN: ${{ steps.token.outputs.token }}
 
@@ -455,5 +455,5 @@ jobs:
             echo ""
             echo "The deployed commit is the branch tip CI tested, not the merge commit on main."
             echo ""
-            echo "- [App](https://cashight.nghuy.link) · [API](https://api.cashight.nghuy.link)"
+            echo "- [App](https://cashight-old.nghuy.link) · [API](https://api.cashight-old.nghuy.link)"
           } >> "$GITHUB_STEP_SUMMARY"

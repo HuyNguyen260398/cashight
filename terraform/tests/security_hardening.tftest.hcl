@@ -96,7 +96,7 @@ run "csp_report_only" {
       for h in aws_cloudfront_response_headers_policy.frontend.custom_headers_config[0].items :
       h.header == "Content-Security-Policy-Report-Only"
       && strcontains(h.value, "frame-ancestors 'none'")
-      && strcontains(h.value, "https://api.cashight.nghuy.link")
+      && strcontains(h.value, "https://api.cashight-old.nghuy.link")
       && strcontains(h.value, ".auth.ap-southeast-1.amazoncognito.com")
       && strcontains(h.value, "https://${aws_s3_bucket.uploads.bucket}.s3.ap-southeast-1.amazonaws.com")
       && strcontains(h.value, "https://${aws_s3_bucket.cost_exports.bucket}.s3.ap-southeast-1.amazonaws.com")

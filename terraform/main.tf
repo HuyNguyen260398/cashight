@@ -9,9 +9,11 @@ provider "aws" {
 
 # v1's browser origin and API base URL. The one place they are set: Lambda
 # ALLOWED_ORIGIN, the OpenAPI CORS origin, bucket CORS and the CSP all read
-# them. v1 moves to the -old names before GKE takes the main ones
+# them, and application-deploy.yaml builds and smoke-tests the same two
+# (scripts/__tests__/application-deploy-hosts.test.ts). v1 lives on the -old
+# names so GKE can take the main ones
 # (docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md).
 locals {
-  v1_origin     = "https://cashight.nghuy.link"
-  v1_api_origin = "https://api.cashight.nghuy.link"
+  v1_origin     = "https://cashight-old.nghuy.link"
+  v1_api_origin = "https://api.cashight-old.nghuy.link"
 }
