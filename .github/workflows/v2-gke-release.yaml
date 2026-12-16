@@ -23,9 +23,8 @@ name: v2 GKE Release
 # releases.
 #
 # Keyless: Google through workload identity (the provider accepts only this
-# repository's release branches) and AWS through the cashight-gke-github-ci
-# role (trusts exactly repo:HuyNguyen260398/cashight:ref:refs/heads/main, and
-# cashight-gke until plan Task 6 drops it).
+# repository's main branch) and AWS through the cashight-gke-github-ci role
+# (trusts exactly repo:HuyNguyen260398/cashight:ref:refs/heads/main).
 # Setting `environment:` on a job changes the OIDC subject and breaks that
 # trust, so no job here uses one; inputs come from repository variables
 # (terraform/v2-gke outputs, set in plan Task 5).

@@ -3,7 +3,7 @@
 # api.cashight-gcp.nghuy.link (API, the Gateway's static IP).
 #   1. refuse unless every precondition holds: the API certificate is ACTIVE,
 #      /health answers ok through the static IP, the latest release on
-#      cashight-gke is green, index.html is in the web app bucket, the
+#      main is green, index.html is in the web app bucket, the
 #      cashight-gcp-spa client has exactly the two cashight-gcp URLs, and no
 #      record for either hostname exists that this stack does not own;
 #   2. plan terraform/v2-gke with dns_live=true and refuse unless the plan only
@@ -92,10 +92,10 @@ health=$(curl -sS --fail --max-time 10 --connect-to "$API_HOST:443:$address:443"
   die "https://$API_HOST/health through $address failed"
 [ "$(jq -r '.status // empty' <<<"$health" 2>/dev/null)" = "ok" ] || die "/health answered '$health', not status ok"
 
-log "Latest v2-gke-release.yaml run on cashight-gke"
-last_run=$(gh run list --workflow v2-gke-release.yaml --branch cashight-gke --limit 1 \
+log "Latest v2-gke-release.yaml run on main"
+last_run=$(gh run list --workflow v2-gke-release.yaml --branch main --limit 1 \
   --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
-[ "$last_run" = "completed success" ] || die "the latest release run on cashight-gke is '$last_run', not 'completed success'"
+[ "$last_run" = "completed success" ] || die "the latest release run on main is '$last_run', not 'completed success'"
 
 log "index.html in $frontend_bucket"
 aws s3api head-object --bucket "$frontend_bucket" --key index.html >/dev/null 2>&1 ||
