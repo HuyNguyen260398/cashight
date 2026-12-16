@@ -64,12 +64,12 @@ terraform -chdir=terraform/v2-workers init && terraform -chdir=terraform/v2-work
 
 ## 4. Deploy and how the gate works
 
-Every push to `cashight-gke` that touches the app, the overlay, the release scripts or the workflow (and `workflow_dispatch`) runs `v2-gke-release.yaml`, one run at a time. Google access is keyless: GitHub's OIDC token is exchanged through the WIF provider for the CI service account; AWS access assumes `cashight-gke-github-ci`.
+Every push to `main` (every merged PR) that touches the app, the overlay, the release scripts or the workflow (and `workflow_dispatch`) runs `v2-gke-release.yaml`, one run at a time. It is the only workflow a push to `main` runs: v1 deploys only when someone dispatches Application Deploy (`scripts/platform/check-release-triggers.sh`, in Platform CI). Google access is keyless: GitHub's OIDC token is exchanged through the WIF provider for the CI service account; AWS access assumes `cashight-gke-github-ci`.
 
 1. **image**: build `cashight-backend:<sha>-amd64`, push it to Artifact Registry and resolve the digest.
 2. **deploy**:
-   1. `pnpm build:lambdas`; record the rollback state: the Deployment's revision (`scripts/v2-minimal/record-revision.sh`) and both workers' `live` versions.
-   2. `scripts/v2-workers/deploy-workers.sh`: for each worker, upload, publish a version, move `live`.
+   1. `pnpm build:lambdas`; record the rollback state: the Deployment's revision (`scripts/v2-minimal/record-revision.sh`) and the `live` versions of both workers and the auth guard.
+   2. `scripts/v2-workers/deploy-workers.sh`: for each worker and `cashight-auth-guard` (the Cognito pool's sign-up and token trigger, in `terraform/shared`; both apps sign in through it), upload, publish a version, move `live`. The auth guard switches all at once, with no canary.
    3. Pin the digest and version the release (per-release ConfigMap `cashight-env-<sha12>`), `kubectl apply -k`, then `kubectl rollout status --timeout=5m`. The rollout is `maxSurge 1, maxUnavailable 0`; each old pod keeps serving for 45 s after its `/readyz` turns 503, because the global load balancer keeps sending it requests for up to about 20 s.
    4. `scripts/v2-gke/api-endpoint.sh` prints the static IP when the API hostname does not resolve to it (before go-live), so the checks connect there with the hostname kept for TLS; after go-live it prints nothing and the checks go through DNS. `wait-revision.sh` waits until `/health` reports the new pod-template hash.
    5. API smoke suite with a freshly minted token (`SMOKE_SCOPE=api`), including `SMOKE_EXPECT_AI_SUMMARY_DISABLED=true`.
@@ -85,7 +85,7 @@ Not run in production. Two kinds, both from the workstation with the credentials
 
 **Take the stack off DNS.** Set `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then run `bash scripts/v2-gke/apply.sh`. The plan removes `aws_route53_record.api[0]` (`api.cashight-gcp.nghuy.link`), `aws_route53_record.app["A"]` and `["AAAA"]` (`cashight-gcp.nghuy.link`) and the uptime check `cashight-gcp-api-health`, and nothing else: read it before it applies. The API keeps serving through the static IP, and the web app through the CloudFront domain, so `go-live.sh` can put it back. Resolvers that cached the records keep them for up to the TTL (60 s for the API; the aliases follow CloudFront's). `dns_live` must stay in `terraform.tfvars`: `go-live.sh` writes it there because a plan without it would remove the records. `teardown.sh` refuses while `dns_live` is true.
 
-**A bad release.** The release workflow rolls a failed release back itself (`scripts/v2-minimal/rollback.sh`: the Deployment's previous revision and both workers' `live` aliases; drilled 2026-12-06, run 47644260089). For a bad release that passed its checks, dispatch `v2-gke-release.yaml` at a known-good commit (`gh workflow run v2-gke-release.yaml --ref <known-good branch or tag>`), or revert the commit on `cashight-gke` and merge, which starts a release. Do not hand-run the full smoke suite within 5 minutes of a release: a Cost Explorer refresh has a 5-minute cooldown per query, and the release's smoke check then fails.
+**A bad release.** The release workflow rolls a failed release back itself (`scripts/v2-minimal/rollback.sh`: the Deployment's previous revision and the `live` aliases of both workers and the auth guard; drilled 2026-12-06, run 47644260089). For a bad release that passed its checks, revert the commit on `main` through a PR; merging it starts a release. Dispatching the workflow from any other ref fails, because the CI identities trust only `main` (and `cashight-gke` until it is dropped). Do not hand-run the full smoke suite within 5 minutes of a release: a Cost Explorer refresh has a 5-minute cooldown per query, and the release's smoke check then fails.
 
 **Manual undo of the API or a worker.**
 
@@ -95,6 +95,7 @@ kubectl rollout undo deployment/cashight-api -n cashight --to-revision=<N>
 aws lambda list-versions-by-function --function-name cashight-gcp-parser-worker --query 'Versions[].Version'
 aws lambda update-alias --function-name cashight-gcp-parser-worker --name live --function-version <V>
 aws lambda update-alias --function-name cashight-gcp-invoice-parser-worker --name live --function-version <V>
+aws lambda update-alias --function-name cashight-auth-guard --name live --function-version <V>
 ```
 
 ## 6. Go-live

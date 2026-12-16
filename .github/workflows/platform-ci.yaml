@@ -19,7 +19,7 @@ on:
       - 'scripts/v2-gke/**'
       - 'scripts/v2-workers/**'
       - '.yamllint.yml'
-      - '.github/workflows/platform-ci.yaml'
+      - '.github/workflows/**'
 
 concurrency:
   group: platform-ci-${{ github.ref }}
@@ -162,6 +162,11 @@ jobs:
       # Gateway API and HealthCheckPolicy schemas (pinned CRDs-catalog).
       - name: v2-gke manifests
         run: bash scripts/platform/check-gke-manifests.sh
+
+      # Only the GKE release runs on a push to main; v1 deploys by dispatch
+      # (docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md).
+      - name: Release triggers
+        run: bash scripts/platform/check-release-triggers.sh
 
       - name: yamllint
         run: yamllint -c .yamllint.yml deploy

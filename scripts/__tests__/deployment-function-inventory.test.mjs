@@ -45,7 +45,7 @@ describe('deployment function inventory', () => {
   });
 
   it('keeps built, deployed, and release-manifest Lambda lists identical', async () => {
-    const [functionEntries, workflow, manifest] = await Promise.all([
+    const [functionEntries, workflow, manifest, gkeDeploy] = await Promise.all([
       readdir(path.join(projectRoot, 'backend/functions'), {
         withFileTypes: true,
       }),
@@ -57,13 +57,22 @@ describe('deployment function inventory', () => {
         path.join(projectRoot, 'scripts/create-release-manifest.mjs'),
         'utf8',
       ),
+      readFile(
+        path.join(projectRoot, 'scripts/v2-workers/deploy-workers.sh'),
+        'utf8',
+      ),
     ]);
     const built = functionEntries
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort();
 
-    expect(workflowFunctions(workflow)).toEqual(built);
+    // The auth guard (the Cognito trigger both apps sign in through) ships
+    // with the GKE release; v1's Application Deploy deploys everything else.
+    expect(workflowFunctions(workflow)).toEqual(
+      built.filter((name) => name !== 'auth-guard'),
+    );
+    expect(gkeDeploy).toContain('"auth-guard:cashight-auth-guard"');
     expect(manifestFunctions(manifest)).toEqual(built);
   });
 });

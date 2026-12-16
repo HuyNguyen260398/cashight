@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // .github/workflows/v2-gke-release.yaml, which releases the GKE stack
-// (cashight-gcp.nghuy.link) from the cashight-gke branch, and the shared
+// (cashight-gcp.nghuy.link) from main, and the shared
 // rollback script it relies on.
 const root = path.resolve(__dirname, '../..');
 const workflowFile = path.join(root, '.github/workflows/v2-gke-release.yaml');
@@ -48,10 +48,10 @@ const stepIndex = (steps: Step[], fragment: string) =>
   steps.findIndex((s) => (s.run ?? '').includes(fragment) || (s.uses ?? '').includes(fragment));
 
 describe('v2-gke-release workflow', () => {
-  it('runs on pushes to cashight-gke and on dispatch, nothing else', () => {
+  it('runs on pushes to main and on dispatch, nothing else', () => {
     const { on } = workflow();
     expect(Object.keys(on).sort()).toEqual(['push', 'workflow_dispatch']);
-    expect(on.push!.branches).toEqual(['cashight-gke']);
+    expect(on.push!.branches).toEqual(['main']);
     expect(on.workflow_dispatch ?? null).toBeNull();
     expect(on.push!.paths).toEqual(
       expect.arrayContaining([
@@ -286,5 +286,19 @@ describe('rollback.sh (cashight-gcp workers)', () => {
     expect(log).toContain('rollout undo deployment/cashight-api -n cashight --to-revision=4');
     expect(log).toContain('update-alias --function-name cashight-gcp-parser-worker --name live --function-version 1');
     expect(log).toContain('update-alias --function-name cashight-gcp-invoice-parser-worker --name live --function-version 1');
+  });
+
+  it('also restores the shared auth guard, and no other function', () => {
+    const state = path.join(dir, 'state');
+    writeFileSync(state, 'deployment=4\ncashight-auth-guard=7\ncashight-statements-api=9\n');
+    const result = spawnSync('bash', [rollback, state], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`, CALLS: calls },
+    });
+    expect(result.status).toBe(1);
+    const log = readFileSync(calls, 'utf8');
+    expect(log).toContain('update-alias --function-name cashight-auth-guard --name live --function-version 7');
+    expect(log).not.toContain('cashight-statements-api');
   });
 });
