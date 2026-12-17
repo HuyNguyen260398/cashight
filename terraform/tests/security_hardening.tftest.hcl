@@ -58,7 +58,7 @@ run "spa_client_hardened" {
   }
 
   assert {
-    condition     = contains(tolist(aws_cognito_user_pool_client.spa.callback_urls), "https://cashight.nghuy.link/auth/callback/")
+    condition     = contains(tolist(aws_cognito_user_pool_client.spa.callback_urls), "https://cashight-old.nghuy.link/auth/callback/")
     error_message = "Production callback must remain"
   }
 

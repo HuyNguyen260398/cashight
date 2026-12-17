@@ -557,21 +557,29 @@ run "legacy_flags_reach_only_compatibility_consumers" {
 # ── Smoke-test machine client ────────────────────────────────────────────────
 
 
-# ── v1's -old names (main-domain plan Task 7, PRs A and B) ──────────────────────────
-# cashight-old.nghuy.link and api.cashight-old.nghuy.link are added alongside
-# the current names, so v1 keeps working while its build moves over (PR B).
+# ── v1's -old names (main-domain plan Task 7; Task 8 PR D) ──────────────────
+# v1 serves only cashight-old.nghuy.link and api.cashight-old.nghuy.link
+# (plus the next. staging alias); the main names belong to GKE.
 
-run "v1_old_names_alongside_current" {
+run "v1_holds_only_the_old_names" {
   command = plan
 
-  assert {
-    condition     = alltrue([for n in ["next.cashight.nghuy.link", "cashight-old.nghuy.link"] : contains(aws_acm_certificate.frontend.subject_alternative_names, n)]) && aws_acm_certificate.frontend.domain_name == "cashight.nghuy.link"
-    error_message = "the CloudFront certificate covers cashight-old.nghuy.link next to the current names"
+  override_resource {
+    target          = aws_cloudfront_distribution.frontend
+    override_during = plan
+    values = {
+      domain_name = "d111111abcdef8.cloudfront.net"
+    }
   }
 
   assert {
-    condition     = toset(aws_cloudfront_distribution.frontend.aliases) == toset(["cashight.nghuy.link", "next.cashight.nghuy.link", "cashight-old.nghuy.link"])
-    error_message = "CloudFront answers on cashight-old.nghuy.link next to the current names"
+    condition     = aws_acm_certificate.frontend.domain_name == "cashight-old.nghuy.link" && contains(aws_acm_certificate.frontend.subject_alternative_names, "next.cashight.nghuy.link") && !contains(aws_acm_certificate.frontend.subject_alternative_names, "cashight.nghuy.link")
+    error_message = "the CloudFront certificate covers cashight-old.nghuy.link and next.cashight.nghuy.link, not cashight.nghuy.link"
+  }
+
+  assert {
+    condition     = toset(aws_cloudfront_distribution.frontend.aliases) == toset(["next.cashight.nghuy.link", "cashight-old.nghuy.link"])
+    error_message = "CloudFront answers only on v1's names; cashight.nghuy.link is GKE's"
   }
 
   assert {
@@ -580,13 +588,13 @@ run "v1_old_names_alongside_current" {
   }
 
   assert {
-    condition     = aws_acm_certificate.api_old.domain_name == "api.cashight-old.nghuy.link"
-    error_message = "a regional certificate for api.cashight-old.nghuy.link"
+    condition     = keys(aws_route53_record.frontend_old_cert_validation) == ["cashight-old.nghuy.link", "next.cashight.nghuy.link"]
+    error_message = "v1 manages only its own names' ACM validation records (cashight.nghuy.link's is shared with GKE and forgotten)"
   }
 
   assert {
-    condition     = aws_api_gateway_domain_name.api_old.domain_name == "api.cashight-old.nghuy.link" && aws_api_gateway_domain_name.api.domain_name == "api.cashight.nghuy.link"
-    error_message = "API Gateway answers on api.cashight-old.nghuy.link and still on api.cashight.nghuy.link"
+    condition     = aws_acm_certificate.api_old.domain_name == "api.cashight-old.nghuy.link" && aws_api_gateway_domain_name.api_old.domain_name == "api.cashight-old.nghuy.link"
+    error_message = "API Gateway answers on api.cashight-old.nghuy.link"
   }
 
   assert {
@@ -595,18 +603,11 @@ run "v1_old_names_alongside_current" {
   }
 
   assert {
-    condition = alltrue([
-      for url in [
-        "https://cashight.nghuy.link/auth/callback/",
-        "https://cashight-old.nghuy.link/auth/callback/",
-      ] : contains(aws_cognito_user_pool_client.spa.callback_urls, url)
-      ]) && alltrue([
-      for url in [
-        "https://cashight.nghuy.link/signin/",
-        "https://cashight-old.nghuy.link/signin/",
-      ] : contains(aws_cognito_user_pool_client.spa.logout_urls, url)
-    ])
-    error_message = "the spa client accepts both v1 hostnames for sign-in and sign-out"
+    condition = (
+      toset(aws_cognito_user_pool_client.spa.callback_urls) == toset(["https://cashight-old.nghuy.link/auth/callback/", "https://d111111abcdef8.cloudfront.net/auth/callback/"]) &&
+      toset(aws_cognito_user_pool_client.spa.logout_urls) == toset(["https://cashight-old.nghuy.link/signin/", "https://d111111abcdef8.cloudfront.net/signin/"])
+    )
+    error_message = "the spa client signs in and out only through v1's names"
   }
 }
 
