@@ -1,25 +1,18 @@
-# Certificates for the main names, cashight.nghuy.link and
-# api.cashight.nghuy.link, issued ahead of the cutover (main-domain plan
-# Task 8, PR C) so the switch does not wait on validation. Nothing serves
-# them yet: CloudFront (frontend.tf) and the certificate map (edge.tf) still
-# use the cashight-gcp names until PR E moves app_hostname and api_hostname.
+# Certificates for the main names, local.app_hostname (cashight.nghuy.link)
+# and local.api_hostname (api.cashight.nghuy.link). Issued ahead of the
+# cutover (main-domain plan Task 8, PR C) and served by CloudFront
+# (frontend.tf) and the certificate map (edge.tf) since it.
 #
 # The ACM validation CNAME for cashight.nghuy.link is the same record v1's
-# CloudFront certificate validated with (ACM reuses one record per domain and
-# account), so v1 must forget it, not delete it, when it drops the name
-# (PR D).
-
-locals {
-  main_app_hostname = "cashight.nghuy.link"
-  main_api_hostname = "api.cashight.nghuy.link"
-}
+# old CloudFront certificate validated with (ACM uses one record per domain
+# and account); v1 forgot it rather than deleting it (PR D).
 
 # ── Web app: ACM in us-east-1 for CloudFront ─────────────────────────────────
 
 resource "aws_acm_certificate" "frontend_main" {
   provider = aws.us_east_1
 
-  domain_name       = local.main_app_hostname
+  domain_name       = local.app_hostname
   validation_method = "DNS"
 
   lifecycle {
@@ -55,7 +48,7 @@ resource "aws_acm_certificate_validation" "frontend_main" {
 
 resource "google_certificate_manager_dns_authorization" "api_main" {
   name   = "cashight-v2-gke-api-main"
-  domain = local.main_api_hostname
+  domain = local.api_hostname
 
   depends_on = [google_project_service.this]
 }
@@ -64,7 +57,7 @@ resource "google_certificate_manager_certificate" "api_main" {
   name = "cashight-v2-gke-api-main"
 
   managed {
-    domains            = [local.main_api_hostname]
+    domains            = [local.api_hostname]
     dns_authorizations = [google_certificate_manager_dns_authorization.api_main.id]
   }
 }
