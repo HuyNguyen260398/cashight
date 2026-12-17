@@ -201,6 +201,15 @@ describe('v2-gke-release workflow', () => {
     expect(smoke.env?.SMOKE_REQUIRE_NATIVE_AUTH).toBe('true');
   });
 
+  // A changed route hostname takes minutes to reach every Google front end;
+  // the smoke tests start only after a minute of steady answers.
+  it('waits for a minute of steady answers from the new revision, for up to 10 minutes', () => {
+    const steps = workflow().jobs.deploy.steps;
+    const wait = steps[stepIndex(steps, 'wait-revision.sh')];
+    expect(wait.env?.STABLE_CHECKS).toBe('12');
+    expect(wait.run).toMatch(/wait-revision\.sh "\$\{API_URL\}" "\$\{hash\}" 600$/m);
+  });
+
   it('rolls back on any failure, and prunes without failing the release', () => {
     const steps = workflow().jobs.deploy.steps;
     expect(steps[stepIndex(steps, 'rollback.sh')].if).toBe('failure()');

@@ -233,10 +233,13 @@ jobs:
 
       # The newest ReplicaSet's pod-template hash; /health must report it,
       # which proves the load balancer routes to the new pod and not the
-      # draining one.
+      # draining one. A changed route (a new hostname) reaches Google's front
+      # ends one by one over minutes, so it must report it for a minute in a
+      # row (12 x 5 s) before the smoke tests start.
       - name: Wait for /health to report the new revision
         env:
           CONNECT_TO: ${{ steps.endpoint.outputs.connect_to }}
+          STABLE_CHECKS: '12'
         run: |
           set -euo pipefail
           hash=$(kubectl get rs -n cashight -l app.kubernetes.io/name=cashight-api -o json |
@@ -244,7 +247,7 @@ jobs:
               | sort_by(.metadata.annotations["deployment.kubernetes.io/revision"] | tonumber)
               | last | .metadata.labels["pod-template-hash"]')
           echo "pod-template-hash ${hash} on cashight-v2-gke" >> "${GITHUB_STEP_SUMMARY}"
-          bash scripts/v2-minimal/wait-revision.sh "${API_URL}" "${hash}"
+          bash scripts/v2-minimal/wait-revision.sh "${API_URL}" "${hash}" 600
 
       - name: Mint smoke access token
         id: token
