@@ -23,6 +23,13 @@ resource "google_monitoring_uptime_check_config" "api" {
     validate_ssl = true
   }
 
+  # A new host replaces the check, and Google refuses to delete a check an
+  # alert policy still uses: create the new one, move api_down onto it, then
+  # delete the old one.
+  lifecycle {
+    create_before_destroy = true
+  }
+
   depends_on = [google_project_service.this]
 }
 
