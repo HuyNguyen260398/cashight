@@ -198,6 +198,39 @@ if [ "$n" -lt 2 ]; then echo '{"status":"ok","revision":"old1234"}'; else echo '
     expect(recorded()[0]).toContain('https://api.example.test/health');
   });
 
+  // A route change reaches Google's front ends one by one: one answer from the
+  // new revision can be followed by a 404 from a front end still on the old
+  // route (GKE release 50085734220).
+  it('with STABLE_CHECKS, needs that many answers in a row from the new revision', () => {
+    const counter = path.join(dir, 'count');
+    writeFileSync(counter, '0');
+    stub(
+      'curl',
+      `n=$(cat "${counter}"); echo $((n + 1)) > "${counter}"
+if [ "$n" -eq 1 ]; then echo 'not found'; else echo '{"status":"ok","revision":"new5678"}'; fi`,
+    );
+    const result = run(scripts.waitRevision, ['https://api.example.test', 'new5678', '30'], {
+      STABLE_CHECKS: '3',
+    });
+    expect(result.status).toBe(0);
+    // new, 404 (streak reset), new, new, new
+    expect(recorded().filter((l) => l.startsWith('curl')).length).toBe(5);
+  });
+
+  it('fails when the new revision never answers STABLE_CHECKS times in a row', () => {
+    const counter = path.join(dir, 'count');
+    writeFileSync(counter, '0');
+    stub(
+      'curl',
+      `n=$(cat "${counter}"); echo $((n + 1)) > "${counter}"
+if [ $((n % 2)) -eq 0 ]; then echo '{"status":"ok","revision":"new5678"}'; else echo 'not found'; fi`,
+    );
+    const result = run(scripts.waitRevision, ['https://api.example.test', 'new5678', '1'], {
+      STABLE_CHECKS: '2',
+    });
+    expect(result.status).toBe(1);
+  });
+
   it('fails with the last revision seen when the new one never answers', () => {
     stub('curl', `echo '{"status":"ok","revision":"old1234"}'`);
     const result = run(scripts.waitRevision, ['https://api.example.test', 'new5678', '1']);
