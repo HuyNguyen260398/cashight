@@ -28,13 +28,11 @@ resource "aws_cognito_user_pool_client" "spa" {
   supported_identity_providers = ["COGNITO", "Google"]
 
   callback_urls = [
-    "https://cashight.nghuy.link/auth/callback/",
     "https://cashight-old.nghuy.link/auth/callback/",
     "https://${aws_cloudfront_distribution.frontend.domain_name}/auth/callback/",
   ]
 
   logout_urls = [
-    "https://cashight.nghuy.link/signin/",
     "https://cashight-old.nghuy.link/signin/",
     "https://${aws_cloudfront_distribution.frontend.domain_name}/signin/",
   ]

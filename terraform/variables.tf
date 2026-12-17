@@ -32,31 +32,6 @@ variable "cost_explorer_granular_data_enabled_out_of_band" {
   default     = false
 }
 
-variable "cutover_dns_to_cloudfront" {
-  type        = bool
-  description = <<-EOT
-    Phase 9 DNS cutover toggle. The cutover is complete, so this defaults to true
-    and there is no longer a supported way to set it to false.
-
-    true (current): a Route 53 ALIAS record points cashight.nghuy.link at the
-                    CloudFront distribution, which serves both the production and
-                    next.* aliases.
-
-    false:          DO NOT SET. This destroys aws_route53_record.frontend_prod and
-                    drops cashight.nghuy.link from the distribution's aliases, which
-                    takes the production domain offline. The original rollback path
-                    handed the record back to aws_amplify_domain_association, but the
-                    Amplify resources were removed in Phase 10 — nothing re-creates
-                    the record now.
-
-    The default was false while the cutover was pending. That made an apply with no
-    tfvars silently destroy production DNS, so it was flipped once the cutover landed.
-    This variable is retained only so the existing count/conditional expressions keep
-    working; it should be removed along with them.
-  EOT
-  default     = true
-}
-
 variable "csp_mode" {
   type        = string
   description = <<-EOT
