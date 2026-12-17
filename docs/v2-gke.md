@@ -1,6 +1,8 @@
 # v2 on GKE
 
-**v2 on GKE** runs Cashight's v2 architecture **all the time** with the API on a GKE Autopilot cluster in Google Cloud and everything else on AWS. The web app is `https://cashight-gcp.nghuy.link` (AWS CloudFront); the API is `https://api.cashight-gcp.nghuy.link` (cluster `cashight-v2-gke`, project `cashight`, Singapore `asia-southeast1`). It is independent of v2 (`cashight-v2.nghuy.link`): its own workers, sign-in client and release, and its own uploads, queues and exports, and it never reads v2's state or `V2_TARGET`. It went live on 2026-12-06. Since 2026-12-10 it **shares v1's statements and AWS invoices**: the API and workers read and write v1's table `cashight` and bucket `cashight-statements`, so both apps show the same data and an upload on either appears on both (§13).
+**v2 on GKE is Cashight's production stack.** It runs Cashight's v2 architecture **all the time** with the API on a GKE Autopilot cluster in Google Cloud and everything else on AWS. The web app is `https://cashight.nghuy.link` (AWS CloudFront); the API is `https://api.cashight.nghuy.link` (cluster `cashight-v2-gke`, project `cashight`, Singapore `asia-southeast1`). It is independent of v2 (`cashight-v2.nghuy.link`): its own workers, sign-in client and release, and its own uploads, queues and exports, and it never reads v2's state or `V2_TARGET`. It went live on 2026-12-06. Since 2026-12-10 it **shares v1's statements and AWS invoices**: the API and workers read and write v1's table `cashight` and bucket `cashight-statements`, so both apps show the same data and an upload on either appears on both (§13).
+
+**Since 2026-12-17 it serves the main names** (`cashight.nghuy.link`, `api.cashight.nghuy.link`); until then it was `cashight-gcp.nghuy.link`, which no longer exists. v1 (the serverless app in `terraform/`) moved to `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`, deploys only when Application Deploy is dispatched, and is kept for a two-week soak before retirement (§14).
 
 Design: [`docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md`](./superpowers/specs/2026-12-01-cashight-v2-gke-design.md). Plan: [`docs/superpowers/plans/2026-12-01-cashight-v2-gke.md`](./superpowers/plans/2026-12-01-cashight-v2-gke.md).
 
@@ -16,9 +18,9 @@ gcloud auth application-default set-quota-project cashight
 ## 1. Overview and architecture
 
 ```
-Browser ── cashight-gcp.nghuy.link ── CloudFront (S3 origin, terraform/v2-gke)
+Browser ── cashight.nghuy.link ── CloudFront (S3 origin, terraform/v2-gke)
    │
-   └── api.cashight-gcp.nghuy.link (A, TTL 60) ── global static IP 34.120.79.4
+   └── api.cashight.nghuy.link (A, TTL 60) ── global static IP 34.120.79.4
                 │  Certificate Manager certificate (DNS-authorized in Route 53)
                 ▼
        Global external Application Load Balancer (GKE Gateway gke-l7-global-external-managed)
@@ -36,7 +38,7 @@ uploads bucket ─(S3→SQS)─► cashight-gcp-parse ─► Lambda cashight-gcp
 
 | Piece | Where | Notes |
 |---|---|---|
-| Data plane, state `cashight/v2-gke-data/terraform.tfstate` | `terraform/v2-gke-data` | DynamoDB `cashight-gcp` (deletion protection, point-in-time recovery), the three `cashight-gcp-*` buckets (statements versioned; CORS for `https://cashight-gcp.nghuy.link` only), the two parse queues with DLQs and the uploads notification. Persistent: no script destroys it. Since 2026-12-10 only its uploads and cost-exports buckets and the queues are in use; its table and statements bucket are idle (they hold a 2026-12-09 snapshot of v1's data) and are the rollback target for the shared-data change (§13). |
+| Data plane, state `cashight/v2-gke-data/terraform.tfstate` | `terraform/v2-gke-data` | DynamoDB `cashight-gcp` (deletion protection, point-in-time recovery), the three `cashight-gcp-*` buckets (statements versioned; CORS for `https://cashight.nghuy.link` only), the two parse queues with DLQs and the uploads notification. Persistent: no script destroys it. Since 2026-12-10 only its uploads and cost-exports buckets and the queues are in use; its table and statements bucket are idle (they hold a 2026-12-09 snapshot of v1's data) and are the rollback target for the shared-data change (§13). |
 | Cluster and edge, state `cashight/v2-gke/terraform.tfstate` | `terraform/v2-gke` | Google: project services, VPC-native network, the Autopilot cluster (`REGULAR` channel), Artifact Registry `cashight`, the static IP, the API certificate and certificate map, GitHub Workload Identity Federation and the CI service account, the `cashight` namespace and CI RBAC, the uptime check and the optional budget. AWS: the cluster's IAM OIDC provider, the API role, the CI role `cashight-gke-github-ci`, the web app bucket, distribution and `us-east-1` certificate, the dedicated Cognito client `cashight-gcp-spa`, and the Route 53 records. Reads `terraform/v2-gke-data` and v1's state. |
 | Workers, state `cashight/v2-workers/terraform.tfstate` | `terraform/v2-workers` | `cashight-gcp-parser-worker` and `cashight-gcp-invoice-parser-worker` (v2 minimal's definitions) on the `cashight-gcp` queues, through a `live` alias the release moves. Reads `terraform/v2-gke-data`. |
 | Manifests | `deploy/cashight/overlays/v2-gke` | ServiceAccount, ConfigMap, Deployment (2 replicas, soft zone spread, 45 s drain), PodDisruptionBudget, Service (NEG), Gateway, two HTTPRoutes (HTTPS, and HTTP 301 to HTTPS), HealthCheckPolicy (`/readyz`). Checked by `scripts/platform/check-gke-manifests.sh` and `scripts/v2-gke/check-overlay.sh`. |
@@ -75,7 +77,7 @@ Every push to `main` (every merged PR) that touches the app, the overlay, the re
    5. API smoke suite with a freshly minted token (`SMOKE_SCOPE=api`), including `SMOKE_EXPECT_AI_SUMMARY_DISABLED=true`.
    6. `prune-config.sh` deletes release ConfigMaps no retained ReplicaSet uses.
    7. On any failure: `scripts/v2-minimal/rollback.sh` (§5), and the job fails.
-3. **spa**: only after **deploy** passes, build the web app for `cashight-gcp.nghuy.link` with the dedicated client, upload it, invalidate CloudFront, then the web app smoke suite (`SMOKE_SCOPE=app`).
+3. **spa**: only after **deploy** passes, build the web app for `cashight.nghuy.link` with the dedicated client, upload it, invalidate CloudFront, then the web app smoke suite (`SMOKE_SCOPE=app`).
 
 Do not run the full smoke suite by hand within 5 minutes before or during a release: the Cost Explorer check's refresh has a 5-minute cooldown per query, and the release's check then gets `CACHE` and fails.
 
@@ -83,7 +85,7 @@ Do not run the full smoke suite by hand within 5 minutes before or during a rele
 
 Not run in production. Two kinds, both from the workstation with the credentials of `scripts/v2-gke/apply.sh`.
 
-**Take the stack off DNS.** Set `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then run `bash scripts/v2-gke/apply.sh`. The plan removes `aws_route53_record.api[0]` (`api.cashight-gcp.nghuy.link`), `aws_route53_record.app["A"]` and `["AAAA"]` (`cashight-gcp.nghuy.link`) and the uptime check `cashight-gcp-api-health`, and nothing else: read it before it applies. The API keeps serving through the static IP, and the web app through the CloudFront domain, so `go-live.sh` can put it back. Resolvers that cached the records keep them for up to the TTL (60 s for the API; the aliases follow CloudFront's). `dns_live` must stay in `terraform.tfvars`: `go-live.sh` writes it there because a plan without it would remove the records. `teardown.sh` refuses while `dns_live` is true.
+**Take the stack off DNS.** Set `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then run `bash scripts/v2-gke/apply.sh`. The plan removes `aws_route53_record.api[0]` (`api.cashight.nghuy.link`), `aws_route53_record.app["A"]` and `["AAAA"]` (`cashight.nghuy.link`) and the uptime check `cashight-gcp-api-health`, and nothing else: read it before it applies. The API keeps serving through the static IP, and the web app through the CloudFront domain, so `go-live.sh` can put it back. Resolvers that cached the records keep them for up to the TTL (60 s for the API; the aliases follow CloudFront's). `dns_live` must stay in `terraform.tfvars`: `go-live.sh` writes it there because a plan without it would remove the records. `teardown.sh` refuses while `dns_live` is true.
 
 **A bad release.** The release workflow rolls a failed release back itself (`scripts/v2-minimal/rollback.sh`: the Deployment's previous revision and the `live` aliases of both workers and the auth guard; drilled 2026-12-06, run 47644260089). For a bad release that passed its checks, revert the commit on `main` through a PR; merging it starts a release. Dispatching the workflow from any other ref fails, because the CI identities trust only `main`. Do not hand-run the full smoke suite within 5 minutes of a release: a Cost Explorer refresh has a 5-minute cooldown per query, and the release's smoke check then fails.
 
@@ -105,7 +107,7 @@ bash scripts/v2-gke/go-live.sh --check   # every precondition and the plan; chan
 bash scripts/v2-gke/go-live.sh
 ```
 
-It refuses unless the API certificate is `ACTIVE`, `/health` answers `ok` through the static IP, the latest release on `main` is green, `index.html` is in the web app bucket, `cashight-gcp-spa` has exactly the two `cashight-gcp` URLs, no record for either hostname exists outside this stack, the plan (`dns_live=true`, saved) only creates the API record, the two web app aliases and the uptime check, and both `cashight-gcp` buckets allow exactly `https://cashight-gcp.nghuy.link`. Then it writes `dns_live = true` to `terraform.tfvars`, applies the saved plan, waits for both hostnames at the zone's nameserver and at the local resolver (a resolver may hold a cached negative answer for up to 15 minutes), runs the smoke suite through DNS (unauthenticated) and checks the web app and the uptime check. It never touches the data root or the workers, never calls `gh variable` and never uses `V2_TARGET`. Re-running it when already live changes nothing. To take the stack off DNS, see §5.
+It refuses unless the API certificate is `ACTIVE`, `/health` answers `ok` through the static IP, the latest release on `main` is green, `index.html` is in the web app bucket, `cashight-gcp-spa` has exactly the two `cashight.nghuy.link` URLs, no record for either hostname exists outside this stack, the plan (`dns_live=true`, saved) only creates the API record, the two web app aliases and the uptime check, and both `cashight-gcp` buckets allow exactly `https://cashight.nghuy.link`. Then it writes `dns_live = true` to `terraform.tfvars`, applies the saved plan, waits for both hostnames at the zone's nameserver and at the local resolver (a resolver may hold a cached negative answer for up to 15 minutes), runs the smoke suite through DNS (unauthenticated) and checks the web app and the uptime check. It never touches the data root or the workers, never calls `gh variable` and never uses `V2_TARGET`. Re-running it when already live changes nothing. To take the stack off DNS, see §5.
 
 ## 7. Teardown
 
@@ -131,7 +133,7 @@ It refuses while `dns_live` is true: take the stack off DNS first (§5). Then it
 - **Public node IPs.** Autopilot nodes have external IPs so they reach AWS without Cloud NAT. Autopilot's default firewall admits only the load balancer's health checks and proxies to Pod ports; nodes expose no SSH. Private nodes plus Cloud NAT (≈ $5–8/month more) is the fallback if this is ever rejected.
 - **Shared project.** `cashight` is not dedicated to this stack. Terraform enables services with `disable_on_destroy = false`, manages no project-level IAM beyond the CI service account's own bindings, and the teardown never deletes the project.
 - **Shared data (since 2026-12-10).** Statements, AWS invoices, upload jobs, authorization records and Cost Explorer caches live in v1's table `cashight` and bucket `cashight-statements`, which the API role and the two worker roles can read and write (§13). Teardown removes only those grants, never v1's data. Also shared with v1 or the account: v1's Cognito user pool (this stack adds its own client `cashight-gcp-spa` and uses the smoke client; no v1 client is edited), v1's SSM parameter `/cashight/prod/pdf-password` (read-only, parser worker), the Route 53 zone `nghuy.link.` (distinct records), the account's GitHub OIDC provider, and the AWS account.
-- **Domains and origins.** `cashight-gcp.nghuy.link`: CloudFront alias (A and AAAA) to the web app distribution, with the `us-east-1` ACM certificate. `api.cashight-gcp.nghuy.link`: A record (TTL 60) to the static IP, Google-managed certificate. The origin `https://cashight-gcp.nghuy.link` is configured in four places: the API's `ALLOWED_ORIGIN` (overlay ConfigMap), the CORS rules of the uploads and cost-exports buckets (data root), and the callback and sign-out URLs of `cashight-gcp-spa`. The API accepts tokens only from `cashight-gcp-spa` and the smoke client (`COGNITO_CLIENT_IDS`); a v1 token is answered 401.
+- **Domains and origins (since 2026-12-17).** `cashight.nghuy.link`: CloudFront alias (A and AAAA) to the web app distribution, with the `us-east-1` ACM certificate `aws_acm_certificate.frontend_main`. `api.cashight.nghuy.link`: A record (TTL 60) to the static IP, Google-managed certificate `cashight-v2-gke-api-main`. The ACM validation CNAME for `cashight.nghuy.link` is the same record v1's old certificate used; `terraform/v2-gke` manages it and v1 only forgot it. The hostnames are `local.app_hostname` / `local.api_hostname` in `terraform/v2-gke/main.tf`. The origin `https://cashight.nghuy.link` is configured in four places, plus the release build (`NEXT_PUBLIC_APP_ORIGIN`, `NEXT_PUBLIC_API_BASE_URL`); `scripts/platform/check-gke-manifests.sh` fails unless the overlay, the route and the build agree: the API's `ALLOWED_ORIGIN` (overlay ConfigMap), the CORS rules of the uploads and cost-exports buckets (data root), and the callback and sign-out URLs of `cashight-gcp-spa`. The API accepts tokens only from `cashight-gcp-spa` and the smoke client (`COGNITO_CLIENT_IDS`); a v1 token is answered 401.
 - **API-down alert (added 2026-12-07).** `cashight-gcp-api-health` runs every 60 s from six regions. The alert policy `cashight-gcp-api-down` emails `alert_email` (set in the gitignored `terraform.tfvars`) when more than one region fails for a minute, so one region's blip does not page, and closes itself 30 minutes after recovery. Its email names the runbook sections to start from. It exists only with `dns_live` and a non-empty `alert_email`, and costs nothing: alerting is not billed before September 2027, and policies on uptime metrics are exempt from the announced charges (Google Cloud Observability pricing, checked 2026-12-07).
 - **No Content-Security-Policy** on the web app (nor on v1): the CloudFront response headers policy sets HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin` and X-XSS-Protection only.
 
@@ -158,7 +160,7 @@ Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-
 | Internet egress (premium tier, Singapore to Asia) | Compute Engine, "Network Internet Data Transfer Out from Singapore to Apac(Excluding Korea and Indonesia)" | $0.12/GiB (first 1 TiB) | 0 to 10 GiB x $0.12 = 0 to 1.20; the catalog has no free tier. Worst case uses the Asia-Pacific rate because traffic is one user in Vietnam; Indonesia ($0.19/GiB) and India ($0.14/GiB) rates are noted but not applied | 0-1.20 | < 1 | ≈ 0 |
 | **Google subtotal** | | | | **40.65-42.48** | **41-45** | **₫1,053,342 (≈ $40.77)** |
 | AWS items that stay: Lambdas, SQS, DynamoDB, S3, CloudFront, Route 53, ECR | Spec §8 | | | 2-5 | 2-5 | ≈ $0.001 for resources tagged `v2-gke`, `v2-gke-data` or `v2-workers` (S3 only; Lambda and SQS inside the free tier). DynamoDB and S3 data costs are counted under v1 since 2026-12-10 (§13) |
-| New AWS web app hosting for `cashight-gcp.nghuy.link` | CloudFront inside the always-free 1 TB / 10 M requests, S3 (a few MB), ACM (free), Route 53 records (no new zone) | | | < 0.10 | < 0.1 | ≈ 0 (CloudFront inside the free tier) |
+| New AWS web app hosting for `cashight.nghuy.link` (was `cashight-gcp`) | CloudFront inside the always-free 1 TB / 10 M requests, S3 (a few MB), ACM (free), Route 53 records (no new zone) | | | < 0.10 | < 0.1 | ≈ 0 (CloudFront inside the free tier) |
 | **Total** | | | | **≈ 42.7-47.6** | **≈ 43-50** | **≈ $40.8** (plus the shared v1 items) |
 
 **Second pod (decided 2026-12-06).** With one replica, Autopilot's node consolidation evicted the only API pod right after the first release, which can leave the API briefly without a backend. The overlay now runs two replicas with a `PodDisruptionBudget` (spec §4.4, `deploy/cashight/overlays/v2-gke/pdb.yaml`), at +$11.20/month. With it, the best case ($40.65) is just over the $40 Google budget of spec §4.2, and the worst case ($54.16) is over the $45 stop line of plan Task 1; the worst case counts the two unverified IP lines in full. Decision: keep two replicas, set the Google budget to the two-pod worst case, about $55 (§11, approved 2026-12-06), and review this against the first Billing Report (about 7 days after go-live), which also settles the two IP lines. If the actual run rate stays above $45, either raise the budget and stop line or return to one replica (keeping the PodDisruptionBudget, which stops consolidation moving the pod but not node upgrades). The single-pod figures were: subtotal $29.45-42.96, total ≈ $31.5-48.
@@ -217,3 +219,27 @@ Decided 2026-12-10 by the owner: the GKE app shows the same bank statements and 
 - **Never run the AWS invoice smoke against this stack.** `scripts/smoke-serverless.mjs` with `AWS_INVOICE_FIXTURE` set uploads a fixture invoice with `force: true` and then deletes that month, which would overwrite and delete a real invoice in the shared data. No workflow sets it.
 - **Rollback.** Revert the change (env.yaml, both roots, `check-gke-manifests.sh`), apply `terraform/v2-workers` and `terraform/v2-gke`, and release. GKE then reads its own idle table and bucket again, which hold the 2026-12-09 snapshot.
 
+## 14. Main domain (2026-12-17)
+
+Plan: [`docs/superpowers/plans/2026-12-15-cashight-gke-main-domain.md`](./superpowers/plans/2026-12-15-cashight-gke-main-domain.md). The move was three PRs, applied in order:
+
+1. **#228:** v1 (`terraform/`, Infrastructure Deploy) drops `cashight.nghuy.link` and `api.cashight.nghuy.link` and keeps `cashight-old` and `next.cashight`.
+2. **#229 (+ #231):** `terraform/v2-gke-data`, then `terraform/v2-gke` locally, take the main names on the certificates issued in advance (#227) and delete the `cashight-gcp` names. #231 makes the uptime check replacement create-before-destroy, because Google refuses to delete a check an alert policy still uses.
+3. **#230 (+ #232):** the overlay, release workflow and scripts move to the main names; merging releases. The first release failed and rolled back: `/health` answered the new revision once, then 404, while the new route hostname reached Google's front ends one by one. Re-running the release passed. #232 makes the release wait for 12 answers in a row (one minute, up to 10) before the smoke tests.
+
+**What a reader should know.** Between the first and second applies the main names did not resolve. Until the release, `cashight.nghuy.link` served the previous web app build, which called the deleted `api.cashight-gcp` name. `cashight-old` worked throughout.
+
+**Verified 2026-12-17:**
+- Release 50092584298: green, including the 11 API smoke checks.
+- `api.cashight.nghuy.link/health`: 200, certificate `CN=api.cashight.nghuy.link`.
+- CORS: allows `https://cashight.nghuy.link`.
+- The web app build calls only `https://api.cashight.nghuy.link`.
+- The uptime check probes `api.cashight.nghuy.link`.
+- `cashight-old.nghuy.link` and its API: still answer, CORS `https://cashight-old.nghuy.link`.
+- The owner signed in with Google and Cognito at `https://cashight.nghuy.link`.
+
+**Open:** a TPBank and a VIB upload at `cashight.nghuy.link` (the owner will run it with the end-of-month statements).
+
+**Rollback.** Revert #230, #229 and #228 in that order; apply `terraform/v2-gke` and `terraform/v2-gke-data` locally and `terraform/` with Infrastructure Deploy; then dispatch Application Deploy with the latest green CI run. Expect the same order of outages as the move.
+
+**Next.** v1 is retired after a two-week soak (not before 2026-12-31), and only on the owner's go, with a bring-back runbook (plan Task 9).
