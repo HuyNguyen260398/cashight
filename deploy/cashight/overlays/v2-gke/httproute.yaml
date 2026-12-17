@@ -8,7 +8,7 @@ spec:
     - name: cashight
       sectionName: https
   hostnames:
-    - api.cashight-gcp.nghuy.link
+    - api.cashight.nghuy.link
   rules:
     - backendRefs:
         - name: cashight-api
@@ -24,7 +24,7 @@ spec:
     - name: cashight
       sectionName: http
   hostnames:
-    - api.cashight-gcp.nghuy.link
+    - api.cashight.nghuy.link
   rules:
     - filters:
         - type: RequestRedirect

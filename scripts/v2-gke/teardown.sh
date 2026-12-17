@@ -40,7 +40,7 @@ out() { terraform -chdir="$ROOT" output -raw "$1"; }
 
 dns_live=$(out dns_live 2>/dev/null) || die "cannot read dns_live from $ROOT's state; is it applied?"
 [ "$dns_live" = "false" ] ||
-  die "dns_live is '$dns_live': cashight-gcp.nghuy.link points at this stack. Take it off DNS (dns_live = false, apply) first."
+  die "dns_live is '$dns_live': cashight.nghuy.link points at this stack. Take it off DNS (dns_live = false, apply) first."
 
 project=$(out project_id)
 cluster=$(out cluster_name)

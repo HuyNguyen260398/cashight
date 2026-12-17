@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Puts the GKE stack on DNS: cashight-gcp.nghuy.link (web app, CloudFront) and
-# api.cashight-gcp.nghuy.link (API, the Gateway's static IP).
+# Puts the GKE stack on DNS: cashight.nghuy.link (web app, CloudFront) and
+# api.cashight.nghuy.link (API, the Gateway's static IP).
 #   1. refuse unless every precondition holds: the API certificate is ACTIVE,
 #      /health answers ok through the static IP, the latest release on
 #      main is green, index.html is in the web app bucket, the
@@ -51,8 +51,8 @@ AUTHORITATIVE_TIMEOUT_SECONDS=${AUTHORITATIVE_TIMEOUT_SECONDS:-180}
 RESOLVER_TIMEOUT_SECONDS=${RESOLVER_TIMEOUT_SECONDS:-1200}
 
 ZONE=nghuy.link
-APP_HOST=cashight-gcp.nghuy.link
-API_HOST=api.cashight-gcp.nghuy.link
+APP_HOST=cashight.nghuy.link
+API_HOST=api.cashight.nghuy.link
 APP_ORIGIN=https://$APP_HOST
 CERTIFICATE=cashight-v2-gke-api
 UPTIME_CHECK=cashight-gcp-api-health

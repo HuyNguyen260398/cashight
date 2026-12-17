@@ -14,6 +14,10 @@
 #     exchanged by the SDK, with no auto-mounted Kubernetes API token;
 #   - the stack's own data plane (cashight-gcp-*), origin and Cognito clients,
 #     and no cashight-v2 resource anywhere;
+#   - one origin everywhere: the overlay's ALLOWED_ORIGIN, the HTTPRoute
+#     hostname without its leading api., and the release workflow's
+#     NEXT_PUBLIC_APP_ORIGIN / NEXT_PUBLIC_API_BASE_URL (main-domain plan
+#     Task 8);
 #   - the Gateway, the HTTPS route, the HTTP->HTTPS redirect and the
 #     /readyz health check.
 # Exit 1 with one FAIL line per problem.
@@ -27,8 +31,10 @@ OVERLAY=${OVERLAY:-deploy/cashight/overlays/v2-gke}
 CRD_CATALOG_COMMIT=a156431e79b70bc42c4a280a90abc1d5f1045e69
 CRD_SCHEMAS="https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRD_CATALOG_COMMIT}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
-API_HOST=api.cashight-gcp.nghuy.link
-APP_ORIGIN=https://cashight-gcp.nghuy.link
+# The main names since the main-domain cutover; v1 is cashight-old.nghuy.link.
+API_HOST=api.cashight.nghuy.link
+APP_ORIGIN=https://cashight.nghuy.link
+RELEASE_WORKFLOW=${RELEASE_WORKFLOW:-.github/workflows/v2-gke-release.yaml}
 # Shared v1 pool clients (not secret). The GKE API accepts its own
 # cashight-gcp-spa client (first; compared with Terraform by
 # scripts/v2-gke/check-overlay.sh) and the smoke client, never v1's spa.
@@ -202,6 +208,17 @@ check "HealthCheckPolicy targets Service cashight-api" \
   "$hcp.spec.targetRef == {\"group\": \"\", \"kind\": \"Service\", \"name\": \"cashight-api\"}"
 check "HealthCheckPolicy checks HTTP /readyz on the serving port" \
   "$hcp.spec.default.config.type == \"HTTP\" and $hcp.spec.default.config.httpHealthCheck.requestPath == \"/readyz\" and $hcp.spec.default.config.httpHealthCheck.portSpecification == \"USE_SERVING_PORT\""
+
+# The web app the release builds talks to this API from this origin.
+[ "https://${API_HOST#api.}" = "$APP_ORIGIN" ] ||
+  fail "the API host $API_HOST without api. is not the app origin $APP_ORIGIN"
+release_env() {
+  yq -r ".jobs[].steps[] | select(.env.$1 != null) | .env.$1" "$RELEASE_WORKFLOW" | sort -u
+}
+[ "$(release_env NEXT_PUBLIC_APP_ORIGIN)" = "$APP_ORIGIN" ] ||
+  fail "$RELEASE_WORKFLOW builds with NEXT_PUBLIC_APP_ORIGIN '$(release_env NEXT_PUBLIC_APP_ORIGIN)', not $APP_ORIGIN"
+[ "$(release_env NEXT_PUBLIC_API_BASE_URL)" = "https://$API_HOST" ] ||
+  fail "$RELEASE_WORKFLOW builds with NEXT_PUBLIC_API_BASE_URL '$(release_env NEXT_PUBLIC_API_BASE_URL)', not https://$API_HOST"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed for $OVERLAY" >&2

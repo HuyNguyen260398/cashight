@@ -1,6 +1,6 @@
 name: v2 GKE Release
 
-# Releases the GKE stack (cashight-gcp.nghuy.link, api.cashight-gcp.nghuy.link;
+# Releases the GKE stack (cashight.nghuy.link, api.cashight.nghuy.link;
 # docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md) from main: since
 # docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md it is
 # the main app, and this is the only workflow a merge to main runs
@@ -65,8 +65,8 @@ permissions:
 
 env:
   AWS_REGION: ap-southeast-1
-  API_URL: https://api.cashight-gcp.nghuy.link
-  APP_URL: https://cashight-gcp.nghuy.link
+  API_URL: https://api.cashight.nghuy.link
+  APP_URL: https://cashight.nghuy.link
   OVERLAY: deploy/cashight/overlays/v2-gke
 
 jobs:
@@ -218,7 +218,7 @@ jobs:
       - name: Wait for the rollout
         run: kubectl rollout status deployment/cashight-api -n cashight --timeout=5m
 
-      # Until go-live, api.cashight-gcp.nghuy.link has no record; the checks
+      # Until go-live, api.cashight.nghuy.link has no record; the checks
       # below then connect to the Gateway's static IP (connect_to), keeping
       # the API hostname for TLS and the Host header.
       - name: Find the API endpoint
@@ -283,7 +283,7 @@ jobs:
         run: bash scripts/v2-minimal/rollback.sh "${RUNNER_TEMP}/rollback-state"
 
   spa:
-    name: Frontend (cashight-gcp.nghuy.link)
+    name: Frontend (cashight.nghuy.link)
     needs: deploy
     runs-on: ubuntu-latest
     permissions:
@@ -311,10 +311,10 @@ jobs:
       # (the API answers 404 for them).
       - name: Static export (cashight-gcp)
         env:
-          NEXT_PUBLIC_API_BASE_URL: https://api.cashight-gcp.nghuy.link
+          NEXT_PUBLIC_API_BASE_URL: https://api.cashight.nghuy.link
           NEXT_PUBLIC_COGNITO_AUTHORITY: ${{ vars.COGNITO_AUTHORITY }}
           NEXT_PUBLIC_COGNITO_CLIENT_ID: ${{ vars.GKE_COGNITO_SPA_CLIENT_ID }}
-          NEXT_PUBLIC_APP_ORIGIN: https://cashight-gcp.nghuy.link
+          NEXT_PUBLIC_APP_ORIGIN: https://cashight.nghuy.link
           NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER: ${{ vars.NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER || 'false' }}
           NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE: ${{ vars.NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE || 'false' }}
           NEXT_PUBLIC_ENABLE_AI_SUMMARY: 'false'
@@ -335,7 +335,7 @@ jobs:
           FRONTEND_BUCKET: ${{ vars.GKE_FRONTEND_BUCKET }}
           CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.GKE_CLOUDFRONT_DISTRIBUTION_ID }}
 
-      # Until go-live, cashight-gcp.nghuy.link has no record; connect to the
+      # Until go-live, cashight.nghuy.link has no record; connect to the
       # distribution's own domain (its certificate covers the hostname).
       - name: Find the web app endpoint
         id: endpoint
