@@ -1,6 +1,6 @@
 # v2 on GKE Autopilot (docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md):
 # the merged API on cluster cashight-v2-gke, served at
-# api.cashight-gcp.nghuy.link through a GKE Gateway. Applied with kubectl by
+# api.cashight.nghuy.link through a GKE Gateway. Applied with kubectl by
 # the release workflow; there is no Argo CD. Self-contained like v2-minimal.
 #
 # The cashight Namespace, its LimitRange and CI's RBAC belong to

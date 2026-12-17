@@ -112,7 +112,7 @@ describe('bootstrap-project.sh', () => {
   });
 });
 
-const API_HOST = 'api.cashight-gcp.nghuy.link';
+const API_HOST = 'api.cashight.nghuy.link';
 const GATEWAY_IP = '34.120.79.4';
 
 describe('api-endpoint.sh', () => {
@@ -269,7 +269,7 @@ exit 0`,
 
 describe('go-live.sh', () => {
   const STATIC_IP = '203.0.113.10';
-  const ORIGIN = 'https://cashight-gcp.nghuy.link';
+  const ORIGIN = 'https://cashight.nghuy.link';
   const CREATES = [
     'aws_route53_record.api[0]',
     'aws_route53_record.app["A"]',
@@ -376,8 +376,8 @@ exit 0`,
       'dig',
       `case "$*" in
   *" NS nghuy.link"*) echo ns-1.awsdns-01.org. ;;
-  *"A api.cashight-gcp.nghuy.link"*) ${resolves ? `echo ${apiResolvesTo}` : 'true'} ;;
-  *"A cashight-gcp.nghuy.link"*) ${resolves ? 'echo 198.51.100.7' : 'true'} ;;
+  *"A api.cashight.nghuy.link"*) ${resolves ? `echo ${apiResolvesTo}` : 'true'} ;;
+  *"A cashight.nghuy.link"*) ${resolves ? 'echo 198.51.100.7' : 'true'} ;;
 esac
 exit 0`,
     );
@@ -416,7 +416,7 @@ exit 0`,
     const at = (predicate: (l: string) => boolean) => log.findIndex(predicate);
     const steps = [
       at((l) => l.includes('certificate-manager certificates describe cashight-v2-gke-api')),
-      at((l) => l.startsWith('curl') && l.includes(`api.cashight-gcp.nghuy.link:443:${STATIC_IP}:443`) && l.includes('/health')),
+      at((l) => l.startsWith('curl') && l.includes(`api.cashight.nghuy.link:443:${STATIC_IP}:443`) && l.includes('/health')),
       at((l) => l.startsWith('gh run list') && l.includes('--branch main')),
       at((l) => l.includes('s3api head-object') && l.includes('--key index.html')),
       at((l) => l.includes('describe-user-pool-client') && l.includes('--client-id gcpclient')),
@@ -466,7 +466,7 @@ exit 0`,
     ['the latest release run is red', { lastRun: 'completed failure' }, 'completed failure'],
     ['index.html is missing', { indexHtml: false }, 'index.html'],
     ['the client has an extra URL', { urls: [[`${ORIGIN}/auth/callback/`, 'https://evil.example/cb'], [`${ORIGIN}/signin/`]] }, 'evil.example'],
-    ['a foreign record holds the hostname', { records: 'cashight-gcp.nghuy.link.\tCNAME' }, 'CNAME'],
+    ['a foreign record holds the hostname', { records: 'cashight.nghuy.link.\tCNAME' }, 'CNAME'],
     ['the plan changes more than the records', { planChanges: [{ actions: ['delete', 'create'], address: 'google_container_cluster.this' }] }, 'google_container_cluster.this'],
     ['the plan updates an allowed address instead of creating it', { planChanges: [{ actions: ['update'], address: 'aws_route53_record.api[0]' }] }, 'update aws_route53_record.api[0]'],
     ['a bucket allows another origin', { cors: { 'cashight-gcp-uploads-111122223333': [ORIGIN, 'https://cashight-v2.nghuy.link'], 'cashight-gcp-cost-exports-111122223333': [ORIGIN] } }, 'cashight-v2.nghuy.link'],
@@ -483,7 +483,7 @@ exit 0`,
   });
 
   it('accepts its own records when dns_live is already true, and applies nothing when the plan is empty', () => {
-    setup({ dnsLive: 'true', records: 'cashight-gcp.nghuy.link.\tA', planChanges: [] });
+    setup({ dnsLive: 'true', records: 'cashight.nghuy.link.\tA', planChanges: [] });
     const result = run(goLive, [], env());
     expect(result.status).toBe(0);
     expect(recorded().some((l) => l.includes('route53 list-resource-record-sets'))).toBe(false);

@@ -1,6 +1,6 @@
 # One global external Application Load Balancer on the reserved static IP.
 # TLS comes from the Certificate Manager map (Google-managed certificate for
-# api.cashight-gcp.nghuy.link, DNS-authorized), so the https listener needs
+# api.cashight.nghuy.link, DNS-authorized), so the https listener needs
 # no certificateRefs.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway

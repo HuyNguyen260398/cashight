@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // .github/workflows/v2-gke-release.yaml, which releases the GKE stack
-// (cashight-gcp.nghuy.link) from main, and the shared
+// (cashight.nghuy.link) from main, and the shared
 // rollback script it relies on.
 const root = path.resolve(__dirname, '../..');
 const workflowFile = path.join(root, '.github/workflows/v2-gke-release.yaml');
@@ -100,8 +100,8 @@ describe('v2-gke-release workflow', () => {
       expect(body, variable).not.toContain(`vars.${variable}`);
     }
     expect(workflow().env).toMatchObject({
-      API_URL: 'https://api.cashight-gcp.nghuy.link',
-      APP_URL: 'https://cashight-gcp.nghuy.link',
+      API_URL: 'https://api.cashight.nghuy.link',
+      APP_URL: 'https://cashight.nghuy.link',
       OVERLAY: 'deploy/cashight/overlays/v2-gke',
     });
   });
@@ -209,14 +209,14 @@ describe('v2-gke-release workflow', () => {
     expect(prune['continue-on-error']).toBe(true);
   });
 
-  it('deploys the SPA only after the API checks, with the cashight-gcp origins and the dedicated client', () => {
+  it('deploys the SPA only after the API checks, with the main origins and the dedicated client', () => {
     const { spa } = workflow().jobs;
-    expect(spa.name).toBe('Frontend (cashight-gcp.nghuy.link)');
+    expect(spa.name).toBe('Frontend (cashight.nghuy.link)');
     expect([spa.needs].flat()).toContain('deploy');
     const build = spa.steps.find((s) => s.env && 'NEXT_PUBLIC_API_BASE_URL' in s.env);
     expect(build?.env).toMatchObject({
-      NEXT_PUBLIC_API_BASE_URL: 'https://api.cashight-gcp.nghuy.link',
-      NEXT_PUBLIC_APP_ORIGIN: 'https://cashight-gcp.nghuy.link',
+      NEXT_PUBLIC_API_BASE_URL: 'https://api.cashight.nghuy.link',
+      NEXT_PUBLIC_APP_ORIGIN: 'https://cashight.nghuy.link',
       NEXT_PUBLIC_ENABLE_AI_SUMMARY: 'false',
       NEXT_PUBLIC_COGNITO_AUTHORITY: '${{ vars.COGNITO_AUTHORITY }}',
       NEXT_PUBLIC_COGNITO_CLIENT_ID: '${{ vars.GKE_COGNITO_SPA_CLIENT_ID }}',
