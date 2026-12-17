@@ -152,6 +152,19 @@ override_resource {
   }
 }
 
+override_resource {
+  override_during = plan
+  target          = google_certificate_manager_dns_authorization.api_main
+  values = {
+    id = "projects/cashight/locations/global/dnsAuthorizations/cashight-v2-gke-api-main"
+    dns_resource_record = [{
+      name = "_acme-challenge.api.cashight.nghuy.link."
+      type = "CNAME"
+      data = "main.authorize.certificatemanager.goog."
+    }]
+  }
+}
+
 override_data {
   target = data.aws_iam_openid_connect_provider.github
   values = { arn = "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com" }
@@ -1157,3 +1170,35 @@ run "api_down_alert" {
   }
 }
 
+
+# ── Main-domain certificates (main-domain plan Task 8, PR C) ─────────────────
+# Issued ahead of the cutover and not yet attached: CloudFront and the
+# certificate map still serve the cashight-gcp names.
+
+run "main_domain_certificates_prepared" {
+  command = plan
+
+  assert {
+    condition     = aws_acm_certificate.frontend_main.domain_name == "cashight.nghuy.link" && aws_acm_certificate.frontend_main.region == "us-east-1" && aws_acm_certificate_validation.frontend_main.region == "us-east-1"
+    error_message = "an ACM certificate for cashight.nghuy.link in us-east-1 (CloudFront)"
+  }
+
+  assert {
+    condition     = google_certificate_manager_dns_authorization.api_main.domain == "api.cashight.nghuy.link" && google_certificate_manager_certificate.api_main.managed[0].domains == tolist(["api.cashight.nghuy.link"])
+    error_message = "a Certificate Manager DNS authorization and certificate for api.cashight.nghuy.link"
+  }
+
+  assert {
+    condition = (
+      aws_route53_record.cert_authorization_main.name == "_acme-challenge.api.cashight.nghuy.link" &&
+      aws_route53_record.cert_authorization_main.type == "CNAME" &&
+      aws_route53_record.cert_authorization_main.records == toset(["main.authorize.certificatemanager.goog."])
+    )
+    error_message = "the main API name's authorization CNAME comes from its DNS authorization"
+  }
+
+  assert {
+    condition     = google_certificate_manager_certificate_map_entry.api.hostname == "api.cashight-gcp.nghuy.link" && aws_cloudfront_distribution.frontend.aliases == toset(["cashight-gcp.nghuy.link"])
+    error_message = "not attached yet: the map and CloudFront still serve the cashight-gcp names"
+  }
+}
