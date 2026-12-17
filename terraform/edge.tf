@@ -188,21 +188,18 @@ resource "aws_cloudfront_response_headers_policy" "frontend" {
 # ── CloudFront distribution ───────────────────────────────────────────────────
 
 resource "aws_cloudfront_distribution" "frontend" {
-  # Before cutover: serves staging only (next.cashight.nghuy.link).
-  # After cutover (cutover_dns_to_cloudfront=true): also serves production domain.
-  comment             = var.cutover_dns_to_cloudfront ? "Cashight SPA — production (cashight.nghuy.link)" : "Cashight SPA — staging (next.cashight.nghuy.link)"
+  # v1's web app: cashight-old.nghuy.link and the next. staging name.
+  # cashight.nghuy.link is the GKE stack's (main-domain plan Task 8).
+  comment             = "Cashight SPA — v1 (cashight-old.nghuy.link)"
   enabled             = true
   is_ipv6_enabled     = true
   default_root_object = "index.html"
   price_class         = "PriceClass_200" # US, Europe, Asia (ap-southeast-1 PoP included)
   http_version        = "http2and3"
 
-  aliases = var.cutover_dns_to_cloudfront ? [
-    "cashight.nghuy.link",
+  aliases = [
     "next.cashight.nghuy.link",
     "cashight-old.nghuy.link",
-    ] : [
-    "next.cashight.nghuy.link",
   ]
 
   # No WAF ACL. The CloudFront ACL this once referenced was deleted out-of-band
@@ -334,26 +331,6 @@ resource "aws_route53_record" "frontend_temp" {
   }
 }
 
-# ── Route 53 — production alias (cashight.nghuy.link → CloudFront) ────────────
-# Created when cutover_dns_to_cloudfront=true. At the same apply, the
-# aws_amplify_domain_association is destroyed, releasing its DNS record so this
-# record can take its place. Rollback: set cutover_dns_to_cloudfront=false and
-# re-apply — the Amplify domain association is re-created and this record removed.
-
-resource "aws_route53_record" "frontend_prod" {
-  count = var.cutover_dns_to_cloudfront ? 1 : 0
-
-  zone_id = data.aws_route53_zone.nghuy_link.zone_id
-  name    = "cashight.nghuy.link"
-  type    = "A"
-
-  alias {
-    name                   = aws_cloudfront_distribution.frontend.domain_name
-    zone_id                = aws_cloudfront_distribution.frontend.hosted_zone_id
-    evaluate_target_health = false
-  }
-}
-
 # ── Route 53 — v1's -old name (cashight-old.nghuy.link → CloudFront) ──────────
 # Main-domain plan Task 7: v1 moves here before GKE takes cashight.nghuy.link.
 
@@ -391,12 +368,3 @@ output "frontend_temp_url" {
   description = "Staging URL for the new SPA distribution. Validate here before DNS cutover."
 }
 
-output "frontend_production_url" {
-  value       = var.cutover_dns_to_cloudfront ? "https://cashight.nghuy.link" : "https://next.cashight.nghuy.link (cutover pending)"
-  description = "Production URL. Reflects cashight.nghuy.link only after cutover_dns_to_cloudfront=true."
-}
-
-output "dns_cutover_active" {
-  value       = var.cutover_dns_to_cloudfront
-  description = "True when cashight.nghuy.link is pointing at CloudFront (post-cutover)."
-}

@@ -1,5 +1,5 @@
 # Records in nghuy.link. that exist from the first apply: the Certificate
-# Manager DNS authorization and the web app's ACM validation (frontend.tf).
+# Manager DNS authorization and the web app's ACM validation (main_domain.tf).
 # The two hostnames themselves (API A record, web app aliases) exist only
 # with var.dns_live (go-live: scripts/v2-gke/go-live.sh; rollback: false).
 
@@ -7,15 +7,6 @@ data "aws_route53_zone" "nghuy_link" {
   name         = "nghuy.link."
   private_zone = false
 }
-
-resource "aws_route53_record" "cert_authorization" {
-  zone_id = data.aws_route53_zone.nghuy_link.zone_id
-  name    = google_certificate_manager_dns_authorization.api.dns_resource_record[0].name
-  type    = google_certificate_manager_dns_authorization.api.dns_resource_record[0].type
-  ttl     = 300
-  records = [google_certificate_manager_dns_authorization.api.dns_resource_record[0].data]
-}
-
 
 resource "aws_route53_record" "api" {
   #checkov:skip=CKV2_AWS_23:The target is the Google static IP reserved in this root (edge.tf), not an AWS resource; teardown.sh refuses while dns_live is true, so the record never outlives the address.

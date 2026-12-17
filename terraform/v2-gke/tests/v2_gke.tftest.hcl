@@ -141,19 +141,6 @@ override_resource {
 
 override_resource {
   override_during = plan
-  target          = google_certificate_manager_dns_authorization.api
-  values = {
-    id = "projects/cashight/locations/global/dnsAuthorizations/cashight-v2-gke-api"
-    dns_resource_record = [{
-      name = "_acme-challenge.api.cashight-gcp.nghuy.link."
-      type = "CNAME"
-      data = "test.authorize.certificatemanager.goog."
-    }]
-  }
-}
-
-override_resource {
-  override_during = plan
   target          = google_certificate_manager_dns_authorization.api_main
   values = {
     id = "projects/cashight/locations/global/dnsAuthorizations/cashight-v2-gke-api-main"
@@ -357,25 +344,25 @@ run "api_certificate" {
   command = plan
 
   assert {
-    condition     = google_certificate_manager_dns_authorization.api.domain == "api.cashight-gcp.nghuy.link"
+    condition     = google_certificate_manager_dns_authorization.api_main.domain == "api.cashight.nghuy.link"
     error_message = "the DNS authorization is for the API hostname"
   }
 
   assert {
-    condition     = google_certificate_manager_certificate.api.managed[0].domains == tolist(["api.cashight-gcp.nghuy.link"])
+    condition     = google_certificate_manager_certificate.api_main.managed[0].domains == tolist(["api.cashight.nghuy.link"])
     error_message = "the managed certificate covers only the API hostname"
   }
 
   assert {
-    condition     = google_certificate_manager_certificate_map_entry.api.hostname == "api.cashight-gcp.nghuy.link" && google_certificate_manager_certificate_map.api.name == "cashight-v2-gke"
+    condition     = google_certificate_manager_certificate_map_entry.api.hostname == "api.cashight.nghuy.link" && google_certificate_manager_certificate_map.api.name == "cashight-v2-gke"
     error_message = "the certificate map serves the API hostname"
   }
 
   assert {
     condition = (
-      aws_route53_record.cert_authorization.name == "_acme-challenge.api.cashight-gcp.nghuy.link" &&
-      aws_route53_record.cert_authorization.type == "CNAME" &&
-      aws_route53_record.cert_authorization.records == toset(["test.authorize.certificatemanager.goog."])
+      aws_route53_record.cert_authorization_main.name == "_acme-challenge.api.cashight.nghuy.link" &&
+      aws_route53_record.cert_authorization_main.type == "CNAME" &&
+      aws_route53_record.cert_authorization_main.records == toset(["main.authorize.certificatemanager.goog."])
     )
     error_message = "the authorization CNAME comes from the DNS authorization"
   }
@@ -492,17 +479,17 @@ run "frontend_certificate_in_us_east_1" {
   command = plan
 
   assert {
-    condition     = aws_acm_certificate.frontend.domain_name == "cashight-gcp.nghuy.link"
-    error_message = "the web app certificate is for cashight-gcp.nghuy.link"
+    condition     = aws_acm_certificate.frontend_main.domain_name == "cashight.nghuy.link"
+    error_message = "the web app certificate is for cashight.nghuy.link"
   }
 
   assert {
-    condition     = aws_acm_certificate.frontend.region == "us-east-1"
+    condition     = aws_acm_certificate.frontend_main.region == "us-east-1"
     error_message = "CloudFront needs the certificate in us-east-1 (provider aws.us_east_1)"
   }
 
   assert {
-    condition     = aws_acm_certificate_validation.frontend.region == "us-east-1"
+    condition     = aws_acm_certificate_validation.frontend_main.region == "us-east-1"
     error_message = "the validation waits in us-east-1 too"
   }
 }
@@ -514,13 +501,13 @@ run "frontend_distribution" {
   # name, the certificate's region included, which the run above checks.
   override_resource {
     override_during = plan
-    target          = aws_acm_certificate.frontend
+    target          = aws_acm_certificate.frontend_main
     values          = { arn = "arn:aws:acm:us-east-1:111122223333:certificate/test" }
   }
 
   assert {
-    condition     = aws_cloudfront_distribution.frontend.aliases == toset(["cashight-gcp.nghuy.link"])
-    error_message = "the distribution's only alias is cashight-gcp.nghuy.link"
+    condition     = aws_cloudfront_distribution.frontend.aliases == toset(["cashight.nghuy.link"])
+    error_message = "the distribution's only alias is cashight.nghuy.link"
   }
 
   assert {
@@ -668,13 +655,13 @@ run "dedicated_sign_in_client" {
   }
 
   assert {
-    condition     = aws_cognito_user_pool_client.gcp_spa.callback_urls == toset(["https://cashight-gcp.nghuy.link/auth/callback/"])
-    error_message = "the only callback is the cashight-gcp one"
+    condition     = aws_cognito_user_pool_client.gcp_spa.callback_urls == toset(["https://cashight.nghuy.link/auth/callback/"])
+    error_message = "the only callback is the main web app name"
   }
 
   assert {
-    condition     = aws_cognito_user_pool_client.gcp_spa.logout_urls == toset(["https://cashight-gcp.nghuy.link/signin/"])
-    error_message = "the only logout URL is the cashight-gcp one"
+    condition     = aws_cognito_user_pool_client.gcp_spa.logout_urls == toset(["https://cashight.nghuy.link/signin/"])
+    error_message = "the only logout URL is the main web app name"
   }
 
   assert {
@@ -693,8 +680,8 @@ run "outputs" {
 
   assert {
     condition = (
-      output.app_hostname == "cashight-gcp.nghuy.link" &&
-      output.api_hostname == "api.cashight-gcp.nghuy.link" &&
+      output.app_hostname == "cashight.nghuy.link" &&
+      output.api_hostname == "api.cashight.nghuy.link" &&
       output.cognito_user_pool_id == "ap-southeast-1_TEST" &&
       output.dns_live == false
     )
@@ -942,7 +929,7 @@ run "dns_live_records_and_uptime_check" {
     condition = (
       length(aws_route53_record.api) == 1 &&
       aws_route53_record.api[0].zone_id == "ZTEST" &&
-      aws_route53_record.api[0].name == "api.cashight-gcp.nghuy.link" &&
+      aws_route53_record.api[0].name == "api.cashight.nghuy.link" &&
       aws_route53_record.api[0].type == "A" &&
       aws_route53_record.api[0].ttl == 60 &&
       aws_route53_record.api[0].records == toset(["203.0.113.10"]) &&
@@ -960,7 +947,7 @@ run "dns_live_records_and_uptime_check" {
     condition = alltrue([
       for type, r in aws_route53_record.app : (
         r.zone_id == "ZTEST" &&
-        r.name == "cashight-gcp.nghuy.link" &&
+        r.name == "cashight.nghuy.link" &&
         r.type == type &&
         length(r.alias) == 1 &&
         one(r.alias).name == "dtest.cloudfront.net" &&
@@ -982,7 +969,7 @@ run "dns_live_records_and_uptime_check" {
       google_monitoring_uptime_check_config.api[0].period == "60s" &&
       google_monitoring_uptime_check_config.api[0].timeout == "10s" &&
       one(google_monitoring_uptime_check_config.api[0].monitored_resource).type == "uptime_url" &&
-      one(google_monitoring_uptime_check_config.api[0].monitored_resource).labels == tomap({ host = "api.cashight-gcp.nghuy.link", project_id = "cashight" })
+      one(google_monitoring_uptime_check_config.api[0].monitored_resource).labels == tomap({ host = "api.cashight.nghuy.link", project_id = "cashight" })
     )
     error_message = "the uptime check probes the API hostname every 60 s with a 10 s timeout"
   }
@@ -1171,11 +1158,10 @@ run "api_down_alert" {
 }
 
 
-# ── Main-domain certificates (main-domain plan Task 8, PR C) ─────────────────
-# Issued ahead of the cutover and not yet attached: CloudFront and the
-# certificate map still serve the cashight-gcp names.
+# ── Main-domain certificates (main-domain plan Task 8) ───────────────────────
+# Issued ahead of the cutover (PR C) and served since it (PR E).
 
-run "main_domain_certificates_prepared" {
+run "main_domain_certificates_served" {
   command = plan
 
   assert {
@@ -1198,7 +1184,7 @@ run "main_domain_certificates_prepared" {
   }
 
   assert {
-    condition     = google_certificate_manager_certificate_map_entry.api.hostname == "api.cashight-gcp.nghuy.link" && aws_cloudfront_distribution.frontend.aliases == toset(["cashight-gcp.nghuy.link"])
-    error_message = "not attached yet: the map and CloudFront still serve the cashight-gcp names"
+    condition     = google_certificate_manager_certificate_map_entry.api.hostname == "api.cashight.nghuy.link" && aws_cloudfront_distribution.frontend.aliases == toset(["cashight.nghuy.link"])
+    error_message = "attached (PR E): the map and CloudFront serve the main names"
   }
 }

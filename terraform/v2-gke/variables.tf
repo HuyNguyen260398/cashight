@@ -33,7 +33,7 @@ variable "deletion_protection" {
 }
 
 variable "dns_live" {
-  description = "Whether cashight-gcp.nghuy.link and api.cashight-gcp.nghuy.link point at this stack (go-live, Task 11)."
+  description = "Whether cashight.nghuy.link and api.cashight.nghuy.link point at this stack (go-live; main names since the main-domain cutover)."
   type        = bool
   default     = false
 }

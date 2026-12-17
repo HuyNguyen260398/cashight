@@ -157,9 +157,9 @@ run "cors_allows_only_the_gcp_origin" {
 
   assert {
     condition = (
-      one(aws_s3_bucket_cors_configuration.uploads.cors_rule).allowed_origins == toset(["https://cashight-gcp.nghuy.link"]) &&
+      one(aws_s3_bucket_cors_configuration.uploads.cors_rule).allowed_origins == toset(["https://cashight.nghuy.link"]) &&
       one(aws_s3_bucket_cors_configuration.uploads.cors_rule).allowed_methods == toset(["PUT"]) &&
-      one(aws_s3_bucket_cors_configuration.cost_exports.cors_rule).allowed_origins == toset(["https://cashight-gcp.nghuy.link"]) &&
+      one(aws_s3_bucket_cors_configuration.cost_exports.cors_rule).allowed_origins == toset(["https://cashight.nghuy.link"]) &&
       one(aws_s3_bucket_cors_configuration.cost_exports.cors_rule).allowed_methods == toset(["GET"])
     )
     error_message = "CORS origins and methods"
