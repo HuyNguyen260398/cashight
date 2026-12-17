@@ -42,8 +42,10 @@ locals {
   shared_statements_bucket_name = data.terraform_remote_state.shared.outputs.statements_bucket_name
   shared_statements_bucket_arn  = "arn:aws:s3:::${local.shared_statements_bucket_name}"
 
-  app_hostname = "cashight-gcp.nghuy.link"
-  api_hostname = "api.cashight-gcp.nghuy.link"
+  # The main names since the main-domain cutover (plan Task 8); v1 serves
+  # cashight-old.nghuy.link. The certificates are in main_domain.tf.
+  app_hostname = "cashight.nghuy.link"
+  api_hostname = "api.cashight.nghuy.link"
 
   labels = {
     environment = "v2-gke"

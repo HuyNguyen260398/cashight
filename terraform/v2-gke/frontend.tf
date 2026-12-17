@@ -1,46 +1,10 @@
-# Web app hosting for cashight-gcp.nghuy.link: a copy of the frontend half
+# Web app hosting for the main web app name (local.app_hostname): a copy of the frontend half
 # of terraform/v2/edge.tf with this stack's own names, so a change to one stack
 # can never break the other. The bucket, certificate and distribution exist
 # from the first apply; the hostname's alias records wait for go-live
 # (dns_live, Task 11).
 
-# ── Certificate ──────────────────────────────────────────────────────────────
-
-# CloudFront requires us-east-1.
-resource "aws_acm_certificate" "frontend" {
-  provider = aws.us_east_1
-
-  domain_name       = local.app_hostname
-  validation_method = "DNS"
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-resource "aws_route53_record" "frontend_cert_validation" {
-  for_each = {
-    for dvo in aws_acm_certificate.frontend.domain_validation_options : dvo.domain_name => {
-      name   = dvo.resource_record_name
-      record = dvo.resource_record_value
-      type   = dvo.resource_record_type
-    }
-  }
-
-  allow_overwrite = true
-  name            = each.value.name
-  records         = [each.value.record]
-  ttl             = 60
-  type            = each.value.type
-  zone_id         = data.aws_route53_zone.nghuy_link.zone_id
-}
-
-resource "aws_acm_certificate_validation" "frontend" {
-  provider = aws.us_east_1
-
-  certificate_arn         = aws_acm_certificate.frontend.arn
-  validation_record_fqdns = [for record in aws_route53_record.frontend_cert_validation : record.fqdn]
-}
+# The certificate is aws_acm_certificate.frontend_main (main_domain.tf).
 
 # ── Frontend bucket (private, CloudFront OAC only; SEC-007) ──────────────────
 
@@ -170,7 +134,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   #checkov:skip=CKV_AWS_86:Matches v1; standard logs for a static single-user SPA add a log bucket and cost without an audit need.
   #checkov:skip=CKV_AWS_310:Single S3 origin, as v1; origin failover needs a second bucket for static assets that are rebuilt from Git.
   #checkov:skip=CKV_AWS_374:The single user travels; geo restriction would block legitimate access, as in v1.
-  comment             = "Cashight SPA — GKE stack (cashight-gcp.nghuy.link)"
+  comment             = "Cashight SPA — GKE stack (cashight.nghuy.link)"
   enabled             = true
   is_ipv6_enabled     = true
   default_root_object = "index.html"
@@ -182,7 +146,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   # behind OAC, so managed rule groups buy very little for $5/mo plus rules.
 
   viewer_certificate {
-    acm_certificate_arn      = aws_acm_certificate_validation.frontend.certificate_arn
+    acm_certificate_arn      = aws_acm_certificate_validation.frontend_main.certificate_arn
     ssl_support_method       = "sni-only"
     minimum_protocol_version = "TLSv1.2_2021"
   }
