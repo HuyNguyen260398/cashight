@@ -1,12 +1,19 @@
-import { GetObjectCommand, HeadObjectCommand, DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3ServiceException,
+  type S3Client,
+} from '@aws-sdk/client-s3';
 import { parseStatementPdf } from '@cashight/domain/parsers';
 
 import { dynamoDocumentClient, s3Client } from '../../shared/clients';
 import { requiredEnvironmentValue } from '../../shared/config';
 import {
+  claimUploadJob,
   getUploadJobRecord,
   transitionJobState,
-  putIdempotencyRecord,
   putStatementMetadata,
 } from '../../shared/metadata';
 import { getSecretString } from '../../shared/secrets';
@@ -28,29 +35,38 @@ interface SQSBatchResponse {
   batchItemFailures: Array<{ itemIdentifier: string }>;
 }
 
+/** S3 metadata key naming the upload job that saved a statement. */
+const UPLOAD_JOB_ID = 'upload-job-id';
+
+export async function getStatementDestination(
+  client: S3Client,
+  bucket: string,
+  key: string,
+): Promise<{ jobId?: string } | undefined> {
+  try {
+    const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return { jobId: head.Metadata?.[UPLOAD_JOB_ID] };
+  } catch (err) {
+    // The worker role may not list the bucket, so S3 answers 403, not 404, for
+    // a missing object. Anything else is retried: treating an outage as
+    // "missing" would replace a saved statement without asking.
+    const status = err instanceof S3ServiceException ? err.$metadata.httpStatusCode : undefined;
+    if (status === 404 || status === 403) return undefined;
+    throw err;
+  }
+}
 
 function createProductionProcessJob(tableName: string, uploadBucket: string, statementBucket: string) {
   return createProcessJob({
     getJobRecord: (jobId) => getUploadJobRecord(dynamoDocumentClient, tableName, jobId),
 
-    transitionToProcessing: (jobId) =>
-      transitionJobState(
+    claimJob: (jobId, claimId) =>
+      claimUploadJob(
         dynamoDocumentClient,
         tableName,
         jobId,
-        'PENDING_UPLOAD',
-        'PROCESSING',
+        claimId,
         new Date().toISOString(),
-        {},
-      ),
-
-    putIdempotencyRecord: (jobId, sha256Hash) =>
-      putIdempotencyRecord(
-        dynamoDocumentClient,
-        tableName,
-        jobId,
-        sha256Hash,
-        Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60,
       ),
 
     transitionToTerminal: (jobId, state, extra = {}) =>
@@ -82,22 +98,16 @@ function createProductionProcessJob(tableName: string, uploadBucket: string, sta
 
     parsePdf: (buffer, passwords) => parseStatementPdf(buffer, passwords),
 
-    checkDestinationExists: async (key) => {
-      try {
-        await s3Client.send(new HeadObjectCommand({ Bucket: statementBucket, Key: key }));
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    getDestination: (key) => getStatementDestination(s3Client, statementBucket, key),
 
-    writeStatement: async (key, statement) => {
+    writeStatement: async (key, statement, jobId) => {
       await s3Client.send(
         new PutObjectCommand({
           Bucket: statementBucket,
           Key: key,
           Body: JSON.stringify(statement),
           ContentType: 'application/json',
+          Metadata: { [UPLOAD_JOB_ID]: jobId },
         }),
       );
     },
@@ -138,7 +148,9 @@ export async function handler(event: SQSEvent): Promise<SQSBatchResponse> {
   return createParserWorkerHandler(createProductionProcessJob(tableName, uploadBucket, statementBucket))(event);
 }
 
-export function createParserWorkerHandler(processJob: (s3Key: string) => Promise<void>) {
+export function createParserWorkerHandler(
+  processJob: (s3Key: string, claimId: string) => Promise<void>,
+) {
   return async (event: SQSEvent): Promise<SQSBatchResponse> => {
     const batchItemFailures: Array<{ itemIdentifier: string }> = [];
 
@@ -149,7 +161,7 @@ export function createParserWorkerHandler(processJob: (s3Key: string) => Promise
           console.info({ messageId: record.messageId, skipped: 's3:TestEvent' });
           continue;
         }
-        await processJob(message.key);
+        await processJob(message.key, record.messageId);
       } catch (err) {
         console.error({ messageId: record.messageId, err: (err as Error).message });
         batchItemFailures.push({ itemIdentifier: record.messageId });

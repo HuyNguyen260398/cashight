@@ -57,14 +57,13 @@ const validJobRecord: UploadJobRecord = {
 function makeDeps(overrides: Partial<ProcessJobDependencies> = {}): ProcessJobDependencies {
   return {
     getJobRecord: vi.fn().mockResolvedValue(validJobRecord),
-    transitionToProcessing: vi.fn().mockResolvedValue('ok'),
-    putIdempotencyRecord: vi.fn().mockResolvedValue(true),
+    claimJob: vi.fn().mockResolvedValue('claimed'),
     transitionToTerminal: vi.fn().mockResolvedValue(undefined),
     downloadPdf: vi.fn().mockResolvedValue(PDF_MAGIC),
     deletePdf: vi.fn().mockResolvedValue(undefined),
     getSecret: vi.fn().mockResolvedValue(''),
     parsePdf: vi.fn().mockResolvedValue(mockStatement),
-    checkDestinationExists: vi.fn().mockResolvedValue(false),
+    getDestination: vi.fn().mockResolvedValue(undefined),
     writeStatement: vi.fn().mockResolvedValue(undefined),
     writeMetadata: vi.fn().mockResolvedValue(undefined),
     computeSha256: vi.fn().mockResolvedValue(VALID_SHA256),
@@ -76,6 +75,7 @@ function makeDeps(overrides: Partial<ProcessJobDependencies> = {}): ProcessJobDe
 }
 
 const S3_KEY = 'uploads/statements/primary/test-job-uuid.pdf';
+const CLAIM_ID = 'sqs-message-1';
 
 describe('processJob', () => {
   let deps: ProcessJobDependencies;
@@ -87,9 +87,9 @@ describe('processJob', () => {
 
   it('successfully parses a valid PDF and transitions to SUCCEEDED', async () => {
     const processJob = createProcessJob(deps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
-    expect(deps.transitionToProcessing).toHaveBeenCalledWith('test-job-uuid', VALID_SHA256);
+    expect(deps.claimJob).toHaveBeenCalledWith('test-job-uuid', CLAIM_ID);
     expect(deps.downloadPdf).toHaveBeenCalledWith(S3_KEY);
     expect(deps.parsePdf).toHaveBeenCalled();
     expect(deps.writeStatement).toHaveBeenCalled();
@@ -97,6 +97,7 @@ describe('processJob', () => {
     expect(deps.writeStatement).toHaveBeenCalledWith(
       'users/primary/statements/9674/2026/2026-05.json',
       mockStatement,
+      'test-job-uuid',
     );
     expect(deps.writeMetadata).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -119,7 +120,7 @@ describe('processJob', () => {
       }),
     });
 
-    await expect(createProcessJob(localDeps)(S3_KEY)).rejects.toThrow(
+    await expect(createProcessJob(localDeps)(S3_KEY, CLAIM_ID)).rejects.toThrow(
       'Upload job owner mismatch',
     );
     expect(localDeps.downloadPdf).not.toHaveBeenCalled();
@@ -137,18 +138,19 @@ describe('processJob', () => {
       onLegacyFallback,
     });
 
-    await createProcessJob(localDeps)('uploads/user-123/test-job-uuid.pdf');
+    await createProcessJob(localDeps)('uploads/user-123/test-job-uuid.pdf', CLAIM_ID);
 
     expect(onLegacyFallback).toHaveBeenCalledOnce();
     expect(localDeps.writeStatement).toHaveBeenCalledWith(
       'users/primary/statements/9674/2026/2026-05.json',
       mockStatement,
+      'test-job-uuid',
     );
   });
 
   it('rejects a legacy upload path when fallback is disabled', async () => {
     await expect(
-      createProcessJob(makeDeps())('uploads/user-123/test-job-uuid.pdf'),
+      createProcessJob(makeDeps())('uploads/user-123/test-job-uuid.pdf', CLAIM_ID),
     ).rejects.toThrow('Unexpected S3 key format');
   });
 
@@ -157,7 +159,7 @@ describe('processJob', () => {
     passwordError.name = 'PasswordException';
     const localDeps = makeDeps({ parsePdf: vi.fn().mockRejectedValue(passwordError) });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(localDeps.transitionToTerminal).toHaveBeenCalledWith(
       'test-job-uuid',
@@ -172,7 +174,7 @@ describe('processJob', () => {
       downloadPdf: vi.fn().mockResolvedValue(Buffer.from('not a pdf')),
     });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(localDeps.parsePdf).not.toHaveBeenCalled();
     expect(localDeps.transitionToTerminal).toHaveBeenCalledWith(
@@ -188,7 +190,7 @@ describe('processJob', () => {
       parsePdf: vi.fn().mockResolvedValue({ invalid: 'data' } as unknown as Statement),
     });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(localDeps.transitionToTerminal).toHaveBeenCalledWith(
       'test-job-uuid',
@@ -201,7 +203,7 @@ describe('processJob', () => {
   it('throws and does NOT delete PDF when job record is missing (retryable)', async () => {
     const localDeps = makeDeps({ getJobRecord: vi.fn().mockResolvedValue(undefined) });
     const processJob = createProcessJob(localDeps);
-    await expect(processJob(S3_KEY)).rejects.toThrow();
+    await expect(processJob(S3_KEY, CLAIM_ID)).rejects.toThrow();
     expect(localDeps.deletePdf).not.toHaveBeenCalled();
   });
 
@@ -210,7 +212,7 @@ describe('processJob', () => {
       writeStatement: vi.fn().mockRejectedValue(new Error('S3 error')),
     });
     const processJob = createProcessJob(localDeps);
-    await expect(processJob(S3_KEY)).rejects.toThrow('S3 error');
+    await expect(processJob(S3_KEY, CLAIM_ID)).rejects.toThrow('S3 error');
     expect(localDeps.deletePdf).not.toHaveBeenCalled();
   });
 
@@ -219,7 +221,7 @@ describe('processJob', () => {
       computeSha256: vi.fn().mockResolvedValue('b'.repeat(64)), // differs from job sha256
     });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(localDeps.transitionToTerminal).toHaveBeenCalledWith(
       'test-job-uuid',
@@ -231,10 +233,10 @@ describe('processJob', () => {
 
   it('returns success without a second S3 write for duplicate delivery (already terminal)', async () => {
     const localDeps = makeDeps({
-      transitionToProcessing: vi.fn().mockResolvedValue('already_terminal'),
+      claimJob: vi.fn().mockResolvedValue('already_terminal'),
     });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(localDeps.parsePdf).not.toHaveBeenCalled();
     expect(localDeps.writeStatement).not.toHaveBeenCalled();
@@ -243,11 +245,11 @@ describe('processJob', () => {
 
   it('records CONFLICT when destination exists and force=false', async () => {
     const localDeps = makeDeps({
-      checkDestinationExists: vi.fn().mockResolvedValue(true),
+      getDestination: vi.fn().mockResolvedValue({}),
       getJobRecord: vi.fn().mockResolvedValue({ ...validJobRecord, force: false }),
     });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(localDeps.writeStatement).not.toHaveBeenCalled();
     expect(localDeps.transitionToTerminal).toHaveBeenCalledWith(
@@ -260,11 +262,11 @@ describe('processJob', () => {
 
   it('overwrites when destination exists and force=true', async () => {
     const localDeps = makeDeps({
-      checkDestinationExists: vi.fn().mockResolvedValue(true),
+      getDestination: vi.fn().mockResolvedValue({}),
       getJobRecord: vi.fn().mockResolvedValue({ ...validJobRecord, force: true }),
     });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(localDeps.writeStatement).toHaveBeenCalled();
     expect(localDeps.transitionToTerminal).toHaveBeenCalledWith(
@@ -281,7 +283,7 @@ describe('processJob', () => {
     console.log = (...args: unknown[]) => logOutput.push(args.join(' '));
 
     const processJob = createProcessJob(deps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
     console.log = origLog;
 
     for (const line of logOutput) {
@@ -302,7 +304,7 @@ describe('processJob — multi-bank', () => {
       parsePdf: vi.fn().mockRejectedValue(unsupported),
     });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(localDeps.transitionToTerminal).toHaveBeenCalledWith(
       'test-job-uuid',
@@ -319,7 +321,7 @@ describe('processJob — multi-bank', () => {
       parsePdf,
     });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(parsePdf).toHaveBeenCalledWith(expect.anything(), ['aaa', 'bbb']);
   });
@@ -328,7 +330,7 @@ describe('processJob — multi-bank', () => {
     const writeMetadata = vi.fn().mockResolvedValue(undefined);
     const localDeps = makeDeps({ writeMetadata });
     const processJob = createProcessJob(localDeps);
-    await processJob(S3_KEY);
+    await processJob(S3_KEY, CLAIM_ID);
 
     expect(writeMetadata).toHaveBeenCalledWith(
       expect.objectContaining({

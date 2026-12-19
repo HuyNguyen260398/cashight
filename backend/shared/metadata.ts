@@ -325,6 +325,8 @@ interface UploadJobRecordBase {
   errorCode?: string;
   statementId?: string;
   conflict?: { cardLast4: string; year: number; month: number };
+  /** SQS message that started the job; only it may resume. */
+  processingClaimId?: string;
 }
 
 export type UploadJobRecord = UploadJobRecordBase &
@@ -425,29 +427,53 @@ export async function transitionJobState(
   }
 }
 
-export async function putIdempotencyRecord(
+export type UploadJobClaimResult =
+  | 'claimed'
+  | 'resume'
+  | 'duplicate'
+  | 'already_terminal'
+  | 'not_found';
+
+/**
+ * Start a statement upload job on behalf of one SQS message. A redelivery keeps
+ * its message ID, so the message that started a job may resume it after a
+ * failure; any other message is a duplicate.
+ */
+export async function claimUploadJob(
   client: DynamoDBDocumentClient,
   tableName: string,
   jobId: string,
-  sha256: string,
-  expiresAtEpoch: number,
-): Promise<boolean> {
+  claimId: string,
+  updatedAt: string,
+): Promise<UploadJobClaimResult> {
   try {
     await client.send(
-      new PutCommand({
+      new UpdateCommand({
         TableName: tableName,
-        Item: {
-          PK: `JOB#${jobId}`,
-          SK: `CHECKSUM#${sha256}`,
-          expiresAtEpoch,
+        Key: { PK: `JOB#${jobId}`, SK: 'METADATA' },
+        ConditionExpression: 'attribute_exists(PK) AND #state = :pending',
+        UpdateExpression:
+          'SET #state = :processing, processingClaimId = :claimId, updatedAt = :updatedAt',
+        ExpressionAttributeNames: { '#state': 'state' },
+        ExpressionAttributeValues: {
+          ':pending': 'PENDING_UPLOAD',
+          ':processing': 'PROCESSING',
+          ':claimId': claimId,
+          ':updatedAt': updatedAt,
         },
-        ConditionExpression: 'attribute_not_exists(PK)',
       }),
     );
-    return true;
+    return 'claimed';
   } catch (err) {
-    if (err instanceof ConditionalCheckFailedException) return false;
-    throw err;
+    if (!(err instanceof ConditionalCheckFailedException)) throw err;
+    const current = await getUploadJobRecord(client, tableName, jobId);
+    if (!current) return 'not_found';
+    if (['SUCCEEDED', 'CONFLICT', 'FAILED'].includes(current.state)) {
+      return 'already_terminal';
+    }
+    return current.state === 'PROCESSING' && current.processingClaimId === claimId
+      ? 'resume'
+      : 'duplicate';
   }
 }
 
@@ -676,12 +702,7 @@ export async function transitionAwsInvoiceJobState(
   }
 }
 
-export type AwsInvoiceJobClaimResult =
-  | 'claimed'
-  | 'resume'
-  | 'duplicate'
-  | 'already_terminal'
-  | 'not_found';
+export type AwsInvoiceJobClaimResult = UploadJobClaimResult;
 
 export async function claimAwsInvoiceUploadJob(
   client: DynamoDBDocumentClient,

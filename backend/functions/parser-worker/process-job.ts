@@ -3,14 +3,13 @@ import crypto from 'crypto';
 import { StatementSchema } from '@cashight/domain/schemas';
 import type { Statement } from '@cashight/domain/schemas';
 
-import type { TransitionResult, UploadJobRecord } from '../../shared/metadata';
+import type { UploadJobClaimResult, UploadJobRecord } from '../../shared/metadata';
 import { parsePdfPasswords } from '../../shared/pdf-passwords';
 import { statementId, statementObjectKey } from '../../shared/storage';
 
 export interface ProcessJobDependencies {
   getJobRecord: (jobId: string) => Promise<UploadJobRecord | undefined>;
-  transitionToProcessing: (jobId: string, sha256: string) => Promise<TransitionResult>;
-  putIdempotencyRecord: (jobId: string, sha256: string) => Promise<boolean>;
+  claimJob: (jobId: string, claimId: string) => Promise<UploadJobClaimResult>;
   transitionToTerminal: (
     jobId: string,
     state: 'SUCCEEDED' | 'CONFLICT' | 'FAILED',
@@ -24,8 +23,9 @@ export interface ProcessJobDependencies {
   deletePdf: (key: string) => Promise<void>;
   getSecret: (id: string) => Promise<string>;
   parsePdf: (buffer: Buffer, passwords: string[]) => Promise<Statement>;
-  checkDestinationExists: (key: string) => Promise<boolean>;
-  writeStatement: (key: string, statement: Statement) => Promise<void>;
+  /** The saved statement's upload job, or undefined when nothing is saved. */
+  getDestination: (key: string) => Promise<{ jobId?: string } | undefined>;
+  writeStatement: (key: string, statement: Statement, jobId: string) => Promise<void>;
   writeMetadata: (params: {
     owner: { workspaceId: 'primary'; subject: string };
     jobId: string;
@@ -91,7 +91,7 @@ function parseKeyParts(
 }
 
 export function createProcessJob(deps: ProcessJobDependencies) {
-  return async (s3Key: string): Promise<void> => {
+  return async (s3Key: string, claimId: string): Promise<void> => {
     const { workspaceId, legacySubject, jobId } = parseKeyParts(
       s3Key,
       deps.enableLegacyWorkspaceFallback === true,
@@ -120,22 +120,18 @@ export function createProcessJob(deps: ProcessJobDependencies) {
     const updatedAt = now.toISOString();
 
     // Check for duplicate delivery — if job is already terminal, skip processing
-    const transition = await deps.transitionToProcessing(jobId, job.sha256);
-    if (transition === 'already_terminal') {
+    const claim = await deps.claimJob(jobId, claimId);
+    if (claim === 'already_terminal') {
       // Duplicate delivery of completed job — clean up PDF and exit
       await deps.deletePdf(s3Key);
       return;
     }
-    if (transition === 'not_found') {
-      throw new Error(`Upload job not found after transition: ${jobId}`);
+    if (claim === 'not_found') {
+      throw new Error(`Upload job not found after claim: ${jobId}`);
     }
-
-    // Try to create idempotency record; if it exists, another worker already handled this
-    const isNew = await deps.putIdempotencyRecord(jobId, job.sha256);
-    if (!isNew) {
-      // Another worker claimed this job — exit without processing
-      return;
-    }
+    // A different message started this job — exit without processing. 'resume'
+    // is a retry of the message that started it, so it runs every step again.
+    if (claim === 'duplicate') return;
 
     // Download PDF
     const pdfBuffer = await deps.downloadPdf(s3Key);
@@ -195,8 +191,10 @@ export function createProcessJob(deps: ProcessJobDependencies) {
     const stmtId = statementId(statement.cardLast4, year, month);
 
     // Check for conflict
-    const exists = await deps.checkDestinationExists(destKey);
-    if (exists && !job.force) {
+    const existing = await deps.getDestination(destKey);
+    // A retry can find the statement its own first attempt saved.
+    const savedByThisJob = existing?.jobId === jobId;
+    if (existing && !savedByThisJob && !job.force) {
       await deps.transitionToTerminal(jobId, 'CONFLICT', {
         conflict: { cardLast4: statement.cardLast4, year, month },
       });
@@ -205,7 +203,7 @@ export function createProcessJob(deps: ProcessJobDependencies) {
     }
 
     // Write statement to S3 — retryable, do NOT delete PDF on failure
-    await deps.writeStatement(destKey, statement);
+    await deps.writeStatement(destKey, statement, jobId);
 
     // Write metadata to DynamoDB — retryable, do NOT delete PDF on failure
     await deps.writeMetadata({

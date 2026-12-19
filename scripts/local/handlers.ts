@@ -24,6 +24,7 @@ import { createCostCsv } from '../../backend/functions/cost-explorer-api/csv';
 import { SavedReportError } from '../../backend/functions/cost-explorer-api/reports';
 import {
   claimAwsInvoiceUploadJob,
+  claimUploadJob,
   deleteAwsInvoiceMetadata,
   deleteWorkspaceStatementMetadata,
   getAwsInvoiceMetadata,
@@ -32,7 +33,6 @@ import {
   getStatementMetadataById,
   getWorkspaceStatementMetadataById,
   getUploadJobRecord,
-  putIdempotencyRecord,
   putAwsInvoiceMetadata,
   putAwsInvoiceUploadJobRecord,
   putStatementMetadata,
@@ -654,25 +654,8 @@ function createLocalSummaryDeps(): SummaryHandlerDeps {
 export const processUploadedPdf = createProcessJob({
   getJobRecord: (jobId) => getUploadJobRecord(dynamo, TABLE_NAME, jobId),
 
-  transitionToProcessing: (jobId) =>
-    transitionJobState(
-      dynamo,
-      TABLE_NAME,
-      jobId,
-      'PENDING_UPLOAD',
-      'PROCESSING',
-      new Date().toISOString(),
-      {},
-    ),
-
-  putIdempotencyRecord: (jobId, sha256) =>
-    putIdempotencyRecord(
-      dynamo,
-      TABLE_NAME,
-      jobId,
-      sha256,
-      Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60,
-    ),
+  claimJob: (jobId, claimId) =>
+    claimUploadJob(dynamo, TABLE_NAME, jobId, claimId, new Date().toISOString()),
 
   transitionToTerminal: (jobId, state, extra = {}) =>
     transitionJobState(
@@ -697,7 +680,9 @@ export const processUploadedPdf = createProcessJob({
 
   parsePdf: (buffer, passwords) => parseStatementPdf(buffer, passwords),
 
-  checkDestinationExists: (key) => objectExists(STATEMENTS_BUCKET, key),
+  // The local store keeps no object metadata, and there are no retries here.
+  getDestination: async (key) =>
+    (await objectExists(STATEMENTS_BUCKET, key)) ? {} : undefined,
 
   writeStatement: (key, statement) =>
     putObject(STATEMENTS_BUCKET, key, `${JSON.stringify(statement, null, 2)}\n`),
