@@ -21,7 +21,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 4. Persists statements to S3 keyed by `statements/{cardLast4}/{year}/{year}-{mm}.json`.
 5. Aggregates across statements for month / quarter / year views, with the period in the URL (`?period=quarter&year=2026&quarter=2`).
 6. Gates all access behind single-user authentication (Auth.js v5: Google + AWS Cognito, one allowlisted email), with an AWS-console-style UI built on the Cloudscape Design System (light/dark modes).
-7. Runs in production on GKE (v2): the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/v2-gke.md`](./docs/v2-gke.md)). Every merge to `main` releases it. v1 (the serverless app in `terraform/`) is at `https://cashight-old.nghuy.link` until it is retired, and deploys only when Application Deploy is dispatched (retire / bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
+7. Runs in production on GKE (v2): the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/v2-gke.md`](./docs/v2-gke.md)). Every merge to `main` releases it. v1 (the serverless app in `terraform/`) was retired on 2026-12-19; its code stays so it can be recreated (bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
 
 ## Commands
 
@@ -37,7 +37,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | Test the parser against the sample PDF | `pnpm tsx scripts/test-parser.ts` |
 | Unit tests | `pnpm test` (vitest) |
 | Run a single vitest file | `pnpm test lib/__tests__/aggregations.test.ts` |
-| Terraform, v1 at `cashight-old` (from `terraform/`; applied by Infrastructure Deploy) | `terraform init` / `terraform plan` / `terraform apply` — retire / bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md) |
+| Terraform, v1 (from `terraform/`; retired, so an apply by Infrastructure Deploy creates it again) | `terraform init` / `terraform plan` / `terraform apply` — retire / bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md) |
 | v2 test day: bring-up | `bash scripts/platform/bring-up.sh` — see [`docs/platform.md`](./docs/platform.md) |
 | v2 test day: teardown | `bash scripts/platform/teardown.sh "destroy cashight-v2"` |
 | Platform checks | `bash scripts/platform/check-deploy-paths.sh && bash scripts/platform/check-collector.sh && bash scripts/platform/check-cashight-manifests.sh && bash scripts/platform/check-minimal-manifests.sh && bash scripts/platform/check-release-triggers.sh` |

@@ -1,8 +1,8 @@
 # v1: retire and bring back
 
-v1 is the AWS serverless app in `terraform/` (API Gateway, 11 Lambdas, CloudFront), served at `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`. Production is the GKE stack ([`v2-gke.md`](./v2-gke.md)). Plan: [Task 9](./superpowers/plans/2026-12-15-cashight-gke-main-domain.md).
+v1 is the AWS serverless app in `terraform/` (API Gateway, 11 Lambdas, CloudFront). When it exists, it is served at `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`. Production is the GKE stack ([`v2-gke.md`](./v2-gke.md)). Plan: [Task 9](./superpowers/plans/2026-12-15-cashight-gke-main-domain.md).
 
-**Status:** running. Not retired yet.
+**Status:** retired on 2026-12-19. The owner ended the soak early, after a TPBank and a VIB upload worked at `https://cashight.nghuy.link`. The bring-back steps have not been tested end to end.
 
 ## What goes and what stays
 
@@ -67,7 +67,7 @@ This does not move `cashight.nghuy.link` back to v1. For that, bring v1 back fir
 
 ## Retire v1
 
-Only on the owner's explicit go. The agreed soak ends 2026-12-31; the owner can shorten it. Infrastructure Deploy has no destroy action, so this runs locally, in `bash`, from an up-to-date `main`.
+Only on the owner's explicit go. Infrastructure Deploy has no destroy action, so this runs locally, in `bash`, from an up-to-date `main`.
 
 1. **Plan and check.** This deletes nothing.
 
@@ -92,7 +92,12 @@ Only on the owner's explicit go. The agreed soak ends 2026-12-31; the owner can 
          jq -c '{Objects: [(.Versions // [])[], (.DeleteMarkers // [])[] | {Key, VersionId}], Quiet: true}')
        [ "$(jq '.Objects | length' <<<"$batch")" -gt 0 ] || break
        printf '%s' "$batch" > "$W/batch.json"
-       aws s3api delete-objects --bucket "$B" --delete "file://$W/batch.json" || break 2
+       out=$(aws s3api delete-objects --bucket "$B" --delete "file://$W/batch.json" --output json) || break 2
+       # delete-objects exits 0 even when some objects could not be deleted
+       if [ -n "$out" ] && jq -e '(.Errors // []) | length > 0' <<<"$out"; then
+         echo "$B: some deletes failed: $out" >&2
+         break 2
+       fi
      done
    done
    ```
