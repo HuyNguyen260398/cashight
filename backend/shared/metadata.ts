@@ -385,7 +385,8 @@ export async function transitionJobState(
   const extraExpression = [
     extra.errorCode !== undefined ? ', errorCode = :errorCode' : '',
     extra.statementId !== undefined ? ', statementId = :statementId' : '',
-    extra.conflict !== undefined ? ', conflict = :conflict' : '',
+    // `conflict` is a DynamoDB reserved word, so it needs a placeholder.
+    extra.conflict !== undefined ? ', #conflict = :conflict' : '',
   ].join('');
 
   const extraValues: Record<string, unknown> = {};
@@ -400,7 +401,10 @@ export async function transitionJobState(
         Key: { PK: `JOB#${jobId}`, SK: 'METADATA' },
         ConditionExpression: 'attribute_exists(PK) AND #state = :from',
         UpdateExpression: `SET #state = :to, updatedAt = :updatedAt${extraExpression}`,
-        ExpressionAttributeNames: { '#state': 'state' },
+        ExpressionAttributeNames: {
+          '#state': 'state',
+          ...(extra.conflict !== undefined ? { '#conflict': 'conflict' } : {}),
+        },
         ExpressionAttributeValues: {
           ':from': fromState,
           ':to': toState,
@@ -625,7 +629,8 @@ export async function transitionAwsInvoiceJobState(
   const additions = [
     extra.errorCode ? ', errorCode = :errorCode' : '',
     extra.yearMonth ? ', yearMonth = :yearMonth' : '',
-    safeConflict ? ', conflict = :conflict' : '',
+    // `conflict` is a DynamoDB reserved word, so it needs a placeholder.
+    safeConflict ? ', #conflict = :conflict' : '',
   ].join('');
   const values: Record<string, unknown> = {};
   if (extra.errorCode) values[':errorCode'] = extra.errorCode;
@@ -640,7 +645,10 @@ export async function transitionAwsInvoiceJobState(
         ConditionExpression:
           'attribute_exists(PK) AND documentType = :documentType AND #state = :from',
         UpdateExpression: `SET #state = :to, updatedAt = :updatedAt${additions}`,
-        ExpressionAttributeNames: { '#state': 'state' },
+        ExpressionAttributeNames: {
+          '#state': 'state',
+          ...(safeConflict ? { '#conflict': 'conflict' } : {}),
+        },
         ExpressionAttributeValues: {
           ':documentType': 'AWS_INVOICE',
           ':from': fromState,
