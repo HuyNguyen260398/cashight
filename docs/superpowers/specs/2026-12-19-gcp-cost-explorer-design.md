@@ -1,6 +1,6 @@
 # GCP Cost Explorer Design
 
-**Status:** Draft, waiting for the owner's approval
+**Status:** Approved by the owner on 2026-12-19
 
 **Date:** 2026-12-19
 
