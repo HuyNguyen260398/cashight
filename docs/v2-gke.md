@@ -2,7 +2,7 @@
 
 **v2 on GKE is Cashight's production stack.** It runs Cashight's v2 architecture **all the time** with the API on a GKE Autopilot cluster in Google Cloud and everything else on AWS. The web app is `https://cashight.nghuy.link` (AWS CloudFront); the API is `https://api.cashight.nghuy.link` (cluster `cashight-v2-gke`, project `cashight`, Singapore `asia-southeast1`). It is independent of v2 (`cashight-v2.nghuy.link`): its own workers, sign-in client and release, and its own uploads, queues and exports, and it never reads v2's state or `V2_TARGET`. It went live on 2026-12-06. Since 2026-12-10 it **shares v1's statements and AWS invoices**: the API and workers read and write v1's table `cashight` and bucket `cashight-statements`, so both apps show the same data and an upload on either appears on both (§13).
 
-**Since 2026-12-17 it serves the main names** (`cashight.nghuy.link`, `api.cashight.nghuy.link`); until then it was `cashight-gcp.nghuy.link`, which no longer exists. v1 (the serverless app in `terraform/`) moved to `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`, deploys only when Application Deploy is dispatched, and is kept for a two-week soak before retirement (§14).
+**Since 2026-12-17 it serves the main names** (`cashight.nghuy.link`, `api.cashight.nghuy.link`); until then it was `cashight-gcp.nghuy.link`, which no longer exists. v1 (the serverless app in `terraform/`) moved to `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`, and was retired on 2026-12-19 ([`v1-bring-back.md`](./v1-bring-back.md)).
 
 Design: [`docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md`](./superpowers/specs/2026-12-01-cashight-v2-gke-design.md). Plan: [`docs/superpowers/plans/2026-12-01-cashight-v2-gke.md`](./superpowers/plans/2026-12-01-cashight-v2-gke.md).
 
@@ -238,8 +238,8 @@ Plan: [`docs/superpowers/plans/2026-12-15-cashight-gke-main-domain.md`](./superp
 - `cashight-old.nghuy.link` and its API: still answer, CORS `https://cashight-old.nghuy.link`.
 - The owner signed in with Google and Cognito at `https://cashight.nghuy.link`.
 
-**Open:** a TPBank and a VIB upload at `cashight.nghuy.link` (the owner will run it with the end-of-month statements).
+**Uploads verified 2026-12-19:** the owner replaced the November TPBank and VIB statements at `cashight.nghuy.link`. The first try timed out, because recording a month that already exists failed on a DynamoDB reserved word; #235 fixed it.
 
-**Rollback.** Revert #230, #229 and #228 in that order; apply `terraform/v2-gke` and `terraform/v2-gke-data` locally and `terraform/` with Infrastructure Deploy; then dispatch Application Deploy with the latest green CI run. Expect the same order of outages as the move.
+**Rollback.** v1 is retired, so first bring it back ([`v1-bring-back.md`](./v1-bring-back.md)). Then revert #230, #229 and #228 in that order; apply `terraform/v2-gke` and `terraform/v2-gke-data` locally and `terraform/` with Infrastructure Deploy; then dispatch Application Deploy with the latest green CI run. Expect the same order of outages as the move.
 
-**Next.** v1 is retired after a two-week soak (not before 2026-12-31), and only on the owner's go, following [`v1-bring-back.md`](./v1-bring-back.md), which also covers bringing it back.
+**v1 retired 2026-12-19**, on the owner's go and before the planned soak ended. See [`v1-bring-back.md`](./v1-bring-back.md) to bring it back.
