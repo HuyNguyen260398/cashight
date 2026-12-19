@@ -14,7 +14,7 @@ import { localDataDir } from './paths';
  * `backend/shared/metadata.ts` against a local store is fidelity: the dev
  * server runs the exact production metadata code, including the conditional
  * writes that give the upload pipeline its idempotency
- * (`putIdempotencyRecord`) and its state-machine guarantees
+ * (`claimUploadJob`) and its state-machine guarantees
  * (`transitionJobState`). A parallel implementation would drift.
  *
  * Only the expression forms the codebase actually uses are supported; anything

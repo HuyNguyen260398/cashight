@@ -236,7 +236,7 @@ function schedulePdfProcessing(key: string): void {
     const processing = invoiceMatch
       ? processUploadedAwsInvoicePdf(key, invoiceMatch[1])
       : statementUpload
-        ? processUploadedPdf(key)
+        ? processUploadedPdf(key, key)
         : Promise.reject(new Error('Upload key does not match a parser prefix.'));
     void processing
       .then(() => console.log(`[parser] done: ${key}`))
