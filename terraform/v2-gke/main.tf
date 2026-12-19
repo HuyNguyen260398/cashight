@@ -63,6 +63,7 @@ locals {
   # but never disabled on destroy.
   project_services = toset([
     "artifactregistry.googleapis.com",
+    "bigquery.googleapis.com",
     "billingbudgets.googleapis.com",
     "certificatemanager.googleapis.com",
     "compute.googleapis.com",

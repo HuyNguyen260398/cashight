@@ -65,12 +65,13 @@ override_data {
   target = data.terraform_remote_state.data
   values = {
     outputs = {
-      table_arn                = "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight-gcp"
-      uploads_bucket_arn       = "arn:aws:s3:::cashight-gcp-uploads-111122223333"
-      statements_bucket_arn    = "arn:aws:s3:::cashight-gcp-statements-111122223333"
-      cost_exports_bucket_arn  = "arn:aws:s3:::cashight-gcp-cost-exports-111122223333"
-      uploads_bucket_name      = "cashight-gcp-uploads-111122223333"
-      cost_exports_bucket_name = "cashight-gcp-cost-exports-111122223333"
+      billing_export_dataset_id = "cashight_billing_export"
+      table_arn                 = "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight-gcp"
+      uploads_bucket_arn        = "arn:aws:s3:::cashight-gcp-uploads-111122223333"
+      statements_bucket_arn     = "arn:aws:s3:::cashight-gcp-statements-111122223333"
+      cost_exports_bucket_arn   = "arn:aws:s3:::cashight-gcp-cost-exports-111122223333"
+      uploads_bucket_name       = "cashight-gcp-uploads-111122223333"
+      cost_exports_bucket_name  = "cashight-gcp-cost-exports-111122223333"
     }
   }
 }
@@ -302,6 +303,7 @@ run "project_services_never_disabled" {
   assert {
     condition = toset(keys(google_project_service.this)) == toset([
       "artifactregistry.googleapis.com",
+      "bigquery.googleapis.com",
       "billingbudgets.googleapis.com",
       "certificatemanager.googleapis.com",
       "compute.googleapis.com",
@@ -312,7 +314,7 @@ run "project_services_never_disabled" {
       "monitoring.googleapis.com",
       "sts.googleapis.com",
     ])
-    error_message = "the ten services of spec §4.2"
+    error_message = "the eleven services including BigQuery"
   }
 
   assert {
@@ -1186,5 +1188,26 @@ run "main_domain_certificates_served" {
   assert {
     condition     = google_certificate_manager_certificate_map_entry.api.hostname == "api.cashight.nghuy.link" && aws_cloudfront_distribution.frontend.aliases == toset(["cashight.nghuy.link"])
     error_message = "attached (PR E): the map and CloudFront serve the main names"
+  }
+}
+
+run "billing_export_access" {
+  command = plan
+
+  assert {
+    condition = (
+      google_bigquery_dataset_iam_member.api_billing_read.dataset_id == "cashight_billing_export" &&
+      google_bigquery_dataset_iam_member.api_billing_read.role == "roles/bigquery.dataViewer" &&
+      google_project_iam_member.api_bigquery_jobs.role == "roles/bigquery.jobUser"
+    )
+    error_message = "read one dataset, run jobs, nothing else"
+  }
+
+  assert {
+    condition = alltrue([
+      for m in [google_bigquery_dataset_iam_member.api_billing_read.member, google_project_iam_member.api_bigquery_jobs.member] :
+      m == "principal://iam.googleapis.com/projects/407242879910/locations/global/workloadIdentityPools/cashight.svc.id.goog/subject/ns/cashight/sa/cashight-api"
+    ])
+    error_message = "both grants name exactly the cashight-api service account"
   }
 }
