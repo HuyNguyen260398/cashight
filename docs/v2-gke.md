@@ -242,4 +242,4 @@ Plan: [`docs/superpowers/plans/2026-12-15-cashight-gke-main-domain.md`](./superp
 
 **Rollback.** Revert #230, #229 and #228 in that order; apply `terraform/v2-gke` and `terraform/v2-gke-data` locally and `terraform/` with Infrastructure Deploy; then dispatch Application Deploy with the latest green CI run. Expect the same order of outages as the move.
 
-**Next.** v1 is retired after a two-week soak (not before 2026-12-31), and only on the owner's go, with a bring-back runbook (plan Task 9).
+**Next.** v1 is retired after a two-week soak (not before 2026-12-31), and only on the owner's go, following [`v1-bring-back.md`](./v1-bring-back.md), which also covers bringing it back.
