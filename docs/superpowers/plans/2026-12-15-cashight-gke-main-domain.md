@@ -154,7 +154,7 @@ Two PRs, so v1 never breaks:
 - Create: `docs/v1-bring-back.md`
 - Modify: `CLAUDE.md` (v1 rows point to the runbook)
 
-- [ ] **Step 1: Write `docs/v1-bring-back.md`:** `terraform -chdir=terraform apply` (Infrastructure Deploy), dispatch CI on `main`, dispatch Application Deploy with that run ID, then sign-in and upload checks at `cashight-old.nghuy.link`; note the Lambdas start from the placeholder archive until the deploy runs. Commit, PR, merge.
+- [x] **Step 1: Write `docs/v1-bring-back.md`:** `terraform -chdir=terraform apply` (Infrastructure Deploy), dispatch CI on `main`, dispatch Application Deploy with that run ID, then sign-in and upload checks at `cashight-old.nghuy.link`; note the Lambdas start from the placeholder archive until the deploy runs. Commit, PR, merge. (As written: CI cannot be dispatched, so the runbook uses a pull request's CI run, and it also resets the two repository variables whose IDs change.)
 - [ ] **Step 2 (after the two-week soak and the owner's go):** `terraform -chdir=terraform plan -destroy -out=retire.plan && terraform show -json retire.plan > retire.json && bash scripts/shared/check-plan.sh retire retire.json`. Expected: PASS; show the plan to the owner.
 - [ ] **Step 3: Destroy** through the documented path. Empty the v1 frontend, uploads, cost-exports and artifacts buckets first if `force_destroy` is off (owner confirms; these hold no statement data).
 - [ ] **Step 4: Check:** `terraform -chdir=terraform/shared plan` → `No changes.`; sign-in and an upload at `cashight.nghuy.link` work; `cashight-old.nghuy.link` no longer resolves.
