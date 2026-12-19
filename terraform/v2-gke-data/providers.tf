@@ -7,3 +7,13 @@ provider "aws" {
     tags = local.tags
   }
 }
+
+provider "google" {
+  project = var.project_id
+
+  default_labels = {
+    project     = "cashight"
+    environment = "v2-gke-data"
+    managed-by  = "terraform"
+  }
+}

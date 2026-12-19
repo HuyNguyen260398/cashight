@@ -1,5 +1,5 @@
-# Run with: terraform test (from terraform/v2-gke-data/). Mock providers: no AWS
-# credentials needed.
+# Both providers are mocked. No cloud credentials required.
+mock_provider "google" {}
 
 mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
@@ -257,5 +257,21 @@ run "uploads_notify_both_queues" {
       one([for q in aws_s3_bucket_notification.uploads.queue : q if q.filter_prefix == "uploads/aws-invoices/"]).queue_arn == aws_sqs_queue.invoice_parse.arn
     )
     error_message = "statements uploads must notify the parse queue and invoices the invoice-parse queue"
+  }
+}
+
+run "billing_export_dataset" {
+  command = plan
+
+  assert {
+    condition = (
+      output.billing_export_dataset_id == "cashight_billing_export" &&
+      google_bigquery_dataset.billing_export.dataset_id == "cashight_billing_export" &&
+      google_bigquery_dataset.billing_export.location == "US" &&
+      google_bigquery_dataset.billing_export.delete_contents_on_destroy == false &&
+      google_bigquery_dataset.billing_export.default_table_expiration_ms == null &&
+      google_bigquery_dataset.billing_export.default_partition_expiration_ms == null
+    )
+    error_message = "US multi-region (backfilled), never emptied, never expiring"
   }
 }
