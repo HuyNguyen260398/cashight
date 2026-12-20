@@ -57,3 +57,8 @@ output "invoice_parse_queue_arn" {
   description = "ARN of the GKE stack invoice parse queue."
   value       = aws_sqs_queue.invoice_parse.arn
 }
+
+output "billing_export_dataset_id" {
+  description = "Dataset for the API pod's read-only billing grant."
+  value       = google_bigquery_dataset.billing_export.dataset_id
+}
