@@ -248,7 +248,9 @@ Plan: [`docs/superpowers/plans/2026-12-15-cashight-gke-main-domain.md`](./superp
 
 The data root now needs Google Application Default Credentials as well as AWS credentials (see the login commands above). The US multi-region supports backfill from the start of the previous month. The Singapore region does not. Tables and partitions have no default expiration.
 
-1. After merge, confirm the BigQuery API is enabled in `cashight` before creating the dataset. The GKE root tracks API enablement but runs second. Review and apply `terraform/v2-gke-data` first, then review and run `bash scripts/v2-gke/apply.sh`. Expect one dataset, then the BigQuery service and two IAM grants for the API pod.
+The dataset uses [Google-managed encryption](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-setup) to avoid a separate Cloud KMS key and grants. The Checkov exception for CKV_GCP_81 applies only to this dataset. Confirm that organization policy permits Google-managed keys for BigQuery before applying. A policy requiring customer-managed keys can block table creation even if dataset creation succeeds.
+
+1. After merge, confirm the BigQuery API is enabled in `cashight` before creating the dataset. The GKE root tracks API enablement but runs second. Review and apply `terraform/v2-gke-data` first, then review `terraform -chdir=terraform/v2-gke plan` before running `bash scripts/v2-gke/apply.sh`. The script regenerates and applies its plan without prompting. Expect one dataset, then the BigQuery service and two IAM grants for the API pod.
 2. With Billing Account Costs Manager or Billing Account Administrator access, open **Billing → Billing export → Standard usage cost → Edit settings**. Select project `cashight` and dataset `cashight_billing_export`, then save. Enable by 2027-01-31 to include December 2026.
 3. Allow up to five days for the first load. Check privately that the standard export table has rows. Its name contains the billing account ID, so keep it out of logs and public reports. Keep the Cloud Billing export service account as a dataset owner. Removing it stops delivery.
 
