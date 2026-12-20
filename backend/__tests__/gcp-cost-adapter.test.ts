@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { GcpCostReportRequest } from '@cashight/domain/gcp-cost-explorer';
-import { createBigQueryWarehouse, GcpCostAdapter, type BillingWarehouse } from '../functions/gcp-cost-explorer-api/adapter';
-import { buildCostSql } from '../functions/gcp-cost-explorer-api/sql';
+import { createBigQueryWarehouse, GcpCostAdapter, type BillingWarehouse } from '../server/gcp-cost-explorer-api/adapter';
+import { buildCostSql } from '../server/gcp-cost-explorer-api/sql';
 
 const table = 'gcp_billing_export_v1_000000_AAAAAA_111111';
 const coverage = { first_available_day: '2026-11-01', exported_through: '2026-12-01T11:00:00Z', currency: 'USD' };

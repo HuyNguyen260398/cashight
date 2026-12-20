@@ -53,6 +53,8 @@ container_env() {
 expect TABLE_NAME "$(env_value TABLE_NAME)" "$(out "$gke" shared_table_name)"
 expect STATEMENTS_BUCKET "$(env_value STATEMENTS_BUCKET)" "$(out "$gke" shared_statements_bucket_name)"
 expect UPLOAD_BUCKET "$(env_value UPLOAD_BUCKET)" "$(out "$data" uploads_bucket_name)"
+expect GCP_BILLING_PROJECT "$(env_value GCP_BILLING_PROJECT)" "$(out "$gke" project_id)"
+expect GCP_BILLING_DATASET "$(env_value GCP_BILLING_DATASET)" "$(out "$data" billing_export_dataset_id)"
 expect EXPORT_BUCKET "$(env_value EXPORT_BUCKET)" "$(out "$data" cost_exports_bucket_name)"
 
 expect COGNITO_USER_POOL_ID "$(env_value COGNITO_USER_POOL_ID)" "$(out "$gke" cognito_user_pool_id)"

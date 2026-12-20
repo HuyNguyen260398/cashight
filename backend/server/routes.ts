@@ -12,6 +12,7 @@ export type HandlerName =
   | 'sessionCapabilities'
   | 'summaries'
   | 'costExplorer'
+  | 'gcpCostExplorer'
   | 'awsInvoices'
   | 'awsInvoiceSummaries';
 
@@ -74,6 +75,10 @@ export function matchRoute(method: string, pathname: string): RouteMatch | undef
 
   if (first === 'summaries') {
     return method === 'POST' && count === 1 ? match('summaries', {}, true) : undefined;
+  }
+
+  if (first === 'gcp' && second === 'cost-explorer' && count === 3) {
+    return match('gcpCostExplorer', {}, method === 'POST');
   }
 
   // Deepest real route has four segments; deeper paths are no route.

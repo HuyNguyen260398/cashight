@@ -414,9 +414,14 @@ async function main(): Promise<void> {
         `  CORS origin         →  ${ALLOWED_ORIGIN}`,
         `  PDF passwords       →  ${describePdfPasswords()}`,
         `  Gemini              →  ${process.env.GEMINI_API_KEY ? 'real API' : 'stubbed'}`,
-        `  Cost Explorer       →  ${
+        `  AWS Cost Explorer   →  ${
           resolveCostExplorerMode() === 'real'
             ? 'REAL AWS account data (billable, ~$0.01/request)'
+            : 'fixed synthetic figures'
+        }`,
+        `  GCP Cost Explorer   →  ${
+          process.env.LOCAL_GCP_COST_EXPLORER === 'real'
+            ? 'REAL BigQuery billing data (billable)'
             : 'fixed synthetic figures'
         }`,
         '',

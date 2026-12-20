@@ -1,3 +1,4 @@
+import { productionGcpHandler } from './gcp-cost-explorer-api/handler';
 import { handler as awsInvoiceSummaries } from '../functions/aws-invoice-summary-api/handler';
 import { handler as awsInvoices } from '../functions/aws-invoices-api/handler';
 import { handler as costExplorer } from '../functions/cost-explorer-api/handler';
@@ -32,6 +33,10 @@ export function apiAllService(env: Environment = process.env): {
     awsInvoices,
   };
   const requiredEnv = ['TABLE_NAME', 'STATEMENTS_BUCKET', 'UPLOAD_BUCKET', 'EXPORT_BUCKET'];
+  if (env.GCP_BILLING_DATASET?.trim()) {
+    handlers.gcpCostExplorer = productionGcpHandler(env);
+    requiredEnv.push('GCP_BILLING_PROJECT');
+  }
   if (aiSummaryEnabled(env)) {
     handlers.summaries = summaries;
     handlers.awsInvoiceSummaries = awsInvoiceSummaries;

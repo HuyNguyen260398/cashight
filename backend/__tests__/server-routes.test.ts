@@ -12,6 +12,7 @@ describe('matchRoute', () => {
     ['GET', '/dashboard', 'dashboard', {}, false],
     ['GET', '/session/capabilities', 'sessionCapabilities', {}, false],
     ['POST', '/summaries', 'summaries', {}, true],
+    ['POST', '/gcp/cost-explorer/query', 'gcpCostExplorer', {}, true],
     ['POST', '/aws/cost-explorer/query', 'costExplorer', {}, true],
     ['GET', '/aws/cost-explorer/reports', 'costExplorer', {}, false],
     ['DELETE', '/aws/cost-explorer/reports/r-1', 'costExplorer', { reportId: 'r-1' }, false],
@@ -27,6 +28,9 @@ describe('matchRoute', () => {
   });
 
   it.each([
+    ['POST', '/gcp'],
+    ['POST', '/gcp/cost-explorer'],
+    ['POST', '/gcp/cost-explorer/query/x'],
     ['GET', '/'],
     ['GET', '/uploads'],
     ['DELETE', '/statements'],

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { LocalAuthError, authProviderFromClaims } from '../cognito-auth';
 
@@ -11,11 +11,13 @@ let dataDir: string;
 beforeAll(async () => {
   dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cashight-authprovider-'));
   process.env.LOCAL_DATA_DIR = dataDir;
+  vi.stubEnv('LOCAL_GCP_COST_EXPLORER', 'fake');
 });
 
 afterAll(async () => {
   await fs.rm(dataDir, { recursive: true, force: true });
   delete process.env.LOCAL_DATA_DIR;
+  vi.unstubAllEnvs();
 });
 
 describe('authProviderFromClaims', () => {
@@ -41,7 +43,7 @@ describe('authProviderFromClaims', () => {
  * The reported bug: signing in with Google let the AWS Cost Explorer dashboard
  * through, because the local stack stamped every auto-seeded sub as COGNITO.
  */
-describe('AWS cost access by auth provider', () => {
+describe('Cloud cost access by auth provider', () => {
   const event = (sub: string, path: string, body: unknown) => ({
     httpMethod: 'POST',
     path,
@@ -68,6 +70,28 @@ describe('AWS cost access by auth provider', () => {
     showOnlyUntagged: false,
     showOnlyUncategorized: false,
   };
+
+  it('gates local GCP reports and serves repeated reports from cache', async () => {
+    const { createLocalHandlers, seedAuthorizedUser } = await import('../handlers');
+    const handlers = createLocalHandlers({ apiBaseUrl: 'http://localhost:8787' });
+    const request = {
+      timePeriod: report.timePeriod, granularity: 'MONTHLY', metric: 'NET_COST',
+      groupBy: 'NONE', filters: {}, chartStyle: 'BAR',
+    };
+    const call = (sub: string, action = 'query') => handlers.gcpCostExplorer(
+      event(sub, `/gcp/cost-explorer/${action}`, { request }),
+    );
+    await seedAuthorizedUser('google-sub', 'GOOGLE');
+    expect((await call('google-sub')).statusCode).toBe(403);
+    await seedAuthorizedUser('cognito-sub', 'COGNITO');
+    expect(JSON.parse((await call('cognito-sub')).body).result.source).toBe('BIGQUERY');
+    expect(JSON.parse((await call('cognito-sub')).body).result.source).toBe('CACHE');
+    const { downloadUrl, fileName } = JSON.parse((await call('cognito-sub', 'export')).body);
+    expect(fileName).toMatch(/^cashight-gcp-cost-\d{4}-\d{2}-\d{2}\.csv$/);
+    const { getObject } = await import('../object-store');
+    const key = new URL(downloadUrl).pathname.split('/cost-exports/')[1];
+    expect((await getObject('cost-exports', key)).toString()).toContain('4805000');
+  });
 
   it('denies a Google-seeded sub', async () => {
     const { createLocalHandlers, seedAuthorizedUser } = await import('../handlers');
