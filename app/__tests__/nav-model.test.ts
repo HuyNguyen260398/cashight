@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { NAV_ITEMS, activeHrefFor, flattenLinks, pageLabelFor } from '@/app/components/console/nav-model';
+import { NAV_ITEMS, activeHrefFor, flattenLinks, navItemsFor, pageLabelFor } from '@/app/components/console/nav-model';
 import { shouldHandleClientSide } from '@/app/components/console/follow';
 
 const q = (s: string) => new URLSearchParams(s);
@@ -13,6 +13,24 @@ describe('nav model', () => {
       ['TPB', '/?bank=TPBank'],
       ['VIB', '/?bank=VIB'],
     ]);
+  });
+
+  it('adds GCP budget between AWS budget and Bank statements only when enabled', () => {
+    const [dashboard] = navItemsFor({ gcpCostExplorer: true });
+    expect(dashboard).toMatchObject({
+      items: [
+        { text: 'AWS budget' },
+        { text: 'GCP budget', items: [{ text: 'Cost Explorer', href: '/gcp/cost-explorer/' }] },
+        { text: 'Bank statements' },
+      ],
+    });
+    expect(navItemsFor({ gcpCostExplorer: false })).toEqual(NAV_ITEMS);
+  });
+
+  it('distinguishes GCP and AWS breadcrumbs', () => {
+    expect(activeHrefFor('/gcp/cost-explorer', q(''))).toBe('/gcp/cost-explorer/');
+    expect(pageLabelFor('/gcp/cost-explorer/')).toBe('GCP Cost Explorer');
+    expect(pageLabelFor('/aws/cost-explorer/')).toBe('Cost Explorer');
   });
 
   it('marks the bank leaf on / regardless of other period params', () => {

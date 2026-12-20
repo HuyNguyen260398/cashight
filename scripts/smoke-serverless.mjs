@@ -534,7 +534,7 @@ async function appChecks() {
     );
   });
 
-  for (const route of ['/aws/cost-explorer/', '/aws/billing-invoice/']) {
+  for (const route of ['/aws/cost-explorer/', '/aws/billing-invoice/', '/gcp/cost-explorer/']) {
     await check(`GET ${route} returns 200 with HTML`, async () => {
       const res = await request(`${APP_URL}${route}`);
       assert(res.status === 200, `Expected 200, got ${res.status}`);

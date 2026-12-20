@@ -320,6 +320,7 @@ jobs:
           NEXT_PUBLIC_APP_ORIGIN: https://cashight.nghuy.link
           NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER: ${{ vars.NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER || 'false' }}
           NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE: ${{ vars.NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE || 'false' }}
+          NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER: ${{ vars.NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER || 'false' }}
           NEXT_PUBLIC_ENABLE_AI_SUMMARY: 'false'
         run: NODE_OPTIONS=--disable-warning=DEP0205 pnpm build
 

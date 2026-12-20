@@ -226,6 +226,7 @@ describe('v2-gke-release workflow', () => {
     expect(build?.env).toMatchObject({
       NEXT_PUBLIC_API_BASE_URL: 'https://api.cashight.nghuy.link',
       NEXT_PUBLIC_APP_ORIGIN: 'https://cashight.nghuy.link',
+      NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER: "${{ vars.NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER || 'false' }}",
       NEXT_PUBLIC_ENABLE_AI_SUMMARY: 'false',
       NEXT_PUBLIC_COGNITO_AUTHORITY: '${{ vars.COGNITO_AUTHORITY }}',
       NEXT_PUBLIC_COGNITO_CLIENT_ID: '${{ vars.GKE_COGNITO_SPA_CLIENT_ID }}',

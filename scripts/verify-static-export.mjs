@@ -25,6 +25,7 @@ const requiredPages = [
   'out/statements/index.html',
   'out/aws/cost-explorer/index.html',
   'out/aws/billing-invoice/index.html',
+  'out/gcp/cost-explorer/index.html',
 ];
 
 let failed = false;

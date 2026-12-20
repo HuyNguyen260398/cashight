@@ -61,6 +61,11 @@ describe('tabsFor', () => {
     expect(tabs.map((t) => t.id)).toEqual(['banks', 'statements', 'upload', 'aws']);
     expect(tabs[3].href).toBe('/aws/cost-explorer/');
   });
+  it('adds GCP last when enabled', () => {
+    const tabs = tabsFor({ costExplorer: true, billingInvoice: true, gcpCostExplorer: true });
+    expect(tabs.map((t) => t.id)).toEqual(['banks', 'statements', 'upload', 'aws', 'gcp']);
+    expect(tabs[4]).toMatchObject({ text: 'GCP', href: '/gcp/cost-explorer/', iconName: 'globe' });
+  });
   it('points aws at the invoice page when only invoices are on', () => {
     const tabs = tabsFor({ costExplorer: false, billingInvoice: true });
     expect(tabs[3].id).toBe('aws');
@@ -96,6 +101,14 @@ describe('ConsoleShell bottom tabs', () => {
       </ConsoleShell>,
     );
   }
+
+  it('highlights GCP on phones when enabled', () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER', 'true');
+    stubPhone(true);
+    pathname = '/gcp/cost-explorer/';
+    renderShell();
+    expect(screen.getByRole('link', { name: 'GCP' })).toHaveAttribute('aria-current', 'page');
+  });
 
   it('on phones renders the Primary nav, no side navigation, and keeps ?bank=', () => {
     stubPhone(true);
