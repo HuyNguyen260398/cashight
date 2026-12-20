@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import type { CostExplorerReportRequest } from '@cashight/domain/aws-cost-explorer';
 import { CartesianChart } from '@cloudscape-design/chart-components';
 import Box from '@cloudscape-design/components/box';
 import Container from '@cloudscape-design/components/container';
@@ -12,12 +11,11 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
 import type {
   CostExplorerComparison,
-  CostExplorerCompleteResult,
   CostExplorerForecast,
 } from '@/frontend/api/contracts';
 import { ChartLoading } from '@/app/components/charts/chart-states';
 import { BarChartIcon, LineChartIcon, StackedBarChartIcon } from '@/app/components/charts/chart-style-icons';
-import { costUsageSeries, seriesId, type ChartStyle } from '@/app/components/charts/cost-series';
+import { costUsageSeries, seriesId, type ChartStyle, type CostChartRequest, type CostChartResult } from '@/app/components/charts/cost-series';
 import { useHighcharts } from '@/app/components/charts/use-highcharts';
 import { formatCompactCost, formatCostValue } from './cost-format';
 
@@ -29,18 +27,20 @@ const CHART_STYLES: ReadonlyArray<{ id: ChartStyle; text: string; iconSvg: React
   { id: 'LINE', text: 'Line', iconSvg: <LineChartIcon /> },
 ];
 
-export function CostUsageGraph({
+export function CostUsageGraph<Request extends CostChartRequest>({
   request,
+  description,
   result,
   forecast,
   comparison,
   chartStyle,
   onChartStyleChange,
 }: {
-  request: CostExplorerReportRequest;
-  result: CostExplorerCompleteResult | null;
-  forecast: CostExplorerForecast | null;
-  comparison: CostExplorerComparison | null;
+  request: Request;
+  description?: string;
+  result: CostChartResult | null;
+  forecast?: CostExplorerForecast | null;
+  comparison?: CostExplorerComparison | null;
   /** Presentational override; falls back to the request's own style. */
   chartStyle?: ChartStyle;
   /** Omit to render the panel without the style toggle. */
@@ -61,19 +61,7 @@ export function CostUsageGraph({
   // presentational chart-style switch.
   const datasetSignature = seriesId(
     JSON.stringify({
-      request: {
-        mode: request.mode,
-        billingViewArn: request.billingViewArn,
-        timePeriod: request.timePeriod,
-        comparisonTimePeriod: request.comparisonTimePeriod,
-        granularity: request.granularity,
-        metric: request.metric,
-        groupBy: request.groupBy,
-        filter: request.filter,
-        showForecast: request.showForecast,
-        showOnlyUntagged: request.showOnlyUntagged,
-        showOnlyUncategorized: request.showOnlyUncategorized,
-      },
+      request: { ...request, chartStyle: undefined },
       series: chart.series.map((s) => [s.id, s.name]),
     }),
   );
@@ -105,7 +93,7 @@ export function CostUsageGraph({
       header={
         <Header
           variant="h2"
-          description={`${request.granularity.toLowerCase()} ${request.metric} trend with exact AWS values.`}
+          description={description ?? `${request.granularity.toLowerCase()} ${request.metric} trend with exact AWS values.`}
           actions={
             onChartStyleChange ? (
               <SegmentedControl

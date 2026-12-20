@@ -7,6 +7,7 @@ import {
   type SavedCostReport,
 } from '@cashight/domain/aws-cost-explorer';
 import { z } from 'zod';
+import { downloadExport } from '@/frontend/lib/download-export';
 
 import { ApiRequestError, apiFetch } from '@/frontend/api/client';
 import {
@@ -385,22 +386,7 @@ export function useCostExplorer(options?: CostExplorerHookOptions): {
       );
       const exported = await parsedJson(response, CostCsvExportResponseSchema);
 
-      const downloadResponse = await fetch(exported.downloadUrl);
-      if (!downloadResponse.ok) {
-        throw new Error(`CSV download failed (HTTP ${downloadResponse.status})`);
-      }
-      const blobUrl = URL.createObjectURL(await downloadResponse.blob());
-      try {
-        const anchor = document.createElement('a');
-        anchor.href = blobUrl;
-        anchor.download = exported.fileName;
-        anchor.hidden = true;
-        document.body.append(anchor);
-        anchor.click();
-        anchor.remove();
-      } finally {
-        URL.revokeObjectURL(blobUrl);
-      }
+      await downloadExport(exported);
     },
     [],
   );

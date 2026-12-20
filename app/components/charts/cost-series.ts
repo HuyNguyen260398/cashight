@@ -14,6 +14,16 @@ import {
 
 export type ChartStyle = CostExplorerReportRequest['chartStyle'];
 
+export interface CostChartRequest {
+  granularity: 'MONTHLY' | 'DAILY' | 'HOURLY';
+  metric: string;
+  groupBy: { type: string; key: string }[];
+  chartStyle: ChartStyle;
+  showForecast?: boolean;
+}
+
+export type CostChartResult = Pick<CostExplorerCompleteResult, 'currencyOrUnit' | 'periods' | 'series'>;
+
 type Series = CartesianChartProps.ColumnSeriesOptions | CartesianChartProps.LineSeriesOptions;
 
 export interface CostUsageSeries {
@@ -52,10 +62,10 @@ export function costUsageSeries({
   comparison,
   chartStyle,
 }: {
-  request: CostExplorerReportRequest;
-  result: CostExplorerCompleteResult | null;
-  forecast: CostExplorerForecast | null;
-  comparison: CostExplorerComparison | null;
+  request: CostChartRequest;
+  result: CostChartResult | null;
+  forecast?: CostExplorerForecast | null;
+  comparison?: CostExplorerComparison | null;
   chartStyle: ChartStyle;
 }): CostUsageSeries {
   const line = chartStyle === 'LINE';
