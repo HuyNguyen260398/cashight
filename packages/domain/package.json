@@ -16,6 +16,7 @@
     "./upload-error": "./src/upload-error.ts",
     "./workspace": "./src/workspace.ts",
     "./aws-cost-explorer": "./src/aws-cost-explorer.ts",
+    "./gcp-cost-explorer": "./src/gcp-cost-explorer.ts",
     "./aws-cost-canonical": "./src/aws-cost-canonical.ts",
     "./aws-invoices": "./src/aws-invoices.ts",
     "./aws-invoice-aggregations": "./src/aws-invoice-aggregations.ts",
