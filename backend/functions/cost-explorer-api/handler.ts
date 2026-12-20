@@ -22,6 +22,8 @@ import { authorizeRequest, type RequiredScope } from '../../shared/auth-claims';
 import { dynamoDocumentClient, s3Client } from '../../shared/clients';
 import { requiredEnvironmentValue } from '../../shared/config';
 import { createCostExplorerClients } from '../../shared/cost-explorer-clients';
+import { createCostQueryExecutor } from '../../shared/cost-query-executor';
+import type { CostResultCache } from '../../shared/cost-result-cache';
 import { getAuthorizedUser } from '../../shared/metadata';
 import {
   CostExplorerAdapterError,
@@ -76,44 +78,6 @@ interface CostExplorerOperations {
   listBillingViews(): Promise<BillingViewSummary[]>;
 }
 
-interface CostExplorerCacheOperations {
-  getCachedCostResult(
-    workspaceId: WorkspaceId,
-    digest: string,
-    now: Date,
-  ): Promise<CompleteCostExplorerResult | undefined>;
-  putCachedCostResult(
-    workspaceId: WorkspaceId,
-    digest: string,
-    result: CompleteCostExplorerResult,
-    expiresAtEpoch: number,
-  ): Promise<void>;
-  claimManualRefresh(
-    workspaceId: WorkspaceId,
-    digest: string,
-    now: Date,
-  ): Promise<boolean>;
-  getManualRefreshCooldown(
-    workspaceId: WorkspaceId,
-    digest: string,
-  ): Promise<number | undefined>;
-  claimQueryExecution(
-    workspaceId: WorkspaceId,
-    digest: string,
-    requestId: string,
-    now: Date,
-  ): Promise<'owner' | 'wait'>;
-  releaseQueryExecution(
-    workspaceId: WorkspaceId,
-    digest: string,
-    requestId: string,
-  ): Promise<void>;
-  waitForCachedCostResult(
-    workspaceId: WorkspaceId,
-    digest: string,
-  ): Promise<CompleteCostExplorerResult | undefined>;
-}
-
 interface SavedReportOperations {
   listSavedReports(workspaceId: WorkspaceId): Promise<SavedCostReport[]>;
   putSavedReport(
@@ -139,7 +103,7 @@ interface CostExporterOperations {
 export interface CostExplorerApiDependencies {
   getAuthorizedUser: (sub: string) => Promise<unknown>;
   createAwsAdapter: () => CostExplorerOperations;
-  cache: CostExplorerCacheOperations;
+  cache: CostResultCache<CompleteCostExplorerResult>;
   reports: SavedReportOperations;
   exporter: CostExporterOperations;
   granularDataEnabled: boolean;
@@ -161,12 +125,6 @@ interface Route {
   operation: Operation;
   scope: RequiredScope;
   reportId?: string;
-}
-
-interface QueryExecution {
-  digest: string;
-  result: CompleteCostExplorerResult;
-  refreshCooldownUntil?: string;
 }
 
 function getMethod(event: unknown): string {
@@ -311,11 +269,6 @@ function assertMode(
   }
 }
 
-function cooldownIso(epoch: number | undefined): string | undefined {
-  if (!Number.isInteger(epoch) || epoch === undefined || epoch < 0) return undefined;
-  return new Date(epoch * 1_000).toISOString();
-}
-
 function adapterError(error: CostExplorerAdapterError): ApiError {
   const failures = {
     COST_EXPLORER_DISABLED: [424, 'AWS Cost Explorer is not enabled.', false],
@@ -350,80 +303,19 @@ export function createCostExplorerApiHandler(dependencies: CostExplorerApiDepend
   const now = dependencies.now ?? (() => new Date());
   const queryDigest = dependencies.queryDigest ?? costExplorerQueryDigest;
 
-  async function executeQuery(
-    workspaceId: WorkspaceId,
-    requestId: string,
-    request: CostExplorerReportRequest,
-    refresh: boolean,
-  ): Promise<QueryExecution> {
-    const digest = await queryDigest(request);
-    const requestedAt = now();
-    const cached = await dependencies.cache.getCachedCostResult(
-      workspaceId,
-      digest,
-      requestedAt,
-    );
-
-    if (!refresh && cached) return { digest, result: cached };
-
-    if (refresh) {
-      const claimed = await dependencies.cache.claimManualRefresh(
-        workspaceId,
-        digest,
-        requestedAt,
-      );
-      if (!claimed) {
-        const refreshCooldownUntil = cooldownIso(
-          await dependencies.cache.getManualRefreshCooldown(workspaceId, digest),
-        );
-        if (cached) return { digest, result: cached, refreshCooldownUntil };
-        throw new ApiError(
-          'AWS_COST_QUERY_BUSY',
-          503,
-          'The AWS cost query is already running. Try again shortly.',
-          true,
-        );
-      }
-    }
-
-    const claim = await dependencies.cache.claimQueryExecution(
-      workspaceId,
-      digest,
-      requestId,
-      requestedAt,
-    );
-    if (claim === 'wait') {
-      const waited = await dependencies.cache.waitForCachedCostResult(workspaceId, digest);
-      if (waited) return { digest, result: waited };
-      throw new ApiError(
-        'AWS_COST_QUERY_BUSY',
-        503,
-        'The AWS cost query is already running. Try again shortly.',
-        true,
-      );
-    }
-
-    try {
-      const result = await dependencies.createAwsAdapter().query(request);
-      await dependencies.cache.putCachedCostResult(
-        workspaceId,
-        digest,
-        result,
-        selectCostResultExpiry(request, requestedAt),
-      );
-      const refreshCooldownUntil = refresh
-        ? cooldownIso(
-            await dependencies.cache.getManualRefreshCooldown(
-              workspaceId,
-              digest,
-            ),
-          )
-        : undefined;
-      return { digest, result, refreshCooldownUntil };
-    } finally {
-      await dependencies.cache.releaseQueryExecution(workspaceId, digest, requestId);
-    }
-  }
+  const executeQuery = createCostQueryExecutor<CostExplorerReportRequest, CompleteCostExplorerResult>({
+    cache: dependencies.cache,
+    query: (request) => dependencies.createAwsAdapter().query(request),
+    digest: queryDigest,
+    expiry: selectCostResultExpiry,
+    busyError: () => new ApiError(
+      'AWS_COST_QUERY_BUSY',
+      503,
+      'The AWS cost query is already running. Try again shortly.',
+      true,
+    ),
+    now,
+  });
 
   return async (event: unknown): Promise<ApiResponse> => {
     const requestId = requestIdFrom(event);

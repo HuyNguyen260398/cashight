@@ -86,3 +86,10 @@ describe('merged API with AI summaries off', () => {
     expect(res.status).toBe(404);
   });
 });
+
+it('registers GCP only with a billing dataset and requires the project then', () => {
+  expect(apiAllService({ GCP_BILLING_DATASET: ' ' }).handlers.gcpCostExplorer).toBeUndefined();
+  const service = apiAllService({ GCP_BILLING_DATASET: 'billing' });
+  expect(service.handlers.gcpCostExplorer).toBeTypeOf('function');
+  expect(service.requiredEnv).toContain('GCP_BILLING_PROJECT');
+});

@@ -18,7 +18,8 @@ unmodified; only what sits underneath it changes.
 | DynamoDB single table | `.local-data/table.json` |
 | S3 → SQS → parser Lambda | a background call to `createProcessJob(...)` after the PUT |
 | Secrets Manager | `PDF_PASSWORDS` (JSON map, falling back to `PDF_PASSWORD`) / `GEMINI_API_KEY` from `.env.local` |
-| Cost Explorer API | fixed synthetic figures — or your real account, see [Real Cost Explorer data](#real-cost-explorer-data) |
+| AWS Cost Explorer API | fixed synthetic figures — or your real account, see [Real Cost Explorer data](#real-cost-explorer-data) |
+| GCP Cost Explorer API | synthetic VND data or [your BigQuery billing export](#real-gcp-cost-data) |
 
 Because the metadata layer talks to a fake `DynamoDBDocumentClient`
 (`scripts/local/dynamo.ts`) rather than a reimplementation, the conditional
@@ -92,8 +93,8 @@ Because there is no Cognito trigger locally, the dev server stands in for
 in — production keeps a real allowlist, but locally a 403 on every route is a
 confusing way to learn that.
 
-**The identity provider on that record is derived, never assumed.** It gates AWS
-Cost Explorer: `session-capabilities-api` and `cost-explorer-api` both require
+**The identity provider on that record is derived, never assumed.** It gates both
+AWS and GCP Cost Explorer. Both cost APIs require
 `authProvider === 'COGNITO'`, so a Google sign-in gets `canViewAwsCosts: false`
 and a `403 COGNITO_REAUTH_REQUIRED` on cost queries, exactly as in production.
 The trigger reads the `identities` user attribute, which is not in an access
@@ -134,6 +135,27 @@ numbers on screen are never ambiguous.
 
 Resource-level granularity stays off (`granularDataEnabled: false`) — it needs
 a separate account-level opt-in.
+
+## Real GCP cost data
+
+By default, `/gcp/cost-explorer/*` uses synthetic VND costs for Compute Engine,
+Kubernetes Engine and Networking. The sample includes promotional and other
+credits. No Google credentials are needed.
+
+To read a standard Cloud Billing export, run `gcloud auth application-default login`
+with an account that can run BigQuery jobs in the project and read the dataset.
+Set these values in `.env.local` and restart `pnpm dev:local`.
+
+```dotenv
+LOCAL_GCP_COST_EXPLORER=real
+GCP_BILLING_PROJECT=your-project-id
+GCP_BILLING_DATASET=cashight_billing_export
+```
+
+Replace the project and dataset with your own. BigQuery queries may incur
+charges. The server caches results in memory and writes CSV downloads under
+`.local-data/objects/cost-exports/`. Remove the mode setting and restart to
+return to sample data. The AWS mode setting is independent.
 
 ## Inspecting and resetting
 

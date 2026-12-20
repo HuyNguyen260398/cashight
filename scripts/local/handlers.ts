@@ -20,6 +20,13 @@ import {
 } from '../../backend/functions/cost-explorer-api/aws-adapter';
 import { createCostExplorerClients } from '../../backend/shared/cost-explorer-clients';
 import type { EnvLike } from './cognito-auth';
+import {
+  createGcpCostApiHandler,
+  type GcpCostApiDependencies,
+} from '../../backend/server/gcp-cost-explorer-api/handler';
+import type { createCostCsvStore } from '../../backend/shared/cost-csv-export';
+import type { CostResultCache } from '../../backend/shared/cost-result-cache';
+import { createLocalGcpCostAdapter } from './gcp-cost';
 import { createCostCsv } from '../../backend/functions/cost-explorer-api/csv';
 import { SavedReportError } from '../../backend/functions/cost-explorer-api/reports';
 import {
@@ -405,49 +412,81 @@ export function createLocalCostExplorerAdapter(
     : createFakeCostExplorerAdapter();
 }
 
-export function createLocalCostExplorerDependencies(
-  { apiBaseUrl }: LocalPresignOptions,
-): CostExplorerApiDependencies {
-  const cache = new Map<string, CompleteCostExplorerResult>();
+function createLocalCostCache<T extends { source: string }>(): CostResultCache<T> {
+  const cache = new Map<string, { result: T; expiresAt: number }>();
   const refreshClaims = new Map<string, number>();
   const queryLocks = new Set<string>();
+  const getCachedCostResult: CostResultCache<T>['getCachedCostResult'] =
+    async (workspaceId, digest, now) => {
+      const entry = cache.get(`${workspaceId}/${digest}`);
+      if (!entry || entry.expiresAt <= now.getTime() / 1_000) return undefined;
+      return { ...entry.result, source: 'CACHE' };
+    };
+
+  return {
+    getCachedCostResult,
+    putCachedCostResult: async (workspaceId, digest, result, expiresAt) => {
+      cache.set(`${workspaceId}/${digest}`, { result, expiresAt });
+    },
+    claimManualRefresh: async (workspaceId, digest, claimedAt) => {
+      const key = `${workspaceId}/${digest}`;
+      const epoch = Math.floor(claimedAt.getTime() / 1_000);
+      if ((refreshClaims.get(key) ?? 0) > epoch) return false;
+      refreshClaims.set(key, epoch + 300);
+      return true;
+    },
+    getManualRefreshCooldown: async (workspaceId, digest) =>
+      refreshClaims.get(`${workspaceId}/${digest}`),
+    claimQueryExecution: async (workspaceId, digest) => {
+      const key = `${workspaceId}/${digest}`;
+      if (queryLocks.has(key)) return 'wait';
+      queryLocks.add(key);
+      return 'owner';
+    },
+    releaseQueryExecution: async (workspaceId, digest) => {
+      queryLocks.delete(`${workspaceId}/${digest}`);
+    },
+    waitForCachedCostResult: (workspaceId, digest) =>
+      getCachedCostResult(workspaceId, digest, new Date()),
+  };
+}
+
+function createLocalCostStore({ apiBaseUrl }: LocalPresignOptions): ReturnType<typeof createCostCsvStore> {
+  return {
+    async store({ workspaceId, digest, body, filePrefix }) {
+      const createdAt = new Date();
+      const key = `exports/${workspaceId}/${digest}/${crypto.randomUUID()}.csv`;
+      await putObject(COST_EXPORT_BUCKET, key, Buffer.from(body));
+      return {
+        downloadUrl: `${apiBaseUrl}/_local/objects/${COST_EXPORT_BUCKET}/${key}`,
+        expiresAt: new Date(createdAt.getTime() + 300_000).toISOString(),
+        fileName: `${filePrefix}-${createdAt.toISOString().slice(0, 10)}.csv`,
+      };
+    },
+  };
+}
+
+export function createLocalGcpCostDependencies(options: LocalPresignOptions): GcpCostApiDependencies {
+  return {
+    getAuthorizedUser: authorizedUser,
+    adapter: createLocalGcpCostAdapter(),
+    cache: createLocalCostCache(),
+    store: createLocalCostStore(options),
+  };
+}
+
+export function createLocalCostExplorerDependencies(
+  options: LocalPresignOptions,
+): CostExplorerApiDependencies {
   const savedReports = new Map<string, SavedCostReport>();
   let reportSequence = 0;
-
   const adapter = createLocalCostExplorerAdapter();
+  const store = createLocalCostStore(options);
 
   return {
     getAuthorizedUser: authorizedUser,
     createAwsAdapter: () => adapter,
-    cache: {
-      getCachedCostResult: async (_workspaceId, digest) => {
-        const result = cache.get(digest);
-        return result ? { ...result, source: 'CACHE' as const } : undefined;
-      },
-      putCachedCostResult: async (_workspaceId, digest, result) => {
-        cache.set(digest, result);
-      },
-      claimManualRefresh: async (_workspaceId, digest, claimedAt) => {
-        const epoch = Math.floor(claimedAt.getTime() / 1_000);
-        const expiresAt = refreshClaims.get(digest) ?? 0;
-        if (expiresAt > epoch) return false;
-        refreshClaims.set(digest, epoch + 300);
-        return true;
-      },
-      getManualRefreshCooldown: async (_workspaceId, digest) => refreshClaims.get(digest),
-      claimQueryExecution: async (_workspaceId, digest) => {
-        if (queryLocks.has(digest)) return 'wait' as const;
-        queryLocks.add(digest);
-        return 'owner' as const;
-      },
-      releaseQueryExecution: async (_workspaceId, digest) => {
-        queryLocks.delete(digest);
-      },
-      waitForCachedCostResult: async (_workspaceId, digest) => {
-        const result = cache.get(digest);
-        return result ? { ...result, source: 'CACHE' as const } : undefined;
-      },
-    },
+    cache: createLocalCostCache(),
     reports: {
       listSavedReports: async () => [...savedReports.values()].sort(compareSavedReports),
       putSavedReport: async (_workspaceId, input) => {
@@ -476,18 +515,9 @@ export function createLocalCostExplorerDependencies(
       deleteSavedReport: async (_workspaceId, reportId) => savedReports.delete(reportId),
     },
     exporter: {
-      exportCsv: async (workspaceId, digest, result, request) => {
-        const createdAt = new Date();
-        const exportId = crypto.randomUUID();
-        const fileName = `cashight-cost-explorer-${createdAt.toISOString().slice(0, 10)}.csv`;
-        const key = `exports/${workspaceId}/${digest}/${exportId}.csv`;
-        await putObject(COST_EXPORT_BUCKET, key, Buffer.from(createCostCsv(result, request)));
-        return {
-          downloadUrl: `${apiBaseUrl}/_local/objects/${COST_EXPORT_BUCKET}/${key}`,
-          expiresAt: new Date(createdAt.getTime() + 300_000).toISOString(),
-          fileName,
-        };
-      },
+      exportCsv: (workspaceId, digest, result, request) => store.store({
+        workspaceId, digest, body: createCostCsv(result, request), filePrefix: 'cashight-cost-explorer',
+      }),
     },
     granularDataEnabled: false,
   };
@@ -588,6 +618,7 @@ export function createLocalHandlers(options: LocalPresignOptions) {
     summaries,
     sessionCapabilities,
     costExplorer,
+    gcpCostExplorer: createGcpCostApiHandler(createLocalGcpCostDependencies(options)),
     awsInvoices,
     awsInvoiceSummaries,
   };
