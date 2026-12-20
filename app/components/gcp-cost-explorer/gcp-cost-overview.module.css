@@ -1,0 +1,30 @@
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 20px 16px;
+  margin: 0;
+}
+
+.metrics > div {
+  container-type: inline-size;
+}
+
+.metrics dd {
+  margin: 4px 0 0;
+}
+
+.metrics dd > span:first-child {
+  display: block;
+  font-size: clamp(16px, 15cqi, 30px);
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 687px) {
+  .metrics {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  }
+}
