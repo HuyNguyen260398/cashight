@@ -1196,8 +1196,8 @@ run "billing_export_access" {
 
   assert {
     condition = (
-      google_bigquery_dataset_iam_member.api_billing_read.dataset_id == "cashight_billing_export" &&
-      google_bigquery_dataset_iam_member.api_billing_read.role == "roles/bigquery.dataViewer" &&
+      google_bigquery_dataset_access.api_billing_read.dataset_id == "cashight_billing_export" &&
+      google_bigquery_dataset_access.api_billing_read.role == "READER" &&
       google_project_iam_member.api_bigquery_jobs.role == "roles/bigquery.jobUser"
     )
     error_message = "read one dataset, run jobs, nothing else"
@@ -1205,7 +1205,7 @@ run "billing_export_access" {
 
   assert {
     condition = alltrue([
-      for m in [google_bigquery_dataset_iam_member.api_billing_read.member, google_project_iam_member.api_bigquery_jobs.member] :
+      for m in [google_bigquery_dataset_access.api_billing_read.iam_member, google_project_iam_member.api_bigquery_jobs.member] :
       m == "principal://iam.googleapis.com/projects/407242879910/locations/global/workloadIdentityPools/cashight.svc.id.goog/subject/ns/cashight/sa/cashight-api"
     ])
     error_message = "both grants name exactly the cashight-api service account"
