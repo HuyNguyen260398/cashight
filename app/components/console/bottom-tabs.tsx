@@ -10,19 +10,20 @@ import {
 import { DEFAULT_BANK } from '@cashight/domain/banks';
 import Icon, { type IconProps } from '@cloudscape-design/components/icon';
 
-import { isAwsBillingInvoiceEnabled, isAwsCostExplorerEnabled } from '@/frontend/config/features';
+import { isAwsBillingInvoiceEnabled, isAwsCostExplorerEnabled, isGcpCostExplorerEnabled } from '@/frontend/config/features';
 import { useLocationHash } from '@/frontend/hooks/use-location-hash';
 import { legacyStatementHref } from '@/frontend/lib/dashboard-routes';
+import { GCP_COST_HREF } from './nav-model';
 import { shouldHandleClientSide, type FollowLike } from './follow';
 
 export interface BottomTab {
-  id: 'banks' | 'statements' | 'upload' | 'aws';
+  id: 'banks' | 'statements' | 'upload' | 'aws' | 'gcp';
   text: string;
   href: string;
   iconName: IconProps.Name;
 }
 
-export function tabsFor(flags: { costExplorer: boolean; billingInvoice: boolean }): BottomTab[] {
+export function tabsFor(flags: { costExplorer: boolean; billingInvoice: boolean; gcpCostExplorer?: boolean }): BottomTab[] {
   const tabs: BottomTab[] = [
     { id: 'banks', text: 'Banks', href: '/', iconName: 'view-full' },
     { id: 'statements', text: 'Statements', href: '/statements/', iconName: 'file' },
@@ -35,6 +36,9 @@ export function tabsFor(flags: { costExplorer: boolean; billingInvoice: boolean 
       href: flags.costExplorer ? '/aws/cost-explorer/' : '/aws/billing-invoice/',
       iconName: 'multiscreen',
     });
+  }
+  if (flags.gcpCostExplorer) {
+    tabs.push({ id: 'gcp', text: 'GCP', href: GCP_COST_HREF, iconName: 'globe' });
   }
   return tabs;
 }
@@ -51,6 +55,7 @@ export function activeTabFor(pathname: string, hash = ''): BottomTab['id'] | und
   }
   if (pathname.startsWith('/statements')) return 'statements';
   if (pathname.startsWith('/upload')) return 'upload';
+  if (pathname.startsWith('/gcp/')) return 'gcp';
   if (pathname.startsWith('/aws/')) return 'aws';
   return undefined;
 }
@@ -64,7 +69,11 @@ export function BottomTabs({ onFollow }: { onFollow: (event: CustomEvent<FollowL
   // Banks, Statements and Upload all open the current bank's dashboard, so a
   // tap never switches bank.
   const bankSearch = () => new URLSearchParams({ bank: bank ?? DEFAULT_BANK });
-  const tabs = tabsFor({ costExplorer: isAwsCostExplorerEnabled(), billingInvoice: isAwsBillingInvoiceEnabled() }).map(
+  const tabs = tabsFor({
+    costExplorer: isAwsCostExplorerEnabled(),
+    billingInvoice: isAwsBillingInvoiceEnabled(),
+    gcpCostExplorer: isGcpCostExplorerEnabled(),
+  }).map(
     (tab) => {
       if (tab.id === 'banks') return { ...tab, href: `/?bank=${encodeURIComponent(bank ?? DEFAULT_BANK)}` };
       if (tab.id === 'statements') return { ...tab, href: legacyStatementHref(bankSearch(), 'statement-history') };

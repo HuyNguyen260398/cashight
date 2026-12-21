@@ -7,12 +7,13 @@ import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import SideNavigation from '@cloudscape-design/components/side-navigation';
 import TopNavigation, { type TopNavigationProps } from '@cloudscape-design/components/top-navigation';
 
+import { isGcpCostExplorerEnabled } from '@/frontend/config/features';
 import { useIsPhone } from '@/frontend/lib/device';
 import { DEFAULT_DASHBOARD_HREF } from '@/frontend/lib/dashboard-routes';
 import { BottomTabs } from './bottom-tabs';
 import { TOP_NAVIGATION_BACKGROUND } from './console-theme';
 import { shouldHandleClientSide, type FollowLike } from './follow';
-import { NAV_ITEMS, activeHrefFor, pageLabelFor } from './nav-model';
+import { navItemsFor, activeHrefFor, pageLabelFor } from './nav-model';
 import { ConsoleNotifications } from './notifications';
 import {
   applyVisualSettings,
@@ -138,7 +139,11 @@ export function ConsoleShell({
         navigationHide={isPhone}
         navigation={
           <div data-testid="console-side-navigation">
-            <SideNavigation items={NAV_ITEMS} activeHref={activeHref} onFollow={follow} />
+            <SideNavigation
+              items={navItemsFor({ gcpCostExplorer: isGcpCostExplorerEnabled() })}
+              activeHref={activeHref}
+              onFollow={follow}
+            />
           </div>
         }
         breadcrumbs={

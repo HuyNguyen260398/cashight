@@ -44,7 +44,7 @@ export default defineConfig({
     ? undefined
     : [
         {
-          // NEXT_PUBLIC_DEV_AUTH_BYPASS and LOCAL_AWS_COST_EXPLORER are pinned
+          // Auth bypass and both fake Cost Explorer adapters are pinned
           // rather than inherited: dev-server.ts reads .env.local, where a
           // developer may have switched on real Cognito sign-in (which would
           // 401 every request, since the app below runs under the bypass) or
@@ -52,13 +52,13 @@ export default defineConfig({
           // fixtures these specs assert on). LOCAL_DATA_DIR keeps the run off the
           // developer's .local-data/ (real statements) and starts it empty, as
           // in CI; specs that need statements fake the API (fixtures/bank-api.ts).
-          command: `rm -rf .local-data-e2e && LOCAL_DATA_DIR=.local-data-e2e LOCAL_API_PORT=${localApiPort} LOCAL_ALLOWED_ORIGIN=${localBaseUrl} LOCAL_API_BASE_URL=${localApiUrl} NEXT_PUBLIC_DEV_AUTH_BYPASS=true LOCAL_AWS_COST_EXPLORER=fake node --import tsx scripts/dev-server.ts`,
+          command: `rm -rf .local-data-e2e && LOCAL_DATA_DIR=.local-data-e2e LOCAL_API_PORT=${localApiPort} LOCAL_ALLOWED_ORIGIN=${localBaseUrl} LOCAL_API_BASE_URL=${localApiUrl} NEXT_PUBLIC_DEV_AUTH_BYPASS=true LOCAL_AWS_COST_EXPLORER=fake LOCAL_GCP_COST_EXPLORER=fake node --import tsx scripts/dev-server.ts`,
           url: `${localApiUrl}/health`,
           reuseExistingServer: false,
           timeout: 120_000,
         },
         {
-          command: `NEXT_E2E=1 NEXT_DIST_DIR=.next-e2e NEXT_PUBLIC_DEV_AUTH_BYPASS=true NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER=true NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE=true NEXT_PUBLIC_API_BASE_URL=${localApiUrl} NEXT_PUBLIC_COGNITO_AUTHORITY=${localApiUrl}/_oidc NEXT_PUBLIC_COGNITO_CLIENT_ID=e2e-public-client NEXT_PUBLIC_APP_ORIGIN=${localBaseUrl} NODE_OPTIONS=--disable-warning=DEP0205 ./node_modules/.bin/next dev --port ${localAppPort}`,
+          command: `NEXT_E2E=1 NEXT_DIST_DIR=.next-e2e NEXT_PUBLIC_DEV_AUTH_BYPASS=true NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER=true NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER=true NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE=true NEXT_PUBLIC_API_BASE_URL=${localApiUrl} NEXT_PUBLIC_COGNITO_AUTHORITY=${localApiUrl}/_oidc NEXT_PUBLIC_COGNITO_CLIENT_ID=e2e-public-client NEXT_PUBLIC_APP_ORIGIN=${localBaseUrl} NODE_OPTIONS=--disable-warning=DEP0205 ./node_modules/.bin/next dev --port ${localAppPort}`,
           url: localBaseUrl,
           reuseExistingServer: false,
           timeout: 120_000,

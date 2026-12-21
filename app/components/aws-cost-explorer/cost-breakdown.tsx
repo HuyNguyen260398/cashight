@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import type { CostExplorerReportRequest } from '@cashight/domain/aws-cost-explorer';
 import { useCollection } from '@cloudscape-design/collection-hooks';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
@@ -16,6 +15,7 @@ import type {
   CostExplorerComparison,
   CostExplorerCompleteResult,
 } from '@/frontend/api/contracts';
+import type { CostChartRequest } from '../charts/cost-series';
 import { PAGINATION_LABELS } from '@/app/components/table-labels';
 import { CardList } from '@/app/components/mobile/card-list';
 import { SortSelect } from '@/app/components/mobile/sort-select';
@@ -64,15 +64,17 @@ const byTotal = (left: BreakdownRow, right: BreakdownRow) =>
 
 const sortLabel = (label: string) => () => `Sort by ${label}`;
 
-export function CostBreakdown({
+export function CostBreakdown<Request extends CostChartRequest>({
   request,
+  description,
   result,
   comparison,
   onExportCsv,
 }: {
-  request: CostExplorerReportRequest;
-  result: CostExplorerCompleteResult | null;
-  comparison: CostExplorerComparison | null;
+  request: Request;
+  description?: string;
+  result: Pick<CostExplorerCompleteResult, 'periods' | 'breakdown' | 'currencyOrUnit'> | null;
+  comparison?: CostExplorerComparison | null;
   /** Omit to render the panel without the CSV export action. */
   onExportCsv?: () => Promise<void>;
 }) {
@@ -200,7 +202,7 @@ export function CostBreakdown({
   const header = (
     <Header
       variant="h2"
-      description="Complete grouped results. Values retain AWS precision in CSV exports."
+      description={description ?? 'Complete grouped results. Values retain AWS precision in CSV exports.'}
       actions={
         onExportCsv ? (
           <Button iconName="download" loading={exporting} onClick={() => void exportReport()}>

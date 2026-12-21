@@ -1,4 +1,4 @@
-import type { CostExplorerReportRequest } from '@cashight/domain/aws-cost-explorer';
+import type { CostChartRequest } from '../charts/cost-series';
 
 export function decimalNumber(value: string | undefined): number {
   if (!value) return 0;
@@ -17,8 +17,7 @@ export function formatCostValue(
       return new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: unit,
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
+        signDisplay: 'negative',
         ...options,
       }).format(amount);
     } catch {
@@ -51,7 +50,7 @@ export function formatFreshness(value: string): string {
 
 export function formatPeriodLabel(
   start: string,
-  granularity: CostExplorerReportRequest['granularity'],
+  granularity: CostChartRequest['granularity'],
 ): string {
   const value = new Date(`${start}T00:00:00.000Z`);
   if (granularity === 'MONTHLY') {
@@ -71,7 +70,7 @@ export function formatPeriodLabel(
 
 export function displayGroupValues(
   values: string[],
-  groups: CostExplorerReportRequest['groupBy'],
+  groups: CostChartRequest['groupBy'],
 ): string {
   return values
     .map((value, index) => {
@@ -86,7 +85,7 @@ export function displayGroupValues(
 
 export function displayGroupedLabel(
   value: string,
-  groups: CostExplorerReportRequest['groupBy'],
+  groups: CostChartRequest['groupBy'],
 ): string {
   const linkedAccountGroup = groups.some(
     (group) => group.type === 'DIMENSION' && group.key === 'LINKED_ACCOUNT',

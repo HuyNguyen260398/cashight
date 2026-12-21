@@ -1,3 +1,4 @@
+import { GcpCostResultSchema } from '@cashight/domain/gcp-cost-explorer';
 import { z } from 'zod';
 import {
   UploadJobSchema,
@@ -307,3 +308,12 @@ export const ApiErrorBodySchema = z.object({
   }),
 });
 export type ApiErrorBody = z.infer<typeof ApiErrorBodySchema>;
+
+export const GcpCostQueryResponseSchema = CostExplorerQueryResponseSchema.extend({
+  result: GcpCostResultSchema.refine(
+    ({ periods, series, breakdown }) =>
+      series.every(row => row.values.length === periods.length) &&
+      breakdown.every(row => row.values.length === periods.length),
+    'Every cost series and breakdown row must cover the requested periods.',
+  ),
+});

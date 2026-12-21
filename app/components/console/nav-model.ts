@@ -5,31 +5,47 @@ const BANK_LINKS = [
   { text: 'VIB', bank: 'VIB' },
 ] as const;
 
-/** Mirrors the shipped sidebar: Dashboard → AWS budget / Bank statements. */
-export const NAV_ITEMS: SideNavigationProps.Item[] = [
-  {
+export const GCP_COST_HREF = '/gcp/cost-explorer/';
+
+const awsBudget: SideNavigationProps.Section = {
+  type: 'section',
+  text: 'AWS budget',
+  defaultExpanded: true,
+  items: [
+    { type: 'link', text: 'Cost Explorer', href: '/aws/cost-explorer/' },
+    { type: 'link', text: 'Billing Invoice', href: '/aws/billing-invoice/' },
+  ],
+};
+
+const gcpBudget: SideNavigationProps.Section = {
+  type: 'section',
+  text: 'GCP budget',
+  defaultExpanded: true,
+  items: [{ type: 'link', text: 'Cost Explorer', href: GCP_COST_HREF }],
+};
+
+const bankStatements: SideNavigationProps.Section = {
+  type: 'section',
+  text: 'Bank statements',
+  defaultExpanded: true,
+  items: BANK_LINKS.map(({ text, bank }) => ({ type: 'link' as const, text, href: `/?bank=${bank}` })),
+};
+
+function dashboardWith(items: SideNavigationProps.Item[]): SideNavigationProps.Item[] {
+  return [{
     type: 'section',
     text: 'Dashboard',
     defaultExpanded: true,
-    items: [
-      {
-        type: 'section',
-        text: 'AWS budget',
-        defaultExpanded: true,
-        items: [
-          { type: 'link', text: 'Cost Explorer', href: '/aws/cost-explorer/' },
-          { type: 'link', text: 'Billing Invoice', href: '/aws/billing-invoice/' },
-        ],
-      },
-      {
-        type: 'section',
-        text: 'Bank statements',
-        defaultExpanded: true,
-        items: BANK_LINKS.map(({ text, bank }) => ({ type: 'link' as const, text, href: `/?bank=${bank}` })),
-      },
-    ],
-  },
-];
+    items,
+  }];
+}
+
+export const NAV_ITEMS = dashboardWith([awsBudget, bankStatements]);
+const navWithGcp = dashboardWith([awsBudget, gcpBudget, bankStatements]);
+
+export function navItemsFor(flags: { gcpCostExplorer: boolean }): SideNavigationProps.Item[] {
+  return flags.gcpCostExplorer ? navWithGcp : NAV_ITEMS;
+}
 
 export function flattenLinks(items: readonly SideNavigationProps.Item[]): SideNavigationProps.Link[] {
   return items.flatMap((item) => {
@@ -39,6 +55,7 @@ export function flattenLinks(items: readonly SideNavigationProps.Item[]): SideNa
   });
 }
 
+const allLinks = flattenLinks(navWithGcp);
 const withSlash = (path: string) => (path.endsWith('/') ? path : `${path}/`);
 
 /**
@@ -52,10 +69,11 @@ export function activeHrefFor(pathname: string, search: URLSearchParams): string
     return match ? `/?bank=${match.bank}` : undefined;
   }
   const path = withSlash(pathname);
-  return flattenLinks(NAV_ITEMS).find((link) => !link.href.startsWith('/?') && path.startsWith(link.href))?.href;
+  return allLinks.find((link) => !link.href.startsWith('/?') && path.startsWith(link.href))?.href;
 }
 
 export function pageLabelFor(activeHref: string | undefined): string | undefined {
   if (!activeHref) return undefined;
-  return flattenLinks(NAV_ITEMS).find((link) => link.href === activeHref)?.text;
+  if (activeHref === GCP_COST_HREF) return 'GCP Cost Explorer';
+  return allLinks.find((link) => link.href === activeHref)?.text;
 }

@@ -7,12 +7,12 @@ const tabs = (page: Page) => page.getByRole('navigation', { name: 'Primary' });
 const noHorizontalScroll = (page: Page) =>
   expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-test('bottom tabs are visible, the side navigation is gone, and the tabs reach all four pages', async ({ page }) => {
+test('bottom tabs are visible, the side navigation is gone, and the tabs reach all five pages', async ({ page }) => {
   await mockBankApi(page);
   await page.goto('/aws/billing-invoice/');
   await expect(tabs(page)).toBeVisible();
   await expect(page.locator('[data-testid="console-side-navigation"]')).toHaveCount(0);
-  await expect(tabs(page).getByRole('link')).toHaveText(['Banks', 'Statements', 'Upload', 'AWS']);
+  await expect(tabs(page).getByRole('link')).toHaveText(['Banks', 'Statements', 'Upload', 'AWS', 'GCP']);
   // Pages canonicalise their URL with router.replace after data loads; a tap
   // before that is overwritten, so wait for each settled URL.
   await expect(page).toHaveURL(/\/aws\/billing-invoice\/\?year=\d+&month=\d+$/);
@@ -34,6 +34,11 @@ test('bottom tabs are visible, the side navigation is gone, and the tabs reach a
   await tabs(page).getByRole('link', { name: 'Banks' }).click();
   await expect(page).toHaveURL(new RegExp(`/\\?bank=${DEFAULT_BANK}&period=month`));
   await expect(tabs(page).getByRole('link', { name: 'Banks' })).toHaveAttribute('aria-current', 'page');
+
+  await tabs(page).getByRole('link', { name: 'GCP' }).click();
+  await expect(page.getByRole('heading', { name: 'GCP Cost Explorer' })).toBeVisible();
+  await expect(tabs(page).getByRole('link', { name: 'GCP' })).toHaveAttribute('aria-current', 'page');
+  await noHorizontalScroll(page);
 });
 
 test('the Banks tab keeps ?bank=VIB', async ({ page }) => {

@@ -10,3 +10,7 @@ export function isAwsBillingInvoiceEnabled(): boolean {
 export function isAiSummaryEnabled(): boolean {
   return process.env.NEXT_PUBLIC_ENABLE_AI_SUMMARY !== 'false';
 }
+
+export function isGcpCostExplorerEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER === 'true';
+}

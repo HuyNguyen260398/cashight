@@ -1,6 +1,6 @@
 import { DEFAULT_DASHBOARD_HREF } from '@/frontend/lib/dashboard-routes';
 
-export const OIDC_RETURN_ROUTES = [DEFAULT_DASHBOARD_HREF] as const;
+export const OIDC_RETURN_ROUTES = [DEFAULT_DASHBOARD_HREF, '/gcp/cost-explorer/'] as const;
 
 export type OidcReturnRoute = (typeof OIDC_RETURN_ROUTES)[number];
 

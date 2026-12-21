@@ -331,7 +331,7 @@ describe('AI summary disabled checks', () => {
 // only after the spa job uploads it; before go-live neither hostname resolves,
 // so each scope connects through its own override.
 describe('SMOKE_SCOPE and SMOKE_APP_CONNECT_TO', () => {
-  const APP_PATHS = ['/', '/signin/', '/upload/', '/statements/', '/aws/cost-explorer/', '/aws/billing-invoice/', '/auth/callback/'];
+  const APP_PATHS = ['/', '/signin/', '/upload/', '/statements/', '/aws/cost-explorer/', '/aws/billing-invoice/', '/gcp/cost-explorer/', '/auth/callback/'];
 
   async function runScoped(env) {
     const { createServer } = await import('node:http');
@@ -387,6 +387,7 @@ describe('SMOKE_SCOPE and SMOKE_APP_CONNECT_TO', () => {
       SMOKE_APP_CONNECT_TO: '127.0.0.1',
     });
     expect(output).toContain('✓ GET / returns 200 with HTML');
+    expect(output).toContain('✓ GET /gcp/cost-explorer/ returns 200 with HTML');
     expect(output).toContain('✓ Static response includes security headers');
     expect(output).not.toContain('/health');
     expect(seen.some((line) => line.includes('/health'))).toBe(false);

@@ -23,7 +23,7 @@ test.describe('dashboard navigation', () => {
     await expect(page).toHaveURL(/\/aws\/cost-explorer\/$/);
     await expect(page.getByRole('heading', { name: 'AWS Cost Explorer' })).toBeVisible();
     await expect(sideNav(page).getByRole('link')).toHaveText([
-      'Cost Explorer', 'Billing Invoice', 'TPB', 'VIB',
+      'Cost Explorer', 'Billing Invoice', 'Cost Explorer', 'TPB', 'VIB',
     ]);
   });
 
@@ -35,10 +35,11 @@ test.describe('dashboard navigation', () => {
 
     await expect(page.getByRole('heading', { name: 'AWS Cost Explorer' })).toBeVisible();
     const navigation = sideNav(page);
-    for (const group of ['Dashboard', 'AWS budget', 'Bank statements']) {
+    for (const group of ['Dashboard', 'AWS budget', 'GCP budget', 'Bank statements']) {
       await expect(navigation.getByRole('button', { name: group })).toHaveAttribute('aria-expanded', 'true');
     }
-    await expect(navigation.getByRole('link', { name: 'Cost Explorer' })).toHaveAttribute('aria-current', 'page');
+    await expect(navigation.locator('a[href="/aws/cost-explorer/"]')).toHaveAttribute('aria-current', 'page');
+    await expect(navigation.locator('a[href="/gcp/cost-explorer/"]')).not.toHaveAttribute('aria-current', 'page');
     await expect(navigation.getByRole('link', { name: 'TPB' })).toHaveAttribute('href', '/?bank=TPBank');
 
     await navigation.getByRole('link', { name: 'VIB' }).click();
