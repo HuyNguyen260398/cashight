@@ -250,8 +250,29 @@ The data root now needs Google Application Default Credentials as well as AWS cr
 
 The dataset uses [Google-managed encryption](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-setup) to avoid a separate Cloud KMS key and grants. The Checkov exception for CKV_GCP_81 applies only to this dataset. Confirm that organization policy permits Google-managed keys for BigQuery before applying. A policy requiring customer-managed keys can block table creation even if dataset creation succeeds.
 
-1. After merge, confirm the BigQuery API is enabled in `cashight` before creating the dataset. The GKE root tracks API enablement but runs second. Review and apply `terraform/v2-gke-data` first, then review `terraform -chdir=terraform/v2-gke plan` before running `bash scripts/v2-gke/apply.sh`. The script regenerates and applies its plan without prompting. Expect one dataset, then the BigQuery service and two IAM grants for the API pod.
-2. With Billing Account Costs Manager or Billing Account Administrator access, open **Billing → Billing export → Standard usage cost → Edit settings**. Select project `cashight` and dataset `cashight_billing_export`, then save. Enable by 2027-01-31 to include December 2026.
+1. Confirm the BigQuery API is enabled in `cashight` before creating the dataset. The GKE root tracks API enablement but runs second. Review and apply `terraform/v2-gke-data` first, then review `terraform -chdir=terraform/v2-gke plan` before running `bash scripts/v2-gke/apply.sh`. The script regenerates and applies its plan without prompting. Expect one dataset, then the BigQuery service, project-level `roles/bigquery.jobUser` and dataset-level `READER` for the API workload. Keep the [dataset access resource](../terraform/v2-gke/billing_access.tf) introduced in #243. The dataset IAM member resource rejected the Workload Identity principal.
+2. With Billing Account Costs Manager or Billing Account Administrator access, open **Billing → Billing export → Standard usage cost → Edit settings**. Select project `cashight` and dataset `cashight_billing_export`, then save.
 3. Allow up to five days for the first load. Check privately that the standard export table has rows. Its name contains the billing account ID, so keep it out of logs and public reports. Keep the Cloud Billing export service account as a dataset owner. Removing it stops delivery.
 
-Keep the page disabled pending delivery, access checks and billing reconciliation.
+### Production rollout (2026-12-24)
+
+[Release 51515104498](https://github.com/HuyNguyen260398/cashight/actions/runs/51515104498) deployed `44a0c56` from `main` with the repository variable `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER=true`. The backend image, deployment and frontend jobs all passed.
+
+| Check | Result |
+|---|---|
+| Delivery | Standard export enabled December 21. On December 24, one table held 42,378 rows spanning December 4–23 by Pacific usage date. November coverage remains unconfirmed. Treat earlier dates as unknown spend. |
+| Workload Identity | A temporary pod using `cashight/cashight-api` could query the export. Creating a table there and reading a separate private dataset both failed with 403. The pod and test dataset were removed. |
+| Access and logs | The owner verified that Google-federated requests to query, dimensions and export all returned 403 with `COGNITO_REAUTH_REQUIRED`. The December 22 audit found no new Google service accounts, no user-managed keys and no export table prefix in API logs since the API release. |
+| Reconciliation | For December 7–13, all 20 comparisons across five services in Billing Reports passed within ₫1 per metric per service. The two additional services in Cashight had zero usage cost and credits. |
+| Production API | The authenticated GCP query returned 200 from BigQuery and then 200 from cache. All seven service net totals and the four report totals matched the reconciled week within ₫1. The AWS query and cache check also passed. |
+| Web | Both [GCP](https://cashight.nghuy.link/gcp/cost-explorer/) and [AWS](https://cashight.nghuy.link/aws/cost-explorer/) returned HTML and redirected signed-out browsers to sign-in without page errors. Signed-in visual verification remains open. |
+
+### Repeat the comparison
+
+Use a closed week with data for all seven days. Run `LOCAL_GCP_COST_EXPLORER=real GCP_BILLING_PROJECT=cashight GCP_BILLING_DATASET=cashight_billing_export pnpm dev:local` with Application Default Credentials. Group by service. For the rollout week, the API range is `[2026-12-07, 2026-12-14)` in Pacific time.
+
+In Billing Reports, select December 7–13 inclusive by usage date, all projects and services, grouped by service. Download one CSV with all savings and another with only promotional credits excluded. Match services across both files. Compare usage cost and net cost against the first report's usage cost and unrounded subtotal. Subtract the second unrounded subtotal from the first to get signed promotional credits. Sum savings programs and other savings in the second report for the remaining credits. Check any missing services individually. Keep both CSVs private.
+
+### Rollback
+
+Set the GitHub repository variable `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER` to `false`, then dispatch [v2 GKE Release](../.github/workflows/v2-gke-release.yaml) on `main`. Wait for the frontend job to finish because the flag is compiled into the web app. Sign in with native Cognito, reload the GCP route and confirm it reports the feature is disabled. Verify the AWS dashboard still loads. This hides the dashboard only. The API authorization checks, billing export and stored data remain in place.
