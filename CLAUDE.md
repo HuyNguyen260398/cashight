@@ -44,6 +44,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | v2 persistent resources | see [`docs/v2-resources.md`](./docs/v2-resources.md) |
 | v2 minimal: apply / deploy / teardown | `bash scripts/v2-minimal/apply.sh` · `v2-minimal-release.yaml` · `bash scripts/v2-minimal/teardown.sh "destroy cashight-v2-min"` — see [`docs/v2-minimal.md`](./docs/v2-minimal.md) |
 | Production (GKE): data root / apply / deploy | `terraform -chdir=terraform/v2-gke-data apply` · `bash scripts/v2-gke/apply.sh` (+ `terraform -chdir=terraform/v2-workers apply`) · `v2-gke-release.yaml` (every merge to `main`; v1's Application Deploy is dispatch-only) — see [`docs/v2-gke.md`](./docs/v2-gke.md) |
+| Production (GKE): connect `kubectl` from a workstation | see [`docs/runbooks/gke-local-access.md`](./docs/runbooks/gke-local-access.md) |
 | Production (GKE): go-live / off DNS / teardown | `bash scripts/v2-gke/go-live.sh [--check]` · `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then `bash scripts/v2-gke/apply.sh` · `bash scripts/v2-gke/teardown.sh "destroy cashight-v2-gke"` (data root never destroyed) |
 
 `pnpm` is pinned to `11.2.2` via `packageManager` in `package.json` so Amplify uses the same version — keep it in sync.

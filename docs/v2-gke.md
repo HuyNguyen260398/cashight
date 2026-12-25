@@ -62,7 +62,7 @@ bash scripts/v2-gke/prove-identity.sh               # the gate before any deploy
 terraform -chdir=terraform/v2-workers init && terraform -chdir=terraform/v2-workers apply
 ```
 
-`apply.sh` never touches the data root or the workers. It fetches credentials over the DNS-based control-plane endpoint (`gcloud container clusters get-credentials cashight-v2-gke --location asia-southeast1 --project cashight --dns-endpoint`); the IP endpoint is disabled. `prove-identity.sh` runs a Pod as `cashight/cashight-api` with the projected token and expects it to assume `cashight-v2-gke-api`, then the same Pod as `default` and expects `AccessDenied`; it exits 0 only when both hold. Re-running any of these is safe. After go-live `terraform.tfvars` holds `dns_live = true`, and `apply.sh` keeps the records.
+`apply.sh` never touches the data root or the workers. It fetches credentials over the DNS-based control-plane endpoint (`gcloud container clusters get-credentials cashight-v2-gke --location asia-southeast1 --project cashight --dns-endpoint`); the IP endpoint is disabled. To connect without applying anything, see [`runbooks/gke-local-access.md`](./runbooks/gke-local-access.md). `prove-identity.sh` runs a Pod as `cashight/cashight-api` with the projected token and expects it to assume `cashight-v2-gke-api`, then the same Pod as `default` and expects `AccessDenied`; it exits 0 only when both hold. Re-running any of these is safe. After go-live `terraform.tfvars` holds `dns_live = true`, and `apply.sh` keeps the records.
 
 ## 4. Deploy and how the gate works
 
