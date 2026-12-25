@@ -80,6 +80,9 @@ describe.skipIf(!canTestProtected)('parseTPBankStatement — password-protected 
     const stmt = await parseTPBankStatement(fs.readFileSync(protectedPdfPath), pdfPassword);
     expect(stmt.cardLast4).toMatch(/^\d{4}$/);
     expect(stmt.transactions.length).toBeGreaterThan(0);
+    // This month has a purchase converted to installments. Its rows must still
+    // add up to the closing balance, or the parser would have thrown.
+    expect(stmt.transactions.some((t) => t.category === 'Installments' && t.amountVnd < 0)).toBe(true);
   });
 });
 

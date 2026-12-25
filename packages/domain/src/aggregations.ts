@@ -83,7 +83,8 @@ export interface AggregatedView {
    * Year/quarter views: monthly buckets from s.totals.totalInstallments —
    * bars sum to totals.totalInstallments.
    * Month view: daily buckets from transactions (isInstallment, amountVnd > 0),
-   * filtered to dates within the spec month.
+   * by posting date within the spec month: `date` is the original purchase,
+   * often months earlier.
    */
   installmentSubPeriods: Array<{ label: string; value: number }>;
 }
@@ -178,8 +179,11 @@ function buildSubPeriods(
   for (const s of filtered) {
     for (const t of s.transactions) {
       if (!includeTxn(t)) continue;
-      if (!t.date.startsWith(prefix)) continue;
-      const day = parseInt(t.date.slice(8, 10), 10);
+      // An installment's `date` is the original purchase; it is billed on
+      // `postingDate`.
+      const date = metric === 'installments' ? t.postingDate : t.date;
+      if (!date.startsWith(prefix)) continue;
+      const day = parseInt(date.slice(8, 10), 10);
       dayMap.set(day, (dayMap.get(day) ?? 0) + t.amountVnd);
     }
   }
