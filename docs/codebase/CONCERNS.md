@@ -8,8 +8,6 @@ Reviewed 2026-12-25 against `main` and the production stack in [`docs/v2-gke.md`
 
 | Severity | Concern | Evidence | Impact | Suggested action |
 |----------|---------|----------|--------|------------------|
-| High | Production base images get no automatic updates. Dependabot targets the `cashight-v2` branch, which has not changed since 2026-11-15, while production builds from `main` | `.github/dependabot.yml` (docker entry), `Dockerfile` | Node and distroless security fixes never reach the production image | Point the docker entry at `main` |
-| High | Dependabot security alerts and updates are disabled on GitHub | Repository settings | A new vulnerability is only noticed when `pnpm audit` fails the next PR | Enable alerts |
 | Medium | Real-statement parser tests do not run in CI, because the PDFs are private | `describe.skipIf` in `lib/__tests__/tpbank.test.ts`, `parse-dispatch.test.ts`, `backend/__tests__/parser-parity.test.ts` | A parser regression can pass CI and release automatically | Add synthetic fixtures, or run the suite locally before merging parser changes |
 | Medium | The PDF stack depends on a DOM polyfill loading before pdfjs, and on a worker file whose version must match | `packages/domain/src/pdf-dom-polyfill.ts`, `scripts/build-lambdas.mjs`, `pdfjs-dist` ignored in `.github/dependabot.yml` | A dependency bump can break every upload | Keep the pin and the CI container PDF check; test an upload after any change |
 | Medium | Production spans two clouds, with statements on AWS and the API on Google | `docs/v2-gke.md` §1, §9 | An outage or trust misconfiguration on either side takes the app down | Accepted; keep the uptime alert and the off-DNS steps current |
