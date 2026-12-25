@@ -40,7 +40,7 @@ Upload a statement, get back KPI cards, category breakdowns, top merchants, and 
 - **Asynchronous upload pipeline** — the browser hashes the PDF, uploads straight to S3 through a checksum-pinned presigned URL, and polls a job record while a queue-driven worker parses it. Nothing large passes through the API.
 - **Rule-based categorization** with merchant name normalization (strips locale suffixes, maps known variants to canonical names).
 - **Dashboard**: KPI cards, category donut, top-merchants bar coloured by category, spending trend, installment area chart, and a transactions table with category filtering.
-- **AI summary** streamed from Google Gemini (2.5 Flash) using **anonymized aggregates only** — no card numbers, no individual transactions, no PII leaves the backend. *Currently turned off in production* (`AI_SUMMARY_ENABLED=false`); the local stack still serves it, with a canned reply unless you set a Gemini key.
+- **AI summary** from Google Gemini (2.5 Flash) using **anonymized aggregates only** — no card numbers, no individual transactions, no PII leaves the backend. *Currently turned off in production* (`AI_SUMMARY_ENABLED=false`); the local stack still serves it, with a canned reply unless you set a Gemini key.
 - **Cloud cost dashboards**: AWS Cost Explorer, parsed AWS billing invoices, and GCP Cost Explorer over the BigQuery billing export.
 - **Multi-period views**: switch between month / quarter / year; the period lives in the URL so views are shareable and survive refresh.
 - **Bank filter**: the dashboard shows one bank at a time and opens on whichever bank actually has statements in the period (preferring TPB); like the period, the selection lives in the URL and survives navigation.
@@ -95,8 +95,8 @@ Dashboard
 AI summary (off in production)
   → POST /summaries
       → buildSummaryPayload()            (strip to anonymized aggregates)
-      → Gemini 2.5 Flash streaming
-  → ReadableStream chunks → browser
+      → Gemini 2.5 Flash
+  → summary text → browser
 ```
 
 The production runbook is [`docs/v2-gke.md`](./docs/v2-gke.md).
@@ -118,7 +118,7 @@ Each handler in `backend/functions/` keeps a Lambda-style signature. In producti
 | `cost-explorer-api` | Read-only AWS Cost Explorer / Billing queries, cached in DynamoDB |
 | `backend/server/gcp-cost-explorer-api` | Read-only GCP cost queries against BigQuery, cached in DynamoDB |
 | `aws-invoices-api` | Lists and serves parsed AWS invoices |
-| `summary-api`, `aws-invoice-summary-api` | Stream the Gemini summaries; not served in production |
+| `summary-api`, `aws-invoice-summary-api` | Return the Gemini summaries; not served in production |
 
 These run as Lambdas:
 
@@ -142,7 +142,7 @@ These run as Lambdas:
 > Charts use [Highcharts](https://www.highcharts.com/license) through Cloudscape's chart-components. Highcharts is free for personal and non-commercial use only; a commercial deployment of Cashight would need a Highcharts licence.
 
 > [!TIP]
-> Current risks and technical debt are in [`docs/codebase/CONCERNS.md`](./docs/codebase/CONCERNS.md). The other files in [`docs/codebase/`](./docs/codebase/) predate the move to GKE and still describe v1 in places.
+> Full architecture documentation lives in [`docs/codebase/`](./docs/codebase/): architecture, stack, structure, conventions, integrations, testing, [diagrams](./docs/codebase/DIAGRAMS.md) and [current risks](./docs/codebase/CONCERNS.md).
 
 ## Privacy
 

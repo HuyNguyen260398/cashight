@@ -1,46 +1,55 @@
 # External Integrations
 
+Reviewed 2026-12-25.
+
 ## Core Sections (Required)
 
 ### 1) Integration Inventory
 
-| System | Type | Purpose | Auth model | Criticality | Evidence |
-|--------|------|---------|------------|-------------|----------|
-| AWS S3 | Object store (API) | Persist parsed statement JSON; LIST/GET/PUT/DELETE | IAM (Amplify compute role in prod; local AWS creds in dev) | High | `lib/storage.ts`, `terraform/s3.tf`, `terraform/iam.tf` |
-| Google Gemini (`@google/genai`) | LLM HTTP API | Stream natural-language spending summaries (gemini-2.5-flash) | API key (`GEMINI_API_KEY`) | Medium (feature degrades gracefully to 503) | `lib/gemini.ts`, `app/api/summarize/route.ts` |
-| Google OAuth (Auth.js) | OAuth IdP | Single-user sign-in | `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET`, allowlist on verified email | High (gates entire app) | `auth.ts:20`, `lib/auth-allowlist.ts` |
-| AWS Cognito (Auth.js) | OAuth IdP | Second sign-in option | `AUTH_COGNITO_ID`/`SECRET`/`ISSUER`, `client_secret_post` | High | `auth.ts:24`, `terraform/cognito.tf` |
-| AWS Amplify Hosting | SSR deploy target | Host the Next.js app in `ap-southeast-1` | GitHub OIDC for CI deploy | High | `amplify.yml`, `terraform/amplify.tf`, `terraform/github-oidc.tf` |
+| System | Purpose | Auth | If it fails |
+|--------|---------|------|-------------|
+| Amazon Cognito | Sign-in, with Google as a federated option | PKCE in the browser; the API verifies access tokens | Nobody can sign in. If signing keys cannot be fetched, the API reports an outage rather than signing the user out |
+| Amazon S3 | Statements, uploads, cost exports, web app files | API role or worker role | Uploads and dashboards fail |
+| Amazon DynamoDB | Metadata, jobs, authorization, cost caches | Same roles | API fails |
+| Amazon SQS | Parse queues, each with a dead-letter queue | Lambda event source | Uploads wait; three failed deliveries move a message to the DLQ |
+| AWS SSM Parameter Store | PDF password, Gemini key | Worker role | Protected PDFs cannot be opened |
+| AWS Cost Explorer and Billing | AWS cost dashboard | API role | Only that dashboard fails |
+| Google BigQuery | GCP billing export | GKE workload identity | Only that dashboard fails |
+| Google Gemini | AI summaries | API key | Off in production |
+| GitHub Actions | CI and releases | OIDC to both clouds, `main` only for releases | No releases |
 
 ### 2) Data Stores
 
-| Store | Role | Access layer | Key risk | Evidence |
-|-------|------|--------------|----------|----------|
-| S3 bucket (`STATEMENTS_BUCKET`) | Sole persistence; one JSON object per statement-month | `lib/storage.ts` | Region mismatch → silent GET failures; unpaginated LIST caps at 1000 keys | `lib/storage.ts:118-139`, `terraform/s3.tf` |
+| Store | Contents | Notes |
+|-------|----------|-------|
+| S3 `cashight-statements` | `users/{workspace}/statements/{last4}/{year}/{year}-{mm}.json`, invoices | Versioned; old versions kept 90 days |
+| DynamoDB `cashight` | Statement and invoice metadata, jobs, authorization records, cost cache | Never holds transactions |
+| S3 uploads bucket (`cashight-gcp-uploads-…`) | PDFs awaiting parsing | Deleted after parsing |
+| BigQuery `cashight_billing_export` | Google billing export | Data starts 2026-12-04 |
 
-- Key derivation = dedupe: `statements/{cardLast4}/{year}/{year}-{mm}.json` (`lib/storage.ts:76-79`); re-upload overwrites, S3 versioning (Enabled, `terraform/s3.tf`) preserves prior versions. No separate ID generation.
-- Encryption: SSE-AES256 at rest; public access fully blocked (`terraform/s3.tf`).
+The first two were created for v1 and are shared, so retiring v1 did not move any data ([`docs/v2-gke.md`](../v2-gke.md) §13).
 
 ### 3) Secrets and Credentials Handling
 
-- Credential sources: `.env.local` (dev, gitignored), Amplify Console → injected into `.env.production` at build (`amplify.yml:15`), `terraform/*.tfvars` (gitignored). Template: `.env.example`.
-- Hardcoding checks: no secrets in source (scan TODO/secrets sections empty). Cognito callback URLs and the Amplify domain are hardcoded in `terraform/cognito.tf` (non-secret config). `terraform/github-token.auto.tfvars` present but gitignored.
-- Rotation/lifecycle: `AUTH_SECRET` generated via `npx auth secret`; S3 prior versions expire after 90 days (per `CLAUDE.md`); rotation cadence otherwise [TODO].
+- No long-lived cloud keys: the API and CI use federated identities, and Lambdas use roles.
+- Secrets are in SSM Parameter Store. `terraform.tfvars` and `.env.local` are gitignored.
+- No rotation schedule is documented.
 
 ### 4) Reliability and Failure Behavior
 
-- Retry/backoff: AWS SDK default retries only; no app-level retry. Parser has a one-shot decrypt-and-retry for password-protected PDFs (`lib/parsers/tpbank.ts:218-228`).
-- Timeout policy: API routes set `maxDuration = 30` (`app/api/parse/route.ts:3`, `summarize/route.ts:2`).
-- Circuit-breaker/fallback: S3 auth failures classified by `isAuthError()` → 503 with actionable hint instead of 500 (`lib/storage.ts:35-41`, `route.ts:154-158`). Gemini errors peeked before stream returns → 429 (rate limit) / 502, and a missing key → 503 (`app/api/summarize/route.ts:68-101`). The `statementExists` check is best-effort and never blocks upload (`route.ts:136-140`).
+- **Queues:** 360 s visibility timeout, three attempts. Bad PDFs end the job as `FAILED`; only infrastructure errors are retried.
+- **API:** 29 s request timeout. On shutdown a pod stops reporting ready but serves for another 45 s, while the load balancer drains it.
+- **Cost queries:** cached, with a five-minute refresh cooldown.
+- **Releases:** failed smoke tests roll the API, workers and auth guard back.
 
 ### 5) Observability for Integrations
 
-- Logging around external calls: yes — staged, request-id-tagged logs through the parse/save path (`app/api/parse/route.ts`); `console.error` on list/get/delete/summarize failures. Targets CloudWatch (Amplify SSR log group).
-- Metrics/tracing: none (no APM/metrics/tracing libraries in `package.json`).
-- Missing visibility gaps: no metrics on S3 latency or Gemini token usage; no structured/JSON log format or correlation across requests beyond the per-request id.
+- **API:** structured JSON logs in Cloud Logging. **Workers:** CloudWatch Logs.
+- `sanitizeForLog()` in `backend/shared/observability.ts` drops sensitive fields.
+- An uptime check on the API emails the owner when it is down.
+- No tracing or dashboards in production. [`docs/observability.md`](../observability.md) covers the EKS test environment only.
 
 ### 6) Evidence
 
-- `lib/storage.ts`, `lib/gemini.ts`, `auth.ts`, `lib/auth-allowlist.ts`
-- `.env.example`, `amplify.yml`
-- `terraform/s3.tf`, `terraform/cognito.tf`, `terraform/iam.tf`, `terraform/amplify.tf`
+- `backend/shared/clients.ts`, `backend/server/jwt.ts`, `backend/server/gcp-cost-explorer-api/adapter.ts`
+- `terraform/shared/`, `terraform/v2-gke/`, `terraform/v2-gke-data/`, `terraform/v2-workers/`

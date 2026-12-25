@@ -1,6 +1,8 @@
-# Cashight architecture views
+# Cashight architecture views (v1)
 
-Four views of the system as it runs today, drawn from `terraform/`, `backend/functions/` and
+> **Historical: this describes v1**, the serverless stack retired on 2026-12-19. For production, see [`docs/codebase/DIAGRAMS.md`](../codebase/DIAGRAMS.md).
+
+Four views of v1, drawn from `terraform/`, `backend/functions/` and
 `.github/workflows/`. They complement the full AWS diagram in
 [`cashight-aws-architecture.png`](./cashight-aws-architecture.png). Mermaid renders them on GitHub;
 edit the text blocks to update them.
