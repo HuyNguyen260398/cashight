@@ -23,15 +23,16 @@ export function formatVND(n: number): string {
  * not handled gracefully — this function is intentionally designed for
  * non-negative spend magnitudes only.
  *
- * Examples: 26986712 → "27.0M ₫", 500000 → "500K ₫", 999 → "999 ₫"
+ * Examples: 26986712 → "27M ₫", 2500000 → "2.5M ₫", 500000 → "500K ₫", 999 → "999 ₫"
  */
 export function formatVNDCompact(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M ₫`;
+  const millions = () => `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M ₫`;
+  if (value >= 1_000_000) return millions();
   if (value >= 1_000) {
     // Guard the K→M boundary: values in [999_500, 999_999] round to "1000K",
-    // which should read "1.0M" instead.
+    // which should read "1M" instead.
     const k = Math.round(value / 1_000);
-    return k >= 1_000 ? `${(value / 1_000_000).toFixed(1)}M ₫` : `${k}K ₫`;
+    return k >= 1_000 ? millions() : `${k}K ₫`;
   }
   return `${value} ₫`;
 }

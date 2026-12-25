@@ -14,6 +14,11 @@ export function trendSeries(view: AggregatedView) {
   return bucketSeries(view.subPeriods, (data): CartesianChartProps.ColumnSeriesOptions => ({ type: 'column', name: 'Spending', data }));
 }
 
+/** Months form a trend; days are separate events, so a month view uses bars. */
 export function installmentSeries(view: AggregatedView) {
-  return bucketSeries(view.installmentSubPeriods, (data): CartesianChartProps.AreaSeriesOptions => ({ type: 'area', name: 'Installments', data }));
+  const type = view.spec.type === 'month' ? 'column' : 'area';
+  return bucketSeries(
+    view.installmentSubPeriods,
+    (data): CartesianChartProps.AreaSeriesOptions | CartesianChartProps.ColumnSeriesOptions => ({ type, name: 'Installments', data }),
+  );
 }

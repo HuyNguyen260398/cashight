@@ -17,6 +17,7 @@ import { TrendChart } from '@/app/components/trend-chart';
 import { InstallmentAreaChart } from '@/app/components/installment-area-chart';
 
 const view = {
+  spec: { type: 'year', year: 2026 },
   subPeriods: [{ label: '1', value: 10 }],
   installmentSubPeriods: [{ label: '1', value: 5 }],
 } as unknown as AggregatedView;

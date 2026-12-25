@@ -15,12 +15,16 @@ import { formatDate, formatVNDCompact } from '@cashight/domain/format';
 // ---------------------------------------------------------------------------
 
 describe('formatVNDCompact', () => {
-  it('26_986_712 → "27.0M ₫"', () => {
-    expect(formatVNDCompact(26_986_712)).toBe('27.0M ₫');
+  it('26_986_712 → "27M ₫"', () => {
+    expect(formatVNDCompact(26_986_712)).toBe('27M ₫');
   });
 
-  it('1_000_000 → "1.0M ₫"', () => {
-    expect(formatVNDCompact(1_000_000)).toBe('1.0M ₫');
+  it('1_000_000 → "1M ₫"', () => {
+    expect(formatVNDCompact(1_000_000)).toBe('1M ₫');
+  });
+
+  it('keeps a decimal that says something', () => {
+    expect(formatVNDCompact(2_500_000)).toBe('2.5M ₫');
   });
 
   it('500_000 → "500K ₫"', () => {
@@ -35,8 +39,8 @@ describe('formatVNDCompact', () => {
     expect(formatVNDCompact(999)).toBe('999 ₫');
   });
 
-  it('999_800 → "1.0M ₫" (K→M boundary does not produce "1000K")', () => {
-    expect(formatVNDCompact(999_800)).toBe('1.0M ₫');
+  it('999_800 → "1M ₫" (K→M boundary does not produce "1000K")', () => {
+    expect(formatVNDCompact(999_800)).toBe('1M ₫');
   });
 
   it('0 → "0 ₫"', () => {

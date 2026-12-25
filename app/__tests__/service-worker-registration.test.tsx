@@ -26,14 +26,24 @@ beforeEach(() => {
   update.mockReset();
   update.mockResolvedValue(undefined);
   register.mockResolvedValue({ waiting: { postMessage }, installing: null, addEventListener: vi.fn(), update });
+  stubAssets(['/_next/static/new.js'], ['/_next/static/old.js']);
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
     value: { register, controller: {}, addEventListener: vi.fn() },
   });
 });
 
+/** The server's copy of the page, and the assets this page loaded. */
+function stubAssets(served: string[], loaded: string[]) {
+  const tag = (src: string) => (src.endsWith('.css') ? `<link rel="stylesheet" href="${src}">` : `<script src="${src}"></script>`);
+  document.head.innerHTML = loaded.map(tag).join('');
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(`<html><head>${served.map(tag).join('')}</head></html>`)));
+}
+
 afterEach(() => {
   cleanup();
+  document.head.innerHTML = '';
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
@@ -48,7 +58,7 @@ describe('ServiceWorkerRegistration', () => {
   it('offers an update when a worker is already waiting', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     render(<ServiceWorkerRegistration />);
-    await act(async () => {});
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled());
     expect(register).toHaveBeenCalledWith('/sw.js');
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -64,9 +74,30 @@ describe('ServiceWorkerRegistration', () => {
   it('posts SKIP_WAITING when Reload is clicked', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     render(<ServiceWorkerRegistration />);
-    await act(async () => {});
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled());
     notify.mock.calls[0][0].action.onClick();
     expect(postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('stays quiet when this page already runs the new version', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    stubAssets(['/_next/static/new.js', '/_next/static/new.css'], ['/_next/static/new.js', '/_next/static/new.css', '/_next/static/lazy.js']);
+    render(<ServiceWorkerRegistration />);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(notify).not.toHaveBeenCalled();
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it('offers the update when only the stylesheet changed, or the check fails', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    stubAssets(['/_next/static/a.js', '/_next/static/new.css'], ['/_next/static/a.js', '/_next/static/old.css']);
+    const first = render(<ServiceWorkerRegistration />);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    first.unmount();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    render(<ServiceWorkerRegistration />);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(2));
   });
 
   it('checks for a new version when the app becomes visible, at most once a minute', async () => {

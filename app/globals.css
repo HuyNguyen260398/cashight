@@ -34,7 +34,9 @@ body .awsui-dark-mode {
    a few px less than the widest y-axis label actually draws, so labels such as
    "$30" were clipped at the chart's left edge. Let them spill into the
    container padding; series stay inside the plot via Highcharts' own
-   clip-path, and the chart-components API offers no spacing option. */
+   clip-path, and the chart-components API offers no spacing option. Highcharts
+   hides overflow on all three nested elements. */
+[data-highcharts-chart],
 .highcharts-container,
 .highcharts-container > svg.highcharts-root {
   overflow: visible !important;
