@@ -62,7 +62,7 @@ These cut across multiple steps; deviating from them means rewriting later steps
 - **Vietnamese number format is per-bank.** TPBank uses `.` as the thousands separator (`17.184.741` is seventeen million); VIB uses `,` with a `.` decimal (`5,591,567.00`). Each conversion lives only in that bank's parser module — `parsers/tpbank.ts` and `parsers/vib-fields.ts` respectively. Do not spread it elsewhere.
 - **VIB descriptions embed PII** — a masked PAN, the card-account number, and the cardholder's name. `scrubVibDescription()` strips them at the parser boundary, before the text reaches storage or the Gemini payload.
 - **The VIB parser reconciles against the statement's own total-debit figure** (`Phát sinh nợ trong kỳ`) and throws when the per-row tally disagrees. A layout change fails loudly instead of silently storing wrong numbers.
-- **The TPBank parser reconciles too**: previous balance plus every signed row must equal the statement balance, or it throws. Section total lines sit *below* their rows and are missing when a section is empty, so rows are labelled by the line that closes them.
+- **The TPBank parser reconciles too**: previous balance plus every signed row must equal the statement balance, or it throws. Section total lines sit *below* their rows and are missing when a section is empty, so rows are labelled by the line that closes them. An installment plan paid off early sits among the purchases; it is the only VND row there charged less than its printed original amount, and it counts as an installment.
 - **The DOM polyfill import must precede any `pdfjs-dist` or `pdf-parse` import** in the same module. pdfjs references `DOMMatrix` while its module body evaluates; getting this wrong crashes at import time, and only in the bundled Lambda. `lib/__tests__/pdf-dom-polyfill.test.ts` asserts the source order.
 - **`dist/lambdas/parser-worker/pdf.worker.mjs` is required at runtime** by the bundled pdfjs. `scripts/build-lambdas.mjs` copies it; do not drop that step.
 - **Zod at the boundary.** `StatementSchema.parse()` validates both the parser's output and anything read from S3 — treat the inferred types as trustworthy only after validation.
@@ -125,7 +125,7 @@ The app **crashes on the first S3 call if `STATEMENTS_BUCKET` is unset** — thi
 
 - `cardLast4 === '9674'`
 - `totals.statementBalance === 37978402`
-- `totals.totalSpend === 26986712`
+- `totals.totalSpend === 11693112`, `totals.totalInstallments === 26043450` (two plans paid off early count as installments)
 - `totals.totalCashback === 519020`
 - `transactions.length === 41`
 

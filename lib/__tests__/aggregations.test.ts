@@ -167,8 +167,8 @@ describe.skipIf(!hasFixture)('aggregate with real May 2026 statement — monthly
     view = aggregate([realStatement], { type: 'month', year: 2026, month: 5 });
   });
 
-  it('totals.totalSpend === 26986712 (acceptance number)', () => {
-    expect(view.totals.totalSpend).toBe(26_986_712);
+  it('totals.totalSpend === 11693112 (acceptance number)', () => {
+    expect(view.totals.totalSpend).toBe(11_693_112);
   });
 
   it('totals.totalCashback === 519020 (acceptance number)', () => {

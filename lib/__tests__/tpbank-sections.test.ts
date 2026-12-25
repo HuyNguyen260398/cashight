@@ -152,3 +152,28 @@ describe('TPBank reconciliation', () => {
     ).toThrow(/section/);
   });
 });
+
+describe('TPBank installment plans paid off early', () => {
+  // The remaining balance is listed among purchases, with the original price
+  // beside the smaller amount charged.
+  const PAYOFF = '05/01/2026 03/12/2026 SHOP A VND 1.200.000 700.000';
+
+  it('count as installments, not as a new purchase', () => {
+    const { totals, transactions } = parseTPBankStatementFromText(
+      statement({ previous: 0, closing: 1_010_000 }, [PURCHASE, PAYOFF, SPEND_END, FEE, FEES_END]),
+    );
+    expect(totals).toMatchObject({ totalSpend: 300_000, totalInstallments: 700_000, totalFeesAndInterest: 10_000 });
+    expect(transactions.find((t) => t.description === 'SHOP A')).toMatchObject({
+      category: 'Installments', isInstallment: true, amountVnd: 700_000, originalAmount: 1_200_000,
+    });
+  });
+
+  it('are not confused with a purchase in a foreign currency', () => {
+    const { totals } = parseTPBankStatementFromText(
+      statement({ previous: 0, closing: 260_000 }, [
+        '03/12/2026 05/12/2026 SHOP B USD 10.00 250.000', SPEND_END, FEE, FEES_END,
+      ]),
+    );
+    expect(totals).toMatchObject({ totalSpend: 250_000, totalInstallments: 0 });
+  });
+});

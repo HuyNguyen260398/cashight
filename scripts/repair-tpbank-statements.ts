@@ -1,6 +1,7 @@
 /**
  * Repair TPBank statements stored before the parser fix in PR #257, without the
- * original PDFs.
+ * original PDFs. Installment plans paid off early, which used to be stored as
+ * purchases, are moved to installments as well.
  *
  * The stored JSON has every row and both balances, but not the section each row
  * came from. The only thing that cannot be read off a row is whether a block of
@@ -27,7 +28,7 @@ import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } fr
 import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 
 import { categorize, stripDiacritics } from '@cashight/domain/categorize';
-import { CONVERSION_RE, FOREIGN_FEE_RE } from '@cashight/domain/parsers/tpbank';
+import { CONVERSION_RE, FOREIGN_FEE_RE, isEarlyPayoff } from '@cashight/domain/parsers/tpbank';
 import { StatementSchema, type Statement, type Transaction } from '@cashight/domain/schemas';
 
 export type RepairResult =
@@ -40,6 +41,11 @@ const FOREIGN_FEE_VND = 11_000;
 
 const isFee = (t: Transaction) => t.category === 'Fees & Interest';
 const sum = (rows: Transaction[]) => rows.reduce((total, t) => total + t.amountVnd, 0);
+
+/** Files an early installment payoff under installments; other rows are unchanged. */
+function asPayoff(t: Transaction): Transaction {
+  return !t.isInstallment && isEarlyPayoff(t) ? { ...t, category: 'Installments', isInstallment: true } : t;
+}
 
 /** One reading of the stored rows. */
 function reread(stored: Statement, creditsArePurchases: boolean): Transaction[] {
@@ -66,9 +72,9 @@ function reread(stored: Statement, creditsArePurchases: boolean): Transaction[] 
     if (t.amountVnd < 0 && creditsArePurchases) {
       const isInternational =
         t.isInternational || feeMerchants.some((m) => plain.toLowerCase().includes(m));
-      return { ...t, amountVnd: magnitude, isInternational };
+      return asPayoff({ ...t, amountVnd: magnitude, isInternational });
     }
-    return t;
+    return asPayoff(t);
   });
 }
 
@@ -89,12 +95,17 @@ function withTotals(stored: Statement, transactions: Transaction[]): Statement {
   });
 }
 
-/** Spend by section: the stored section total plus purchases read back from credits. */
+/**
+ * Spend by section: the stored section total, plus purchases read back from
+ * credits, less the early payoffs moved to installments.
+ */
 function sectionSpend(stored: Statement, transactions: Transaction[]): number {
-  return transactions.reduce(
-    (total, t, i) => (stored.transactions[i].amountVnd < 0 && t.amountVnd > 0 ? total + t.amountVnd : total),
-    stored.totals.totalSpend,
-  );
+  return transactions.reduce((total, t, i) => {
+    const before = stored.transactions[i];
+    const readBack = before.amountVnd < 0 && t.amountVnd > 0 ? t.amountVnd : 0;
+    const paidOff = t.isInstallment && !before.isInstallment ? t.amountVnd : 0;
+    return total + readBack - paidOff;
+  }, stored.totals.totalSpend);
 }
 
 export function repairStatement(stored: Statement): RepairResult {
