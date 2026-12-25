@@ -62,8 +62,8 @@ const SPECIAL_RULES: Rule[] = [
   },
   // 2. Installment marker. TPBank writes "Giao dich tra gop", or "Giao
   //    dich chuyen doi tra gop" when it converts a purchase; VIB writes
-  //    "GD GOC TRA GOP".
-  { pattern: /Giao dich (?:chuyen doi )?tra gop|GD GOC TRA GOP/i, category: 'Installments' },
+  //    "GD GOC TRA GOP", or "CHUYEN TRA GOP KY HAN" for the converted purchase.
+  { pattern: /Giao dich (?:chuyen doi )?tra gop|GD GOC TRA GOP|CHUYEN TRA GOP KY HAN/i, category: 'Installments' },
   // 3. Cashback: contains HOAN TIEN or starts with CREDIT_.
   { pattern: /HOAN TIEN|^CREDIT_/i, category: 'Cashback' },
   // 4. Card repayment. TPBank writes "TT QUA TPBANK" or "Thanh toan du
@@ -81,11 +81,12 @@ const SPECIAL_RULES: Rule[] = [
  */
 const MERCHANT_RULES: Rule[] = [
   // E-commerce
-  { pattern: /shopee|lazada|tiki|sendo/i, category: 'E-commerce' },
+  { pattern: /shopee|lazada|tiki|sendo|tiktok shop/i, category: 'E-commerce' },
 
   // Food & Dining
   {
-    pattern: /foody|texas chicken|kfc|lotteria|highlands|starbucks/i,
+    pattern:
+      /foody|texas chicken|txchicken|kfc|lotteria|highlands|starbucks|popeyes|pizza ?4ps|gyu-?kaku|givral|dmaris/i,
     category: 'Food & Dining',
   },
 
@@ -97,23 +98,23 @@ const MERCHANT_RULES: Rule[] = [
   },
 
   // Shopping
-  { pattern: /uniqlo|h&m|zara/i, category: 'Shopping' },
+  { pattern: /uniqlo|h&m|zara|adidas|decathlon|cellphones|thoi trang/i, category: 'Shopping' },
 
   // Entertainment (youtube before bare google)
-  { pattern: /youtube|steam|netflix|spotify/i, category: 'Entertainment' },
+  { pattern: /youtube|steam|netflix|spotify|galaxy cinema|supercell|epic games/i, category: 'Entertainment' },
 
   // Software & Subscriptions. `aws` is anchored with word boundaries so it does
   // not match inside words like "LAWSON"; "amazon web services" still matches.
   {
     pattern:
-      /apple\.com|itunes|claude\.ai|anthropic|amazon web services|\baws\b|google(?! youtube)|adobe|microsoft/i,
+      /apple\.com|itunes|claude\.ai|anthropic|amazon web services|\baws\b|google(?! youtube)|adobe|microsoft|openai|chatgpt|godaddy|paddle\.net/i,
     category: 'Software & Subscriptions',
   },
 
   // Travel
   {
     pattern:
-      /agoda|booking\.com|traveloka|vietnam airlines|vietjet|grab/i,
+      /agoda|booking\.com|traveloka|vietnam airlines|vietjet|grab|\b12go\b/i,
     category: 'Travel',
   },
 ];
