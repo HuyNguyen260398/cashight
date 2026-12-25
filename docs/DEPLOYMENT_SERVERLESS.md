@@ -1,4 +1,6 @@
-# Serverless Deployment Guide
+# Serverless Deployment Guide (v1)
+
+> **Historical: this describes v1**, the serverless stack retired on 2026-12-19. For production, see [`docs/v2-gke.md`](./v2-gke.md); to recreate v1, see [`docs/v1-bring-back.md`](./v1-bring-back.md).
 
 Deployment guide for the Cashight hybrid serverless architecture: Next.js static SPA on CloudFront/S3 with Lambda + API Gateway backend.
 

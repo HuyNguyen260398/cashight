@@ -20,7 +20,6 @@ Reviewed 2026-12-25 against `main` and the production stack in [`docs/v2-gke.md`
 | Unused modules from the Amplify app | The SSR routes that used them were removed | `lib/storage.ts`, `lib/gemini.ts`, `lib/server-secrets.ts`, `lib/auth-allowlist.ts`, `lib/security/*`, `instrumentation.ts`, `scripts/copy-pdf-worker.mjs`, `customHttp.yml` | Readers mistake dead code for the live path; tests cover code nobody runs | Remove, with their tests |
 | `lib/` re-exports `packages/domain` | Left from the extraction of the domain package | `lib/aggregations.ts`, `lib/parsers/tpbank.ts` and others | Two import paths for the same code | Import from `@cashight/domain` and delete the wrappers |
 | Several stacks in one repository | v1 retired but recreatable; two test environments | `terraform/`, `terraform/v2*`, five deploy workflows | Easy to change or apply the wrong stack | Remove v1 and the test stacks once they are no longer wanted |
-| Other architecture docs describe v1 | Not updated for GKE | `docs/codebase/ARCHITECTURE.md`, `STACK.md`, `STRUCTURE.md`, `INTEGRATIONS.md`, `DIAGRAMS.md`, `docs/diagrams/`, `docs/DEPLOYMENT_SERVERLESS.md` | Misleads readers | Refresh or mark as historical |
 | No coverage measurement | Never configured | `vitest.config.ts` | Untested code goes unnoticed | Add `@vitest/coverage-v8` |
 
 ### 3) Security Concerns

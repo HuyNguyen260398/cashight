@@ -1,43 +1,42 @@
 # Coding Conventions
 
+Reviewed 2026-12-25. The project-wide rules are in [`CLAUDE.md`](../../CLAUDE.md); this page covers code style.
+
 ## Core Sections (Required)
 
 ### 1) Naming Rules
 
-| Item | Rule | Example | Evidence |
-|------|------|---------|----------|
-| Files | kebab-case modules/components; Next.js reserved names verbatim | `summary-payload.ts`, `ai-summary-card.tsx`, `route.ts` | scan tree, `app/components/` |
-| Functions/methods | camelCase, verb-first | `parseTPBankStatement`, `buildSummaryPayload`, `getAllStatements` | `lib/parsers/tpbank.ts:218`, `lib/summary-payload.ts:43` |
-| Types/interfaces | PascalCase; Zod schema `XSchema` + inferred type `X` | `Statement`/`StatementSchema`, `AggregatedView`, `PeriodSpec` | `lib/schemas.ts:30-39`, `lib/aggregations.ts:20` |
-| Constants/env vars | UPPER_SNAKE for module consts and env vars | `NON_SPEND`, `SPECIAL_RULES`, `STATEMENTS_BUCKET`, `MARKER_SPEND_END` | `lib/dashboard-aggregations.ts:18`, `lib/categorize.ts:41` |
+| Item | Rule | Example |
+|------|------|---------|
+| Files | kebab-case; Next.js reserved names as they are | `summary-payload.ts`, `page.tsx` |
+| Functions | camelCase, verb first | `parseStatementPdf`, `buildSummaryPayload` |
+| Handler factories | `create…Handler(deps)` | `createDashboardApiHandler` |
+| Types and schemas | PascalCase; `XSchema` with inferred type `X` | `StatementSchema`, `Statement` |
+| Constants, env vars and error codes | UPPER_SNAKE | `MAX_UPLOAD_BYTES`, `UNSUPPORTED_BANK` |
 
 ### 2) Formatting and Linting
 
-- Formatter: no Prettier config committed; formatting is convention-driven (2-space indent, single quotes, trailing commas, semicolons throughout).
-- Linter: ESLint 9 flat config extending `eslint-config-next` (`eslint.config.mjs`).
-- Most relevant enforced rules: TypeScript `strict: true` (`tsconfig.json:7`); Next.js core-web-vitals ruleset; `noEmit` type checking.
-- Run commands: `pnpm lint`, `pnpm tsc --noEmit`.
+- No formatter is configured. Match the file: two-space indent, single quotes, semicolons, trailing commas.
+- ESLint 9 flat config with the Next.js core-web-vitals and TypeScript rules. TypeScript is strict.
 
 ### 3) Import and Module Conventions
 
-- Import grouping: external packages first, then `@/`-aliased internal modules (e.g. `app/page.tsx:1-10`). Auth-related files separate node/external from local with a blank line.
-- Alias vs relative: prefer `@/...` absolute alias for cross-module imports; relative (`../parsers/tpbank`) appears inside `lib/__tests__/`.
-- Public exports/barrel policy: no barrel `index.ts` files — modules export named symbols directly; types re-exported where needed (`export type { PeriodSpec }` in `lib/aggregations.ts:18`).
+- External packages first, then internal modules.
+- `app/` and `frontend/` use the `@/` alias; `backend/` uses relative paths. Domain code is imported from `@cashight/domain/<module>`.
+- Cloudscape components are imported by path, never from the package root.
+- Named exports; no barrel files, apart from the parser entry points.
 
 ### 4) Error and Logging Conventions
 
-- Error strategy by layer: pure `lib/` functions throw `Error` with descriptive prefixes (`TPBank parser: could not find ...`, `lib/parsers/tpbank.ts:89`). Route handlers catch and map to HTTP status codes (400/401/409/413/415/422/500/502/503) returning JSON, never letting errors escape as opaque 500s (`app/api/parse/route.ts:57-179`).
-- Logging style: `console.info`/`console.error` with a bracketed request-id tag for greppability in CloudWatch — `[parse <reqId>] <stage>` (`app/api/parse/route.ts:21-24`). Errors serialized via `describeError()` (name/message/stack).
-- Sensitive-data redaction: **strict PCI rule** — only non-sensitive values (cardLast4, counts, totals, storage keys) may be logged; never the full PAN, raw descriptions, names, the file, or a PDF password (logs only whether one was configured, `route.ts:106-109`). Env snapshots log booleans, never values (`route.ts:42-49`).
+- Handlers throw `ApiError(code, status, message)`; `errorResponse()` turns any error into a safe JSON body.
+- Parsers throw typed errors, which workers map to a job `errorCode`.
+- Log through the shared logger and `sanitizeForLog()`. Never log a card number, name, description, password or token.
 
 ### 5) Testing Conventions
 
-- Test file naming/location: co-located under `lib/__tests__/` as `<module>.test.ts` (`tpbank.test.ts`, `aggregations.test.ts`).
-- Mocking strategy: minimal mocking; pure functions tested directly; parser tested against real gitignored fixture PDFs using `describe.skipIf(!hasFixture)` so CI (which lacks the fixtures) skips them (`lib/__tests__/tpbank.test.ts:40`).
-- Coverage expectation: no coverage threshold configured (`vitest.config.ts` has none) — [TODO].
+- Tests go in the area's `__tests__/` folder as `<module>.test.ts(x)`.
+- Prefer injected fakes to module mocks. See [`TESTING.md`](./TESTING.md).
 
 ### 6) Evidence
 
-- `eslint.config.mjs`, `tsconfig.json`
-- `lib/parsers/tpbank.ts`, `app/api/parse/route.ts` (logging/redaction)
-- `lib/__tests__/tpbank.test.ts`
+- `eslint.config.mjs`, `tsconfig.json`, `backend/shared/api-response.ts`, `backend/shared/observability.ts`
