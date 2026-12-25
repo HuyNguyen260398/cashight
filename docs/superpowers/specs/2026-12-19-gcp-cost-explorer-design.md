@@ -1,6 +1,6 @@
 # GCP Cost Explorer Design
 
-**Status:** Approved by the owner on 2026-12-19
+**Status:** Approved by the owner on 2026-12-19. Built and live; the rollout record is in [`docs/v2-gke.md`](../../v2-gke.md) §15.
 
 **Date:** 2026-12-19
 

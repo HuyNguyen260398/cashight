@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-19-gcp-cost-explorer-design.md`
 
+> **As built:** this is the original plan, kept as history; its checkboxes were not ticked. The GCP API code is in `backend/server/gcp-cost-explorer-api/`, not `backend/functions/` as written below.
+
 ## Global Constraints
 
 - The repository is public. The billing account ID (and so the export table name) never appears in a committed file, log line, error or API response. Tests use `000000-AAAAAA-111111`.
