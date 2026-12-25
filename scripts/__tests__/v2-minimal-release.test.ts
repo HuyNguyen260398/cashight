@@ -441,6 +441,7 @@ describe('mint-smoke-token.sh', () => {
     expect(result.stdout.trim()).toBe('stub-token');
     expect(`${result.stdout}${result.stderr}`).not.toContain('stub-secret');
     expect(recorded()).toContainEqual(expect.stringContaining('https://auth.example.test/oauth2/token'));
+    expect(recorded()).toContainEqual(expect.stringContaining('ssm get-parameter --name /cashight/prod/smoke-client-secret'));
   });
 
   it('exits 1 with the OAuth error code and no token', () => {

@@ -34,7 +34,7 @@ exit 0`,
   *"eks describe-capability"*) echo ACTIVE ;;
   *"eks describe-cluster"*) echo "An error occurred (ResourceNotFoundException) when calling the DescribeCluster operation" >&2; exit 254 ;;
   *"elbv2 describe-load-balancers"*) echo "${loadBalancers}" ;;
-  *"describe-user-pool-client"*) echo stub-secret ;;
+  *"ssm get-parameter"*) echo stub-secret ;;
 esac
 exit 0`,
   );
