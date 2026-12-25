@@ -8,7 +8,7 @@
  * updating those tests.
  */
 
-import type { Statement } from './schemas';
+import type { Statement, Transaction } from './schemas';
 
 /**
  * Categories that are NOT considered spend for `totalSpend` / `cumulativeByDay`.
@@ -36,9 +36,39 @@ export function totalSpend(s: Statement): number {
 }
 
 /**
+ * The statement's rows without purchases that were converted to installments.
+ *
+ * The bank lists such a purchase in full, credits the same amount back, and
+ * bills it monthly. The charts skip credits, so keeping the purchase would
+ * count it twice. Each credit cancels one earlier purchase of exactly its
+ * amount: the one whose merchant it names, else the most recent. With no
+ * match, every row is kept.
+ */
+function withoutConvertedPurchases(s: Statement): Transaction[] {
+  const cancelled = new Set<Transaction>();
+  for (const credit of s.transactions) {
+    if (credit.category !== 'Installments' || credit.amountVnd >= 0) continue;
+    const candidates = s.transactions
+      .filter(
+        (t) =>
+          t.amountVnd === -credit.amountVnd &&
+          !NON_SPEND.has(t.category) &&
+          t.date <= credit.date &&
+          !cancelled.has(t),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const match =
+      candidates.find((t) => credit.description.includes(t.description)) ?? candidates[0];
+    if (match) cancelled.add(match);
+  }
+  return s.transactions.filter((t) => !cancelled.has(t));
+}
+
+/**
  * Group ALL positive-amountVnd transactions by category.
  * This INCLUDES Installments and Fees & Interest as their own slices;
- * it EXCLUDES the negative credits (Payment / Cashback).
+ * it EXCLUDES the negative credits (Payment / Cashback) and purchases that
+ * were converted to installments, so it can sum to less than `totalSpend`.
  * Returns entries sorted by value descending.
  */
 export function byCategory(
@@ -46,7 +76,7 @@ export function byCategory(
 ): Array<{ category: string; value: number }> {
   const map = new Map<string, number>();
 
-  for (const t of s.transactions) {
+  for (const t of withoutConvertedPurchases(s)) {
     if (t.amountVnd <= 0) continue; // skip credits (Payment, Cashback)
     map.set(t.category, (map.get(t.category) ?? 0) + t.amountVnd);
   }
@@ -79,7 +109,8 @@ export function dominantCategory(byCategoryVnd: Map<string, number>): string {
 /**
  * Group positive-amountVnd transactions by normalized description (merchant),
  * EXCLUDING category 'Fees & Interest' (shows where money actually went:
- * spend + installments). Sort descending and return the top n entries.
+ * spend + installments, with converted purchases counted only as their
+ * installments). Sort descending and return the top n entries.
  *
  * `categories` carries the per-category split so callers can merge across
  * statements before choosing a colour; `category` is the dominant one for a
@@ -97,7 +128,7 @@ export function topMerchants(
   const map = new Map<string, number>();
   const categories = new Map<string, Map<string, number>>();
 
-  for (const t of s.transactions) {
+  for (const t of withoutConvertedPurchases(s)) {
     if (t.amountVnd <= 0) continue;           // skip credits
     if (t.category === 'Fees & Interest') continue; // exclude fee rows
     map.set(t.description, (map.get(t.description) ?? 0) + t.amountVnd);
