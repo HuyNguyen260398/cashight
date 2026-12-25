@@ -20,6 +20,8 @@
 
 .report {
   min-width: 0;
+  /* Clears the sticky top navigation, plus the breadcrumb bar on phones. */
+  scroll-margin-top: 104px;
 }
 
 .panel {

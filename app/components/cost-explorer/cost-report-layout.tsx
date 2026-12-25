@@ -11,6 +11,7 @@ import { useIsPhone } from '@/frontend/lib/device';
 import styles from './cost-explorer-layout.module.css';
 
 const PARAMETERS_PANEL_ID = 'cost-report-parameters';
+export const COST_REPORT_ID = 'cost-report';
 
 /**
  * The width at which the parameters panel is a real sidebar column. Below it
@@ -113,11 +114,11 @@ export function CostReportLayout({
               <ExpandableSection variant="container" headerText="Report parameters" defaultExpanded={false}>
                 {parameters}
               </ExpandableSection>
-              <div className={styles.report}>{report}</div>
+              <div id={COST_REPORT_ID} className={styles.report}>{report}</div>
             </SpaceBetween>
           ) : (
             <div className={parametersVisible ? styles.withSidebar : styles.layout}>
-              <div className={styles.report}>{report}</div>
+              <div id={COST_REPORT_ID} className={styles.report}>{report}</div>
 
               {/* Tap-outside scrim for the drawer; hidden at the sidebar width. */}
               {parametersVisible ? (

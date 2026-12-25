@@ -94,3 +94,25 @@ it.each(['series', 'breakdown'])('rejects a truncated %s without displaying fals
   expect(await screen.findByText(/Could not load Google Cloud costs/)).toBeVisible();
   expect(screen.queryByText('₫1,000')).toBeNull();
 });
+
+it('keeps SKU capitalized in the graph description', async () => {
+  search = search.replace('SERVICE', 'SKU');
+  render(<GcpCostDashboard />);
+  expect(await screen.findByText('Net cost by SKU')).toBeVisible();
+});
+
+it('brings the report into view after applying parameters', async () => {
+  const original = Element.prototype.scrollIntoView;
+  const scrolled: string[] = [];
+  Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { scrolled.push(this.id); };
+  try {
+    render(<GcpCostDashboard />);
+    await screen.findByText('₫1,000');
+    expect(scrolled).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply report' }));
+    expect(scrolled).toEqual(['cost-report']);
+  } finally {
+    Element.prototype.scrollIntoView = original;
+    window.history.replaceState(null, '', '/');
+  }
+});

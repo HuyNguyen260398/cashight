@@ -115,13 +115,16 @@ export function buildGcpCostResult(
     compareDecimalStrings(b.total.replace(/^-/, ''), a.total.replace(/^-/, '')) || a.key.localeCompare(b.key),
   );
   const total = sumDecimalStrings(sorted.map(group => group.total));
+  // Periods that end before the export begins are unknown spend, not zero spend.
+  const firstDay = String(coverage.first_available_day);
+  const coveredPeriods = periods.filter(period => period.end > firstDay).length;
   return GcpCostResultSchema.parse({
     source: 'BIGQUERY', asOf: coverage.exported_through, firstAvailableDay: coverage.first_available_day,
     currencyOrUnit: currency ?? coverage.currency, estimated, periods,
     overview: rows.length ? {
       usageCost, promotionalCredits, otherCredits,
       netCost: sumDecimalStrings([usageCost, promotionalCredits, otherCredits]),
-      average: divideDecimalString(total, periods.length),
+      average: divideDecimalString(total, coveredPeriods),
     } : null,
     series: chartSeries(sorted),
     breakdown: sorted.map(({ label, values, total }) => ({

@@ -84,6 +84,15 @@ it.each([
   expect(result.estimated).toBe(true);
 });
 
+it.each([
+  ['DAILY', '2026-11-28', '50.15'],
+  ['MONTHLY', '2026-10-01', '50.15'],
+] as const)('averages %s cost only over periods with billing coverage', async (granularity, start, average) => {
+  const result = await setup([row, small], { ...coverage, first_available_day: '2026-11-30' })
+    .adapter.query({ ...request, granularity, timePeriod: { ...request.timePeriod, start } });
+  expect(result.overview?.average).toBe(average);
+});
+
 it('rolls days into partial months', async () => {
   const result = await setup([row, { ...small, day: '2026-11-29' }, { ...small, day: '2026-12-01' }])
     .adapter.query({ ...request, granularity: 'MONTHLY', timePeriod: { ...request.timePeriod, start: '2026-11-28' } });
