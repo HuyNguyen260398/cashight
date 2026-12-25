@@ -37,6 +37,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Apply report' }).click();
     expect((await sent).postDataJSON().request.groupBy).toBe('REGION');
     await expect(page).toHaveURL(/group=REGION/);
+    await expect(page.getByRole('heading', { name: 'Cost and usage overview' })).toBeInViewport();
     await page.reload();
     await expect(page.getByText('No region', { exact: true }).last()).toBeVisible();
     const before = queries;
