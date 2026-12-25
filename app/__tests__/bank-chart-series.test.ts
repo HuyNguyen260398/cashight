@@ -7,6 +7,7 @@ import { merchantBarSeries } from '@/app/components/charts/merchant-series';
 import { installmentSeries, trendSeries } from '@/app/components/charts/trend-series';
 
 const view = {
+  spec: { type: 'year', year: 2026 },
   subPeriods: [
     { label: '1', value: 100_000 },
     { label: '2', value: 0 },
@@ -63,6 +64,20 @@ describe('merchantBarSeries', () => {
     expect(series.every((s) => s.type === 'column')).toBe(true);
   });
 
+  it('drops the company form that hides the shop name', () => {
+    const names = ['CONG TY TNHH TMDV ABC', 'CTY CP DEF', 'CTTNHH GHI', 'CN CTY DV VA TM JKL', 'Mua Hàng / SHOP X', 'CTY'];
+    expect(merchantBarSeries(names.map((merchant) => ({ merchant, value: 1 }))).categories).toEqual([
+      'TMDV ABC', 'DEF', 'GHI', 'DV VA TM JKL', 'SHOP X', 'CTY',
+    ]);
+  });
+
+  it('keeps full names when the short ones would be the same', () => {
+    const names = ['CONG TY TNHH ABC', 'CTY CP ABC', 'CTY CP DEF'];
+    expect(merchantBarSeries(names.map((merchant) => ({ merchant, value: 1 }))).categories).toEqual([
+      'CONG TY TNHH ABC', 'CTY CP ABC', 'DEF',
+    ]);
+  });
+
   it('returns no series for no merchants', () => {
     expect(merchantBarSeries([])).toEqual({ categories: [], series: [] });
   });
@@ -83,8 +98,13 @@ describe('trendSeries and installmentSeries', () => {
     });
   });
 
+  it('draws daily installments as bars, since days are separate events', () => {
+    const month = { ...view, spec: { type: 'month', year: 2026, month: 11 } } as AggregatedView;
+    expect(installmentSeries(month).series).toEqual([{ type: 'column', name: 'Installments', data: [0, 1_500_000, 0] }]);
+  });
+
   it('returns no series when there are no buckets', () => {
-    const empty = { subPeriods: [], installmentSubPeriods: [] } as unknown as AggregatedView;
+    const empty = { spec: { type: 'month', year: 2026, month: 1 }, subPeriods: [], installmentSubPeriods: [] } as unknown as AggregatedView;
     expect(trendSeries(empty).series).toEqual([]);
     expect(installmentSeries(empty).series).toEqual([]);
   });
