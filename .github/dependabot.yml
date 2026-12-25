@@ -25,11 +25,16 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
 
-  # Base images are pinned by digest in the Dockerfile, which lives on
-  # cashight-v2 (the EKS work), so bumps target that branch.
+  # Base images are pinned by digest in the Dockerfile. Production builds from
+  # main, so bumps target it, and merging one starts a release.
   - package-ecosystem: docker
     directory: /
-    target-branch: cashight-v2
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # Node majors are upgraded by hand: the build image must match the
+      # distroless nodejs22 runtime and the node22 target in
+      # scripts/build-servers.mjs.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
