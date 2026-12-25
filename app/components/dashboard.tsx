@@ -28,7 +28,7 @@ export function Dashboard({ view }: { view: AggregatedView }) {
 
       <Container
         header={
-          <Header variant="h2" description="New card purchases across the selected period.">
+          <Header variant="h2" description="New card purchases, including those converted to installments.">
             Spending trend
           </Header>
         }

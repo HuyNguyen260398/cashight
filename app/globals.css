@@ -132,3 +132,16 @@ body.awsui-dark-mode #console-top-navigation {
     font-size: 16px;
   }
 }
+
+/* Transactions table: search beside the category filter, wrapping when narrow. */
+.table-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.table-filters-search {
+  flex: 1 1 280px;
+}
+.table-filters-select {
+  flex: 0 1 240px;
+}

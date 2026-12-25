@@ -55,6 +55,69 @@ it('keeps the columns and shows each category name', () => {
   expect(screen.getByText('Cashback')).toBeVisible();
 });
 
+describe('filters', () => {
+  const mixed = [
+    { ...tx(1, 1000, 'Shopping'), description: 'Mua Hàng / Điện Máy' },
+    tx(2, 2000, 'Other'),
+    tx(3, 3000, 'Other'),
+  ];
+  const chooseCategory = (container: HTMLElement, value: string) => {
+    const select = createWrapper(container).findSelect('[data-testid="category-filter"]')!;
+    select.openDropdown();
+    select.selectOptionByValue(value);
+  };
+  const search = (container: HTMLElement, text: string) =>
+    createWrapper(container).findTextFilter()!.findInput().setInputValue(text);
+
+  it('shows one category, and offers only those in the period', () => {
+    const { container } = render(<TransactionsTable transactions={mixed} />);
+    const select = createWrapper(container).findSelect('[data-testid="category-filter"]')!;
+    select.openDropdown();
+    expect(select.findDropdown().findOptions().map((o) => o.getElement().textContent)).toEqual(['All categories', 'Other', 'Shopping']);
+    select.selectOptionByValue('Other');
+    expect(bodyRows(container)).toHaveLength(2);
+    expect(screen.getByText('(2)')).toBeInTheDocument();
+  });
+
+  it('searches descriptions without needing diacritics or case', () => {
+    const { container } = render(<TransactionsTable transactions={mixed} />);
+    search(container, 'dien may');
+    expect(bodyRows(container)).toHaveLength(1);
+    expect(screen.getByText('(1)')).toBeInTheDocument();
+  });
+
+  it('returns to page 1 when the category changes', async () => {
+    const { container } = render(<TransactionsTable transactions={[...rows, tx(26, 1, 'Other')]} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Page 3' }));
+    chooseCategory(container, 'Shopping');
+    expect(bodyRows(container)[0].getElement()).toHaveTextContent('2026-07-25');
+  });
+
+  it('clears both filters from the no-match message', async () => {
+    const { container } = render(<TransactionsTable transactions={mixed} />);
+    chooseCategory(container, 'Other');
+    search(container, 'nothing like this');
+    expect(screen.getByText('No matching transactions')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(bodyRows(container)).toHaveLength(3);
+  });
+
+  it('drops a category the new period does not have', () => {
+    const { container, rerender } = render(<TransactionsTable transactions={mixed} />);
+    chooseCategory(container, 'Shopping');
+    rerender(<TransactionsTable transactions={[tx(4, 1, 'Travel')]} />);
+    expect(bodyRows(container)).toHaveLength(1);
+  });
+
+  it('works on a phone', () => {
+    stubPhone(true);
+    const { container } = render(<TransactionsTable transactions={mixed} />);
+    chooseCategory(container, 'Shopping');
+    expect(screen.getByText('Mua Hàng / Điện Máy')).toBeInTheDocument();
+    expect(screen.queryByText('Merchant 2')).toBeNull();
+  });
+});
+
 function stubPhone(isPhone: boolean) {
   window.matchMedia = vi.fn((query: string) => ({
     matches: isPhone && query === '(max-width: 687px)',
