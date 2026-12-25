@@ -47,10 +47,24 @@ export function Dashboard({ view }: { view: AggregatedView }) {
       </Container>
 
       <Grid gridDefinition={HALF}>
-        <Container fitHeight header={<Header variant="h2">Spending by category</Header>}>
+        <Container
+          fitHeight
+          header={
+            <Header variant="h2" description="Converted purchases count only as monthly installments.">
+              Spending by category
+            </Header>
+          }
+        >
           <CategoryPie data={view.byCategory} />
         </Container>
-        <Container fitHeight header={<Header variant="h2">Top merchants</Header>}>
+        <Container
+          fitHeight
+          header={
+            <Header variant="h2" description="Converted purchases count only as monthly installments.">
+              Top merchants
+            </Header>
+          }
+        >
           <MerchantBar data={view.topMerchants} />
         </Container>
       </Grid>
