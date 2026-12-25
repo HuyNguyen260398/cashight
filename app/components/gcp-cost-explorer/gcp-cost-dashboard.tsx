@@ -19,7 +19,7 @@ import {
 import { CostBreakdown } from '../aws-cost-explorer/cost-breakdown';
 import { CostUsageGraph } from '../aws-cost-explorer/cost-usage-graph';
 import { formatFreshness, formatPeriodLabel } from '../aws-cost-explorer/cost-format';
-import { CostReportLayout, useRefreshCooldown } from '../cost-explorer/cost-report-layout';
+import { COST_REPORT_ID, CostReportLayout, useRefreshCooldown } from '../cost-explorer/cost-report-layout';
 import { CognitoReauthWarning } from '../cost-explorer/cognito-reauth-warning';
 import { OfflineNotice, useIsOffline } from '../pwa/offline-notice';
 import { GcpCostOverview, metricLabels } from './gcp-cost-overview';
@@ -40,6 +40,12 @@ function SignIn() {
 function updateSearch(request: GcpCostReportRequest) {
   const query = serializeGcpCostSearch(request);
   window.history.replaceState(null, '', `?${query}${window.location.hash}`);
+}
+
+function applyReport(request: GcpCostReportRequest) {
+  updateSearch(request);
+  // Apply sits below a long form, so a short report would otherwise be off-screen.
+  document.getElementById(COST_REPORT_ID)?.scrollIntoView();
 }
 
 function Report() {
@@ -85,7 +91,7 @@ function Report() {
         </SpaceBetween>
       }
       parameters={
-        <GcpReportParameters request={request} onApply={updateSearch} loadValues={loadValues} loading={loading} />
+        <GcpReportParameters request={request} onApply={applyReport} loadValues={loadValues} loading={loading} />
       }
       notices={beforeStart && (
         <Alert type="info">Data starts on {formatPeriodLabel(result.firstAvailableDay, 'DAILY')}. Earlier dates have no billing records.</Alert>
@@ -111,7 +117,7 @@ function Report() {
             <CostUsageGraph
               request={chart}
               result={result}
-              description={chart.metric + (chart.groupBy.length ? ' by ' + request.groupBy.toLowerCase() : '')}
+              description={chart.metric + (chart.groupBy.length ? ' by ' + (request.groupBy === 'SKU' ? 'SKU' : request.groupBy.toLowerCase()) : '')}
               onChartStyleChange={chartStyle => updateSearch({ ...request, chartStyle })}
             />
             <CostBreakdown

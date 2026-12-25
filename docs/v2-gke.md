@@ -265,7 +265,9 @@ The dataset uses [Google-managed encryption](https://docs.cloud.google.com/billi
 | Access and logs | The owner verified that Google-federated requests to query, dimensions and export all returned 403 with `COGNITO_REAUTH_REQUIRED`. The December 22 audit found no new Google service accounts, no user-managed keys and no export table prefix in API logs since the API release. |
 | Reconciliation | For December 7–13, all 20 comparisons across five services in Billing Reports passed within ₫1 per metric per service. The two additional services in Cashight had zero usage cost and credits. |
 | Production API | The authenticated GCP query returned 200 from BigQuery and then 200 from cache. All seven service net totals and the four report totals matched the reconciled week within ₫1. The AWS query and cache check also passed. |
-| Web | Both [GCP](https://cashight.nghuy.link/gcp/cost-explorer/) and [AWS](https://cashight.nghuy.link/aws/cost-explorer/) returned HTML and redirected signed-out browsers to sign-in without page errors. Signed-in visual verification remains open. |
+| Web | Both [GCP](https://cashight.nghuy.link/gcp/cost-explorer/) and [AWS](https://cashight.nghuy.link/aws/cost-explorer/) returned HTML and redirected signed-out browsers to sign-in without page errors. Signed-in visual verification passed on December 25 (see below). |
+
+**Signed-in check (2026-12-25).** With a native Cognito session on the live site, the default report, line chart, SKU grouping, service filter, cached repeat query, empty month, both themes and a 638px window all rendered without console errors, and the AWS dashboard still loaded. December 7–13 showed the seven reconciled services with ₫888,081 usage cost and ₫0 net. CSV export and the BigQuery refresh button were not exercised. The export still began on December 4, with no November rows. The check found three issues, fixed in the same change as this note: the average counted days before the export began, applying a report could leave it scrolled out of view, and the graph subtitle showed "sku" in lowercase.
 
 ### Repeat the comparison
 
