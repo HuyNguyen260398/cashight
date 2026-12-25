@@ -20,7 +20,7 @@ overrides:
   vite: 8.1.7
   # Pinned to the patched release for the audit. Inert here regardless: next.config.ts sets output:'export' with
   # images.unoptimized, so sharp is never invoked.
-  sharp: 0.35.5
+  sharp: 0.35.6
   # Two majors are in the tree: minimatch@3 (eslint) wants 1.x, minimatch@10
   # (typescript-eslint) wants 5.x. Both lines have their own advisory.
   'brace-expansion@1': 1.1.21
@@ -55,17 +55,3 @@ auditConfig:
     # @typescript-eslint/typescript-estree, dev only), and 10.x has no
     # backport. Drop it with the entry above.
     - GHSA-c859-jr93-m5j4
-
-minimumReleaseAgeExclude:
-  - '@next/env@16.4.5'
-  - '@next/swc-darwin-arm64@16.4.5'
-  - '@next/swc-darwin-x64@16.4.5'
-  - '@next/swc-linux-arm64-gnu@16.4.5'
-  - '@next/swc-linux-arm64-musl@16.4.5'
-  - '@next/swc-linux-x64-gnu@16.4.5'
-  - '@next/swc-linux-x64-musl@16.4.5'
-  - '@next/swc-win32-arm64-msvc@16.4.5'
-  - '@next/swc-win32-x64-msvc@16.4.5'
-  - next@16.4.5
-  - '@next/eslint-plugin-next@16.4.5'
-  - eslint-config-next@16.4.5
