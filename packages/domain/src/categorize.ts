@@ -176,3 +176,16 @@ export function normalizeMerchant(rawDescription: string): string {
 
   return name;
 }
+
+/**
+ * The shop behind an installment row, without the payment number that makes
+ * every month look like a different merchant. TPBank writes
+ * "SHOP 17/07/2026 - KY 6/9"; VIB writes "GD GOC TRA GOP KY HAN 3/12 TAI SHOP".
+ */
+export function installmentMerchant(description: string): string {
+  return normalizeMerchant(
+    description
+      .replace(/^GD GOC TRA GOP KY HAN \d+\/\d+ TAI /i, '')
+      .replace(/ \d{2}\/\d{2}\/\d{4} - KY \d+\/\d+$/i, ''),
+  );
+}

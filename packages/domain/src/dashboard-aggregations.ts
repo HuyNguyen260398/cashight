@@ -8,6 +8,7 @@
  * updating those tests.
  */
 
+import { installmentMerchant } from './categorize';
 import type { Statement, Transaction } from './schemas';
 
 /**
@@ -110,7 +111,7 @@ export function dominantCategory(byCategoryVnd: Map<string, number>): string {
  * Group positive-amountVnd transactions by normalized description (merchant),
  * EXCLUDING category 'Fees & Interest' (shows where money actually went:
  * spend + installments, with converted purchases counted only as their
- * installments). Sort descending and return the top n entries.
+ * installments, and one shop's installments combined). Sort descending and return the top n entries.
  *
  * `categories` carries the per-category split so callers can merge across
  * statements before choosing a colour; `category` is the dominant one for a
@@ -131,11 +132,12 @@ export function topMerchants(
   for (const t of withoutConvertedPurchases(s)) {
     if (t.amountVnd <= 0) continue;           // skip credits
     if (t.category === 'Fees & Interest') continue; // exclude fee rows
-    map.set(t.description, (map.get(t.description) ?? 0) + t.amountVnd);
+    const merchant = t.category === 'Installments' ? installmentMerchant(t.description) : t.description;
+    map.set(merchant, (map.get(merchant) ?? 0) + t.amountVnd);
 
-    const split = categories.get(t.description) ?? new Map<string, number>();
+    const split = categories.get(merchant) ?? new Map<string, number>();
     split.set(t.category, (split.get(t.category) ?? 0) + t.amountVnd);
-    categories.set(t.description, split);
+    categories.set(merchant, split);
   }
 
   return Array.from(map.entries())

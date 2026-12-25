@@ -30,7 +30,7 @@ export function KpiCards({ view }: { view: AggregatedView }) {
     byCategory.find((c) => c.category === 'Software & Subscriptions')?.value ?? 0;
 
   const cards = [
-    { title: 'Total Spend', value: formatVND(totals.totalSpend), helper: 'New card purchases' },
+    { title: 'Total Spend', value: formatVND(totals.totalSpend), helper: 'Includes purchases converted to installments' },
     {
       // A balance is a snapshot, not a sum, so for multi-statement periods this
       // is the latest statement's balance — the helper text says which one.

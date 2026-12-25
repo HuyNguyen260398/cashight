@@ -86,3 +86,38 @@ describe('purchases converted to installments', () => {
     expect(categories(s)).toEqual({ Shopping: 500_000 });
   });
 });
+
+describe('top merchants with numbered installments', () => {
+  const names = (rows: Transaction[]) => topMerchants(statement(rows), 10).map((m) => [m.merchant, m.value]);
+
+  it('combines TPBank payments under the shop', () => {
+    expect(
+      names([
+        txn('SHOP A', 'Installments', 100_000),
+        txn('SHOP A 17/01/2026 - KY 2/9', 'Installments', 100_000),
+        txn('SHOP A 17/01/2026 - KY 3/9', 'Installments', 100_000),
+        txn('Amazon web services 05/01/2026 - KY 1/6', 'Installments', 50_000),
+      ]),
+    ).toEqual([['SHOP A', 300_000], ['AWS', 50_000]]);
+  });
+
+  it('combines VIB payments under the shop', () => {
+    expect(
+      names([
+        txn('GD GOC TRA GOP KY HAN 1/12 TAI SHOP B', 'Installments', 100_000),
+        txn('GD GOC TRA GOP KY HAN 2/12 TAI SHOP B', 'Installments', 100_000),
+      ]),
+    ).toEqual([['SHOP B', 200_000]]);
+  });
+
+  it('combines them across statements', () => {
+    const first = statement([txn('SHOP A 17/01/2026 - KY 2/9', 'Installments', 100_000)]);
+    const second = { ...statement([txn('SHOP A 17/01/2026 - KY 3/9', 'Installments', 100_000)]), statementDate: '2026-04-21' };
+    const view = aggregate([first, second], { type: 'year', year: 2026 });
+    expect(view.topMerchants.map((m) => [m.merchant, m.value])).toEqual([['SHOP A', 200_000]]);
+  });
+
+  it('leaves the names of ordinary purchases alone', () => {
+    expect(names([txn('SHOP A 17/01/2026 - KY 2/9', 'Shopping', 100_000)])).toEqual([['SHOP A 17/01/2026 - KY 2/9', 100_000]]);
+  });
+});
