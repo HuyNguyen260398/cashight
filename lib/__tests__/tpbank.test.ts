@@ -52,8 +52,8 @@ describe.skipIf(!hasFixture)('parseTPBankStatement — unprotected PDF', () => {
     expect(stmt.totals.statementBalance).toBe(37_978_402);
   });
 
-  it('returns totals.totalSpend === 26986712', () => {
-    expect(stmt.totals.totalSpend).toBe(26_986_712);
+  it('returns totals.totalSpend === 11693112', () => {
+    expect(stmt.totals.totalSpend).toBe(11_693_112);
   });
 
   it('returns totals.totalCashback === 519020', () => {

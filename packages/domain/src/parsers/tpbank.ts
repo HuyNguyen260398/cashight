@@ -87,6 +87,17 @@ export const FOREIGN_FEE_RE =
 /** A purchase converted to installments: the bank credits the purchase back. */
 export const CONVERSION_RE = /^Giao dich chuyen doi tra gop/i;
 
+/**
+ * An installment plan paid off early. TPBank lists the remaining balance among
+ * the purchases, though the purchase itself was already counted. It is the only
+ * VND row there that charges less than the original price printed beside it.
+ */
+export function isEarlyPayoff(
+  t: Pick<Transaction, 'currency' | 'originalAmount' | 'amountVnd'>,
+): boolean {
+  return t.currency === 'VND' && t.amountVnd > 0 && t.amountVnd < t.originalAmount;
+}
+
 /** Parse a Vietnamese-formatted VND integer: strip dots/commas, parseInt. */
 function parseVnd(raw: string): number {
   return parseInt(raw.replace(/[.,]/g, ''), 10);
@@ -239,23 +250,29 @@ export function parseTPBankStatementFromText(text: string): Statement {
   for (const row of parsedRows) {
     const { rawDesc, currency, section } = row;
 
-    const category = categorize(rawDesc);
-    const isConversion = CONVERSION_RE.test(stripDiacritics(rawDesc));
-    const isInstallment = category === 'Installments' && !isConversion;
-    // Payments sit at the top of the table, in whichever section comes first.
-    const isPayment = category === 'Payment';
-    const isCashback = section === 'CASHBACK' && !isPayment;
-    const isCredit = isPayment || isConversion || isCashback;
-
-    // amountVnd: always the 2nd number (VND). Strip dots; sign for credits.
+    // amountVnd: always the 2nd number (VND). Strip dots; signed below.
     const amountVndMagnitude = parseVnd(row.amountVndStr);
-    const amountVnd = isCredit ? -amountVndMagnitude : amountVndMagnitude;
 
     // originalAmount: 1st number, in the row's currency. Non-negative.
     const originalAmount =
       currency === 'VND'
         ? parseVnd(row.originalAmountStr)
         : parseFloat(row.originalAmountStr);
+
+    const rowCategory = categorize(rawDesc);
+    const isConversion = CONVERSION_RE.test(stripDiacritics(rawDesc));
+    // Payments sit at the top of the table, in whichever section comes first.
+    const isPayment = rowCategory === 'Payment';
+    const isPayoff =
+      section === 'SPEND' &&
+      !isPayment &&
+      !isConversion &&
+      isEarlyPayoff({ currency, originalAmount, amountVnd: amountVndMagnitude });
+    const category = isPayoff ? 'Installments' : rowCategory;
+    const isInstallment = category === 'Installments' && !isConversion;
+    const isCashback = section === 'CASHBACK' && !isPayment;
+    const isCredit = isPayment || isConversion || isCashback;
+    const amountVnd = isCredit ? -amountVndMagnitude : amountVndMagnitude;
 
     // isInternational: true for foreign-currency rows, or spend rows whose
     // description matches a foreign-fee merchant. Non-spend rows stay false

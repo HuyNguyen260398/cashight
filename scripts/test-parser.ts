@@ -46,8 +46,8 @@ async function main(): Promise<void> {
     String(statement.totals.statementBalance),
   );
   check(
-    'totalSpend === 26986712',
-    statement.totals.totalSpend === 26986712,
+    'totalSpend === 11693112',
+    statement.totals.totalSpend === 11693112,
     String(statement.totals.totalSpend),
   );
   check(
@@ -56,8 +56,8 @@ async function main(): Promise<void> {
     String(statement.totals.totalCashback),
   );
   check(
-    'totalInstallments === 10749850',
-    statement.totals.totalInstallments === 10749850,
+    'totalInstallments === 26043450',
+    statement.totals.totalInstallments === 26043450,
     String(statement.totals.totalInstallments),
   );
   check(

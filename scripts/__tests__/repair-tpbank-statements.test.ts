@@ -80,4 +80,18 @@ describe('repairStatement', () => {
     if (first.status !== 'repaired') throw new Error('expected a repair');
     expect(repairStatement(first.statement)).toEqual({ status: 'ok' });
   });
+
+  it('moves an early installment payoff from spend to installments, once', () => {
+    const payoff = txn('SHOP B', 700_000, 'Other', { originalAmount: 1_200_000 });
+    const result = repairStatement(
+      stored(1_000_000, { totalSpend: 1_000_000 }, [PAYMENT, payoff, txn('Foody', 300_000, 'Food & Dining')]),
+    );
+    expect(result).toMatchObject({
+      status: 'repaired', missingFee: 0,
+      statement: { totals: { totalSpend: 300_000, totalInstallments: 700_000 } },
+    });
+    if (result.status !== 'repaired') return;
+    expect(result.statement.transactions[1]).toEqual({ ...payoff, category: 'Installments', isInstallment: true });
+    expect(repairStatement(result.statement)).toEqual({ status: 'ok' });
+  });
 });

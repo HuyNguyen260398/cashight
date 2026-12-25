@@ -13,7 +13,7 @@ const FIXTURE_PATH = path.resolve(
 const EXPECTED = {
   cardLast4: '9674',
   statementBalance: 37978402,
-  totalSpend: 26986712,
+  totalSpend: 11693112,
   totalCashback: 519020,
   transactionCount: 41,
 } as const;
