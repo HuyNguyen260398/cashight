@@ -16,8 +16,8 @@ COPY scripts/build-servers.mjs scripts/build-servers.mjs
 RUN node scripts/build-servers.mjs
 
 # Distroless: no shell, no package manager, runs as uid 65532.
-# gcr.io/distroless/nodejs22-debian12:nonroot (multi-arch index; Dependabot bumps the digest).
-FROM gcr.io/distroless/nodejs22-debian12:nonroot@sha256:13593b7570658e8477de39e2f4a1dd25db2f836d68a0ba771251572d23bb4f8e
+# gcr.io/distroless/nodejs22-debian13:nonroot (multi-arch index; Dependabot bumps the digest).
+FROM gcr.io/distroless/nodejs22-debian13:nonroot@sha256:985b7a195968208e02e7af9713e0941b395b71a0cc861f218991076a73a28533
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /src/dist/servers/ /app/
