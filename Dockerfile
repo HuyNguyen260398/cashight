@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # node:22-bookworm-slim (multi-arch index; Dependabot bumps the digest).
-FROM node:22-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d AS build
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 WORKDIR /src
 RUN corepack enable
 
