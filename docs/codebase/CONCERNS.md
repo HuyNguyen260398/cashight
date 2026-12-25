@@ -31,7 +31,6 @@ Reviewed 2026-12-25 against `main` and the production stack in [`docs/v2-gke.md`
 | No Content-Security-Policy | A05 | `docs/v2-gke.md` §9 | HSTS, `nosniff`, `X-Frame-Options: DENY` | An injected script would not be blocked by policy |
 | No WAF; rate limiting is per pod | A05 | `backend/server/rate-limit.ts`, `backend/server/http-server.ts` | 100 requests/s per pod, 1 MB body limit | The limit is shared by all callers and applied before authentication, so a flood can lock out the owner |
 | Untrusted PDFs | A03 | `packages/domain/src/security/upload.ts`, parser workers | 5 MB limit, magic-byte check, checksum-pinned upload, parsing isolated in a Lambda | Relies on pdfjs handling hostile files |
-| Accepted advisories | A06 | `auditConfig` in `pnpm-workspace.yaml` | Reached only through lint tooling | Revisit when upstream fixes ship |
 
 ### 4) Performance and Scaling Concerns
 

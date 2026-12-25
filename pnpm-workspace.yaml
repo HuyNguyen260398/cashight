@@ -35,23 +35,3 @@ overrides:
   'semver@5': 5.7.3
   'semver@6': 6.3.2
   'semver@7': 7.8.6
-
-auditConfig:
-  ignoreGhsas:
-    # braces <=3.0.3 stack-exhaustion DoS on deeply nested patterns. No patched
-    # release exists (3.0.3 is the latest), and the only path is lint tooling:
-    # eslint-config-next > @next/eslint-plugin-next > fast-glob@3.3.1 (pinned)
-    # > micromatch > braces. It never processes untrusted input. Drop this
-    # entry once braces publishes a fix.
-    - GHSA-vfj7-8cjw-p6xm
-    # minimatch <11.0.1 globparts-amplification DoS. Only reached through lint
-    # tooling (eslint, @typescript-eslint/typescript-estree), which pin older
-    # majors with no backported fix; overriding them to 11 breaks their API.
-    # Globs come from our own config, never untrusted input. Drop this entry
-    # once eslint and typescript-eslint move to minimatch >=11.0.1.
-    - GHSA-g3hv-75wg-m249
-    # minimatch >=7.4.0 <=11.0.7: escape() output matches more than intended.
-    # Same lint-only path as above (minimatch@10 via
-    # @typescript-eslint/typescript-estree, dev only), and 10.x has no
-    # backport. Drop it with the entry above.
-    - GHSA-c859-jr93-m5j4
