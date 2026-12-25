@@ -25,6 +25,9 @@ const nextConfig: NextConfig = {
 
   experimental: {
     taint: true,
+    // Dependabot handles upgrades. Without this, `next dev` adds a block to
+    // AGENTS.md telling coding agents to follow the CLI's upgrade prompts.
+    agentUpgrade: false,
   },
 };
 
