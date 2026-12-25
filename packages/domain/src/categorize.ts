@@ -29,6 +29,18 @@ type Category =
   | 'Payment'
   | 'Other';
 
+/**
+ * Drop Vietnamese diacritics ("Phí quản lý" -> "Phi quan ly"). Statements write
+ * the same wording with and without them.
+ */
+export function stripDiacritics(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
 interface Rule {
   pattern: RegExp;
   category: Category;
@@ -41,19 +53,21 @@ interface Rule {
 const SPECIAL_RULES: Rule[] = [
   // 1. Fees & interest. `Lai` (interest) is anchored to the line start with a
   //    word boundary so it does not match inside other words. `Phi dich vu` is
-  //    VIB's service-fee wording.
+  //    VIB's service-fee wording; `Phi quan ly` is TPBank's newer wording for
+  //    the foreign-merchant fee, `Phi chuyen doi` its installment-conversion fee.
   {
-    pattern: /Instalment cancellation|Phi xu ly|Phi dich vu|^Lai\b/i,
+    pattern: /Instalment cancellation|Phi xu ly|Phi quan ly|Phi chuyen doi|Phi dich vu|^Lai\b/i,
     category: 'Fees & Interest',
   },
-  // 2. Installment marker. TPBank writes "Giao dich tra gop"; VIB writes
+  // 2. Installment marker. TPBank writes "Giao dich tra gop", or "Giao
+  //    dich chuyen doi tra gop" when it converts a purchase; VIB writes
   //    "GD GOC TRA GOP".
-  { pattern: /Giao dich tra gop|GD GOC TRA GOP/i, category: 'Installments' },
+  { pattern: /Giao dich (?:chuyen doi )?tra gop|GD GOC TRA GOP/i, category: 'Installments' },
   // 3. Cashback: contains HOAN TIEN or starts with CREDIT_.
   { pattern: /HOAN TIEN|^CREDIT_/i, category: 'Cashback' },
-  // 4. Card repayment. TPBank writes "TT QUA TPBANK"; VIB writes
-  //    "Thanh toan sao ke".
-  { pattern: /TT QUA TPBANK|Thanh toan sao ke/i, category: 'Payment' },
+  // 4. Card repayment. TPBank writes "TT QUA TPBANK" or "Thanh toan du
+  //    no"; VIB writes "Thanh toan sao ke".
+  { pattern: /TT QUA TPBANK|Thanh toan (?:du no|sao ke)/i, category: 'Payment' },
 ];
 
 /**
@@ -109,11 +123,12 @@ const MERCHANT_RULES: Rule[] = [
  * wins within each list; fallback is 'Other'.
  */
 export function categorize(description: string): string {
+  const plain = stripDiacritics(description);
   for (const { pattern, category } of SPECIAL_RULES) {
-    if (pattern.test(description)) return category;
+    if (pattern.test(plain)) return category;
   }
   for (const { pattern, category } of MERCHANT_RULES) {
-    if (pattern.test(description)) return category;
+    if (pattern.test(plain)) return category;
   }
   return 'Other';
 }

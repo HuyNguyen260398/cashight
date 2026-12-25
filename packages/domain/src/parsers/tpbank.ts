@@ -15,7 +15,7 @@
 // ourselves first. See ../pdf-dom-polyfill.ts for the full story.
 import '../pdf-dom-polyfill';
 import { extractPdfText } from './pdf-text';
-import { categorize, normalizeMerchant } from '../categorize';
+import { categorize, normalizeMerchant, stripDiacritics } from '../categorize';
 import {
   StatementSchema,
   type Statement,
@@ -61,16 +61,31 @@ const HEADER = {
   creditLimit: /Credit Limit:\s+VND\s+([\d.]+)/,
 } as const;
 
-/** Trailing section-delimiter markers (they label the section ABOVE them). */
-const MARKER_INSTALLMENTS_END = 'Giao dịch trả góp trong kỳ';
-const MARKER_CASHBACK_END = 'Giá trị hoàn tiền kỳ này';
-const MARKER_SPEND_END = 'Giá trị giao dịch thẻ kỳ này';
-const MARKER_FEES_END = 'Dư nợ sao kê';
+type Section = 'INSTALLMENTS' | 'CASHBACK' | 'SPEND' | 'FEES';
 
-type Section = 'INSTALLMENTS' | 'CASHBACK' | 'SPEND' | 'FEES' | 'DONE';
+/**
+ * Section total lines. Each one sits BELOW the rows it describes, and TPBank
+ * leaves the line out when a section is empty that month (e.g. no cashback), so
+ * a row's section is only known from the next line that closes it.
+ */
+const SECTION_END_MARKERS: ReadonlyArray<{ marker: string; section: Section }> = [
+  { marker: 'Giao dịch trả góp trong kỳ', section: 'INSTALLMENTS' },
+  { marker: 'Giá trị hoàn tiền kỳ này', section: 'CASHBACK' },
+  { marker: 'Giá trị giao dịch thẻ kỳ này', section: 'SPEND' },
+  // The closing balance: ends the fee rows and the whole table.
+  { marker: 'Dư nợ sao kê', section: 'FEES' },
+];
 
-/** Prefix on foreign-fee rows; the remainder is the merchant name. */
-const FOREIGN_FEE_PREFIX = 'Phi xu ly GD quoc te ';
+/**
+ * Fee rows charged for a purchase at a foreign merchant; the captured remainder
+ * is the merchant name. TPBank has used both wordings. Match it against text
+ * without diacritics.
+ */
+const FOREIGN_FEE_RE =
+  /^Phi (?:xu ly GD quoc te|quan ly giao dich dong Viet Nam tai don vi chap nhan the nuoc ngoai) (.+)$/i;
+
+/** A purchase converted to installments: the bank credits the purchase back. */
+const CONVERSION_RE = /^Giao dich chuyen doi tra gop/i;
 
 /** Parse a Vietnamese-formatted VND integer: strip dots/commas, parseInt. */
 function parseVnd(raw: string): number {
@@ -102,16 +117,15 @@ interface ParsedRow {
 
 /**
  * Walk physical lines, re-joining wrapped rows, and emit one ParsedRow per
- * transaction tagged with the section it belongs to. Marker lines advance the
- * section pointer; page-break / opening-balance noise is naturally skipped
- * because it never starts with a double-date and only appears after a buffered
- * row has already completed.
+ * transaction tagged with the section it belongs to. Completed rows wait until
+ * a section total line closes them; page-break / opening-balance noise is
+ * naturally skipped because it never starts with a double-date and only appears
+ * after a buffered row has already completed.
  */
 function extractRows(text: string): ParsedRow[] {
   const lines = text.split('\n');
   const rows: ParsedRow[] = [];
-  let section: Section = 'INSTALLMENTS';
-  let done = false;
+  let open: Array<Omit<ParsedRow, 'section'>> = [];
   let buffer = '';
 
   // The transaction table begins after the opening-balance line
@@ -124,63 +138,47 @@ function extractRows(text: string): ParsedRow[] {
   );
   const scanLines = tableStart === -1 ? lines : lines.slice(tableStart + 1);
 
-  const advanceMarker = (line: string): boolean => {
-    if (line.includes(MARKER_INSTALLMENTS_END)) {
-      section = 'CASHBACK';
-      return true;
-    }
-    if (line.includes(MARKER_CASHBACK_END)) {
-      section = 'SPEND';
-      return true;
-    }
-    if (line.includes(MARKER_SPEND_END)) {
-      section = 'FEES';
-      return true;
-    }
-    if (line.includes(MARKER_FEES_END)) {
-      section = 'DONE';
-      done = true;
-      return true;
-    }
-    return false;
-  };
-
   for (const rawLine of scanLines) {
     const line = rawLine.trim();
-    if (done) break;
 
-    // If we are not mid-row, a marker line advances the section.
-    if (!buffer && advanceMarker(line)) continue;
+    const end = SECTION_END_MARKERS.find(({ marker }) => line.includes(marker));
+    if (end) {
+      // A half-read row here never completed; drop it. The balance check in
+      // parseTPBankStatementFromText then rejects the statement.
+      buffer = '';
+      rows.push(...open.map((row) => ({ ...row, section: end.section })));
+      open = [];
+      if (end.section === 'FEES') break;
+      continue;
+    }
 
     if (!buffer) {
       // Only a line beginning with the double-date can start a row.
       if (!ROW_START_RE.test(line)) continue;
       buffer = line;
     } else {
-      // We are mid-row: a marker line here would mean the previous buffer
-      // never completed — guard against swallowing it.
-      if (advanceMarker(line)) {
-        buffer = '';
-        continue;
-      }
       buffer = `${buffer} ${line}`.replace(/\s+/g, ' ').trim();
     }
 
     const m = buffer.match(ROW_RE);
     if (m) {
-      rows.push({
+      open.push({
         txnDate: m[1],
         postDate: m[2],
         rawDesc: m[3].trim(),
         currency: m[4] as Currency,
         originalAmountStr: m[5],
         amountVndStr: m[6],
-        section,
       });
       buffer = '';
     }
   }
 
+  if (open.length > 0) {
+    throw new Error(
+      `TPBank parser: ${open.length} row(s) are not closed by a section total line`,
+    );
+  }
   return rows;
 }
 
@@ -188,9 +186,9 @@ function extractRows(text: string): ParsedRow[] {
 function buildForeignFeeMerchants(rows: ParsedRow[]): string[] {
   const merchants: string[] = [];
   for (const row of rows) {
-    if (row.section === 'FEES' && row.rawDesc.startsWith(FOREIGN_FEE_PREFIX)) {
-      merchants.push(row.rawDesc.slice(FOREIGN_FEE_PREFIX.length).trim());
-    }
+    if (row.section !== 'FEES') continue;
+    const merchant = stripDiacritics(row.rawDesc).match(FOREIGN_FEE_RE)?.[1];
+    if (merchant) merchants.push(merchant.trim());
   }
   return merchants;
 }
@@ -241,10 +239,13 @@ export function parseTPBankStatementFromText(text: string): Statement {
   for (const row of parsedRows) {
     const { rawDesc, currency, section } = row;
 
-    const isInstallment = /Giao dich tra gop/i.test(rawDesc);
-    const isPayment = /TT QUA TPBANK/i.test(rawDesc);
-    const isCashback = section === 'CASHBACK';
-    const isCredit = isPayment || isCashback;
+    const category = categorize(rawDesc);
+    const isConversion = CONVERSION_RE.test(stripDiacritics(rawDesc));
+    const isInstallment = category === 'Installments' && !isConversion;
+    // Payments sit at the top of the table, in whichever section comes first.
+    const isPayment = category === 'Payment';
+    const isCashback = section === 'CASHBACK' && !isPayment;
+    const isCredit = isPayment || isConversion || isCashback;
 
     // amountVnd: always the 2nd number (VND). Strip dots; sign for credits.
     const amountVndMagnitude = parseVnd(row.amountVndStr);
@@ -261,14 +262,17 @@ export function parseTPBankStatementFromText(text: string): Statement {
     // unless their currency is non-VND.
     let isInternational = currency !== 'VND';
     if (!isInternational && section === 'SPEND') {
-      const lowerDesc = rawDesc.toLowerCase();
+      const lowerDesc = stripDiacritics(rawDesc).toLowerCase();
       isInternational = foreignFeeMerchants.some((m) =>
         lowerDesc.includes(m.toLowerCase()),
       );
     }
 
-    // Tally totals per section.
-    if (isInstallment) {
+    // Tally totals per section. Payments and conversion credits
+    // belong to none of them.
+    if (isPayment || isConversion) {
+      // no-op
+    } else if (isInstallment) {
       totalInstallments += amountVndMagnitude;
     } else if (isCashback) {
       totalCashbackMagnitude += amountVndMagnitude;
@@ -285,10 +289,23 @@ export function parseTPBankStatementFromText(text: string): Statement {
       currency,
       originalAmount,
       amountVnd,
-      category: categorize(rawDesc),
+      category,
       isInstallment,
       isInternational,
     });
+  }
+
+  // Opening balance plus every signed row must give the closing balance. If it
+  // does not, a row was missed or read with the wrong sign: fail loudly rather
+  // than store a wrong statement.
+  const computedBalance = transactions.reduce(
+    (sum, t) => sum + t.amountVnd,
+    previousBalance,
+  );
+  if (computedBalance !== statementBalance) {
+    throw new Error(
+      `TPBank parser: rows do not reconcile with the statement balance (off by ${computedBalance - statementBalance})`,
+    );
   }
 
   const rawStatement: Statement = {

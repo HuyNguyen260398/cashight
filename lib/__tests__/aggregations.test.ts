@@ -518,6 +518,35 @@ describe('aggregate with empty input', () => {
   });
 });
 
+describe('aggregate — installment dates', () => {
+  it('monthly: buckets installments by posting date, not the original purchase date', () => {
+    const base = makeStatement(2026, 12, { totalInstallments: 500_000 });
+    const view = aggregate(
+      [
+        {
+          ...base,
+          transactions: [
+            {
+              date: '2026-10-15',
+              postingDate: '2026-12-15',
+              description: 'SHOP A',
+              currency: 'VND',
+              originalAmount: 500_000,
+              amountVnd: 500_000,
+              category: 'Installments',
+              isInstallment: true,
+              isInternational: false,
+            },
+          ],
+        },
+      ],
+      { type: 'month', year: 2026, month: 12 },
+    );
+    expect(view.installmentSubPeriods[14]).toEqual({ label: '15', value: 500_000 });
+    expect(view.subPeriods.every((p) => p.value === 0)).toBe(true);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Bank filter
 // ---------------------------------------------------------------------------
