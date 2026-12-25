@@ -59,7 +59,7 @@
     "aws-jwt-verify": "^5.2.1",
     "date-fns": "^4.4.0",
     "highcharts": "^12.6.2",
-    "next": "16.4.5",
+    "next": "16.5.3",
     "oidc-client-ts": "^3.5.0",
     "pdf-parse": "^2.4.5",
     "pdfjs-dist": "5.4.296",
