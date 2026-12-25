@@ -204,8 +204,8 @@ flowchart TD
 
     signOut([User clicks Sign out]) --> signoutRedirect["signoutRedirect()\nCognito /logout endpoint"] --> signin
 
-    classDef guard fill:#fff3e0,stroke:#e65100;
-    classDef deny fill:#ffe6e6,stroke:#c0392b;
+    classDef guard fill:#fff3e0,stroke:#e65100,color:#5d2600;
+    classDef deny fill:#ffe6e6,stroke:#c0392b,color:#6b1a10;
     class guardSignUp,guardToken guard;
     class deny1,deny2,signinError deny;
 ```
