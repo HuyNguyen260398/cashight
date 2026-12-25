@@ -81,11 +81,11 @@ const SECTION_END_MARKERS: ReadonlyArray<{ marker: string; section: Section }> =
  * is the merchant name. TPBank has used both wordings. Match it against text
  * without diacritics.
  */
-const FOREIGN_FEE_RE =
-  /^Phi (?:xu ly GD quoc te|quan ly giao dich dong Viet Nam tai don vi chap nhan the nuoc ngoai) (.+)$/i;
+export const FOREIGN_FEE_RE =
+  /^Phi (?:xu ly GD quoc te|quan ly giao dich dong Viet Nam tai (?:cac )?don vi chap nhan the nuoc ngoai) (.+)$/i;
 
 /** A purchase converted to installments: the bank credits the purchase back. */
-const CONVERSION_RE = /^Giao dich chuyen doi tra gop/i;
+export const CONVERSION_RE = /^Giao dich chuyen doi tra gop/i;
 
 /** Parse a Vietnamese-formatted VND integer: strip dots/commas, parseInt. */
 function parseVnd(raw: string): number {

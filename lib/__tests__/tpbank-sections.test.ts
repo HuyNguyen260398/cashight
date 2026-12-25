@@ -121,6 +121,7 @@ describe('TPBank foreign-merchant fees', () => {
     'Phi xu ly GD quoc te',
     'Phi quan ly Giao dich dong Viet Nam tai Don vi chap nhan the nuoc ngoai',
     'Phí quản lý giao dịch đồng Việt Nam tại đơn vị chấp nhận thẻ nước ngoài',
+    'Phí quản lý giao dịch đồng Việt Nam tại các đơn vị chấp nhận thẻ nước ngoài',
   ])('files "%s" under fees and marks the purchase as international', (prefix) => {
     const { transactions, totals } = parseTPBankStatementFromText(
       statement({ previous: 0, closing: 60_000 }, [

@@ -54,9 +54,10 @@ const SPECIAL_RULES: Rule[] = [
   // 1. Fees & interest. `Lai` (interest) is anchored to the line start with a
   //    word boundary so it does not match inside other words. `Phi dich vu` is
   //    VIB's service-fee wording; `Phi quan ly` is TPBank's newer wording for
-  //    the foreign-merchant fee, `Phi chuyen doi` its installment-conversion fee.
+  //    the foreign-merchant fee, `Phi chuyen doi` its installment-conversion fee and
+  //    `Phi thuong nien` its annual fee.
   {
-    pattern: /Instalment cancellation|Phi xu ly|Phi quan ly|Phi chuyen doi|Phi dich vu|^Lai\b/i,
+    pattern: /Instalment cancellation|Phi xu ly|Phi quan ly|Phi chuyen doi|Phi thuong nien|Phi dich vu|^Lai\b/i,
     category: 'Fees & Interest',
   },
   // 2. Installment marker. TPBank writes "Giao dich tra gop", or "Giao
