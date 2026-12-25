@@ -5,6 +5,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      # Upgrade together: a lone client bump leaves the others on an older
+      # @smithy/types, and getSignedUrl() then fails type checking (#216).
+      aws-sdk:
+        patterns:
+          - "@aws-sdk/*"
     ignore:
       # Must stay pinned to exactly what pdf-parse depends on internally
       # (see node_modules/pdf-parse/package.json). scripts/build-lambdas.mjs
