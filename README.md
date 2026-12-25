@@ -2,7 +2,7 @@
 
 # Cashight
 
-**Personal expense tracker that turns TPBank credit card PDF statements into a categorized dashboard with an AI-generated spending summary.**
+**Personal expense tracker that turns TPBank and VIB credit card PDF statements into a categorized dashboard with an AI-generated spending summary.**
 
 <p>
   <img alt="Next.js" src="https://img.shields.io/badge/Next.js_16-static_export-000000?logo=nextdotjs&logoColor=white">
@@ -14,8 +14,8 @@
 </p>
 
 <p>
+  <img alt="Google Kubernetes Engine" src="https://img.shields.io/badge/GKE_Autopilot-326CE5?logo=kubernetes&logoColor=white">
   <img alt="AWS Lambda" src="https://img.shields.io/badge/Lambda-FF9900?logo=awslambda&logoColor=white">
-  <img alt="API Gateway" src="https://img.shields.io/badge/API_Gateway-FF4F8B?logo=amazonapigateway&logoColor=white">
   <img alt="CloudFront" src="https://img.shields.io/badge/CloudFront-8C4FFF?logo=amazoncloudfront&logoColor=white">
   <img alt="Amazon S3" src="https://img.shields.io/badge/S3-569A31?logo=amazons3&logoColor=white">
   <img alt="DynamoDB" src="https://img.shields.io/badge/DynamoDB-4053D6?logo=amazondynamodb&logoColor=white">
@@ -32,7 +32,7 @@
 
 </div>
 
-Upload a statement, get back KPI cards, category breakdowns, top merchants, and a natural-language overview of where the money went — across one month or rolled up by quarter or year.
+Upload a statement, get back KPI cards, category breakdowns, top merchants, and (where enabled) a natural-language overview of where the money went — across one month or rolled up by quarter or year.
 
 ## Features
 
@@ -40,72 +40,93 @@ Upload a statement, get back KPI cards, category breakdowns, top merchants, and 
 - **Asynchronous upload pipeline** — the browser hashes the PDF, uploads straight to S3 through a checksum-pinned presigned URL, and polls a job record while a queue-driven worker parses it. Nothing large passes through the API.
 - **Rule-based categorization** with merchant name normalization (strips locale suffixes, maps known variants to canonical names).
 - **Dashboard**: KPI cards, category donut, top-merchants bar coloured by category, spending trend, installment area chart, and a transactions table with category filtering.
-- **AI summary** streamed from Google Gemini (2.5 Flash) using **anonymized aggregates only** — no card numbers, no individual transactions, no PII leaves the backend.
+- **AI summary** streamed from Google Gemini (2.5 Flash) using **anonymized aggregates only** — no card numbers, no individual transactions, no PII leaves the backend. *Currently turned off in production* (`AI_SUMMARY_ENABLED=false`); the local stack still serves it, with a canned reply unless you set a Gemini key.
+- **Cloud cost dashboards**: AWS Cost Explorer, parsed AWS billing invoices, and GCP Cost Explorer over the BigQuery billing export.
 - **Multi-period views**: switch between month / quarter / year; the period lives in the URL so views are shareable and survive refresh.
 - **Bank filter**: the dashboard shows one bank at a time and opens on whichever bank actually has statements in the period (preferring TPB); like the period, the selection lives in the URL and survives navigation.
 - **Cognito authentication** using Authorization Code + PKCE — no client secret exists in browser code — gated to a single allowlisted email.
 - **Dark mode** toggle (system / light / dark) and a **mobile-first** layout designed to work at 390px and up.
-- **Offline dev stack** — run the real Lambda handlers against file-backed fake S3 and DynamoDB with no AWS account and no sign-in.
+- **Offline dev stack** — run the real backend handlers against file-backed fake S3 and DynamoDB with no AWS account and no sign-in.
 
 ## Architecture
 
-Cashight is a **static SPA plus serverless microservices**. The Next.js app is a static export (`output: 'export'`) served from S3 via CloudFront — there is no Next.js server process. All authenticated logic runs in purpose-built Lambda functions behind a Regional REST API, and pure domain logic lives in `packages/domain/`, shared by both the browser bundle and the Lambda handlers.
+Cashight is a **static SPA, an API on Kubernetes, and two queue-driven workers**, split across two clouds:
 
-![Cashight AWS architecture](docs/diagrams/cashight-aws-architecture.png)
+- **Web app**: a Next.js static export (`output: 'export'`) served from S3 through CloudFront. There is no Next.js server process.
+- **API**: one Node 22 container on a GKE Autopilot cluster in Singapore, two replicas behind a global load balancer. It verifies Cognito access tokens itself.
+- **Data and workers**: S3, DynamoDB, SQS and the two parser Lambdas on AWS. The API reaches them with short-lived credentials from workload identity federation, so no cloud keys are stored.
 
-> The diagram above is generated from [`docs/diagrams/build.mjs`](docs/diagrams/build.mjs); the editable source is
-> [`docs/diagrams/cashight-aws-architecture.drawio`](docs/diagrams/cashight-aws-architecture.drawio).
->
-> More focused views — system overview, upload pipeline, read path and CI/CD — live in
-> [`docs/diagrams/architecture-views.md`](docs/diagrams/architecture-views.md).
+Pure domain logic lives in `packages/domain/`, shared by the browser bundle and the backend.
+
+```
+Browser ── cashight.nghuy.link ───── CloudFront → S3 (static web app)
+   │
+   ├────── Cognito (Authorization Code + PKCE)
+   │
+   └────── api.cashight.nghuy.link ─ Google load balancer → GKE Autopilot: cashight-api ×2
+                                        ├─ AWS: DynamoDB, S3, Cost Explorer
+                                        └─ Google: BigQuery billing export
+
+uploads bucket → SQS → parser-worker / invoice-parser-worker (Lambda) → S3 + DynamoDB
+```
 
 ```
 PDF upload (browser SPA)
   → SHA-256 digest (crypto.subtle)
-  → POST /uploads                        [API Gateway + Cognito authorizer]
-  → uploads-api          → DynamoDB PENDING_UPLOAD job + presigned S3 URL
+  → POST /uploads        → DynamoDB PENDING_UPLOAD job + presigned S3 URL
   → PUT PDF to presigned URL             (checksum-pinned, 5-min expiry)
-  → S3 notification → SQS cashight-parse → parser-worker
+  → S3 notification → SQS → parser-worker (Lambda)
       → validate magic bytes
-      → parseTPBankStatement()           (pdf-parse → regex → PAN masked here)
+      → extract text, detect the bank    (tries each configured password)
+      → TPBank or VIB parser             (PAN masked here)
       → categorize() + normalizeMerchant()
       → StatementSchema.parse()          (Zod boundary)
-      → S3 PutObject   users/{sub}/statements/{last4}/{year}/{year}-{mm}.json
+      → S3 PutObject   users/{workspace}/statements/{last4}/{year}/{year}-{mm}.json
       → DynamoDB PROCESSING → SUCCEEDED  (conditional write)
   → browser polls GET /uploads/{jobId} until terminal state
 
 Dashboard
-  → GET /dashboard?period=month&year=2026&month=5
-  → dashboard-api
-      → DynamoDB query for statement metadata
-      → S3 parallel GetObject + Zod validate
-      → aggregate(statements, periodSpec) (pure rollup)
+  → GET /dashboard?period=month&year=2026&month=5&bank=TPB
+      → DynamoDB query for the year's statement metadata
+      → S3 GetObject, five at a time, + Zod validate
+      → aggregate(statements, periodSpec, { bank }) (pure rollup)
   → AggregatedView JSON → charts, cards, table
 
-AI summary
-  → GET /summaries?period=...
-  → summary-api (streamifyResponse)
+AI summary (off in production)
+  → POST /summaries
       → buildSummaryPayload()            (strip to anonymized aggregates)
       → Gemini 2.5 Flash streaming
   → ReadableStream chunks → browser
 ```
 
+The production runbook is [`docs/v2-gke.md`](./docs/v2-gke.md).
+
+> [!NOTE]
+> v1, the all-AWS serverless version (API Gateway and one Lambda per route), was retired on 2026-12-19. Its Terraform stays in `terraform/` so it can be recreated: see [`docs/v1-bring-back.md`](./docs/v1-bring-back.md). The pictures in [`docs/diagrams/`](./docs/diagrams/) show v1.
+
 ### Backend functions
+
+Each handler in `backend/functions/` keeps a Lambda-style signature. In production the API container serves all the routes below.
+
+| Handler | Responsibility |
+| --- | --- |
+| `uploads-api` | Creates the job record and issues the presigned upload URL |
+| `upload-status-api` | Serves job state for browser polling |
+| `statements-api` | Lists and deletes persisted statements |
+| `dashboard-api` | Period aggregation for the dashboard |
+| `session-capabilities-api` | Reports which features the signed-in session may use |
+| `cost-explorer-api` | Read-only AWS Cost Explorer / Billing queries, cached in DynamoDB |
+| `backend/server/gcp-cost-explorer-api` | Read-only GCP cost queries against BigQuery, cached in DynamoDB |
+| `aws-invoices-api` | Lists and serves parsed AWS invoices |
+| `summary-api`, `aws-invoice-summary-api` | Stream the Gemini summaries; not served in production |
+
+These run as Lambdas:
 
 | Lambda | Responsibility |
 | --- | --- |
-| `auth-guard` | Cognito `pre_sign_up` / `pre_token_generation` trigger — enforces the email allowlist and stamps workspace claims (API Gateway itself uses a native Cognito user-pool authorizer) |
-| `uploads-api` | Creates the job record and issues the presigned upload URL |
-| `upload-status-api` | Serves job state for browser polling |
 | `parser-worker` | SQS consumer: parse → categorize → validate → persist |
-| `statements-api` | List and delete persisted statements |
-| `dashboard-api` | Period aggregation for the dashboard |
-| `summary-api` | Streams the Gemini summary |
-| `session-capabilities-api` | Reports which features the signed-in session may use |
-| `cost-explorer-api` | Read-only AWS Cost Explorer / Billing queries, cached in DynamoDB |
-| `aws-invoices-api` | Lists and serves parsed AWS invoices |
 | `invoice-parser-worker` | SQS consumer for uploaded AWS invoice PDFs |
-| `aws-invoice-summary-api` | Streams the Gemini summary for AWS invoices |
+| `auth-guard` | Cognito `pre_sign_up` / `pre_token_generation` trigger: enforces the email allowlist and stamps workspace claims |
 
 ### Design rules
 
@@ -113,15 +134,15 @@ AI summary
 - **The PAN is masked to `cardLast4` at the parser boundary.** The full number is never logged, stored, or transmitted.
 - **Zod validates every boundary**: parser output, S3 reads, SQS events, API JSON, and Gemini input.
 - **Aggregation functions are pure** — no I/O, new objects only.
-- **Region is `ap-southeast-1`** (Singapore) everywhere, for proximity to HCMC.
+- **The API, workers and statement data run in Singapore**, for proximity to HCMC: `ap-southeast-1` on AWS and `asia-southeast1` on Google Cloud.
 
-**Stack**: Next.js 16 (App Router, static export) · React 19 · TypeScript · Cloudscape Design System · Cloudscape chart-components (Highcharts 12) · Zod · `pdf-parse` · `@google/genai` · `oidc-client-ts` · AWS Lambda (Node 22) · API Gateway · S3 · DynamoDB · SQS · CloudFront · Cognito · SSM Parameter Store · CodeDeploy · Terraform · Vitest.
+**Stack**: Next.js 16 (App Router, static export) · React 19 · TypeScript · Cloudscape Design System · Cloudscape chart-components (Highcharts 12) · Zod · `pdf-parse` · `@google/genai` · `oidc-client-ts` · GKE Autopilot · BigQuery · AWS Lambda (Node 22) · S3 · DynamoDB · SQS · CloudFront · Cognito · SSM Parameter Store · Terraform · Vitest · Playwright.
 
 > [!NOTE]
 > Charts use [Highcharts](https://www.highcharts.com/license) through Cloudscape's chart-components. Highcharts is free for personal and non-commercial use only; a commercial deployment of Cashight would need a Highcharts licence.
 
 > [!TIP]
-> Full architecture documentation lives in [`docs/codebase/`](./docs/codebase/) — stack, structure, conventions, integrations, testing, concerns, and Mermaid diagrams.
+> Current risks and technical debt are in [`docs/codebase/CONCERNS.md`](./docs/codebase/CONCERNS.md). The other files in [`docs/codebase/`](./docs/codebase/) predate the move to GKE and still describe v1 in places.
 
 ## Privacy
 
@@ -132,10 +153,10 @@ AI summary
 
 ### Prerequisites
 
-- Node.js 20+ (CI runs Node 24; Lambdas run the `nodejs22.x` runtime)
+- Node.js 22+ (CI runs Node 24; the API container and the Lambdas run Node 22)
 - [pnpm](https://pnpm.io/) (pinned to `11.2.2` via `packageManager` in `package.json`)
-- A [Google AI Studio](https://aistudio.google.com/) API key for Gemini
-- An AWS account and Terraform 1.10+ — for the full stack only, not for local work
+- Optional: a [Google AI Studio](https://aistudio.google.com/) API key, for AI summaries
+- AWS and Google Cloud accounts and Terraform 1.11+ — for the full stack only, not for local work
 
 ### Local development without AWS
 
@@ -143,11 +164,11 @@ The fastest path. No AWS account, no Cognito sign-in, no Docker:
 
 ```bash
 pnpm install
-pnpm dev:local   # real Lambda handlers over file-backed fake S3 + DynamoDB
+pnpm dev:local   # real backend handlers over file-backed fake S3 + DynamoDB
 pnpm dev         # in a second terminal
 ```
 
-Visit http://localhost:3000 and drop a TPBank statement PDF on the upload page. See [`docs/local-development.md`](./docs/local-development.md) for what the stack deliberately does *not* cover (token validation, presigned-URL signing, IAM, SQS retry).
+Visit http://localhost:3000 and drop a TPBank or VIB statement PDF on the upload page. See [`docs/local-development.md`](./docs/local-development.md) for what the stack deliberately does *not* cover (token validation, presigned-URL signing, IAM, SQS retry).
 
 ### Common commands
 
@@ -159,11 +180,14 @@ Visit http://localhost:3000 and drop a TPBank statement PDF on the upload page. 
 | Static export build                 | `pnpm build`                         |
 | Verify the static export            | `pnpm verify:static`                 |
 | Build Lambda bundles                | `pnpm build:lambdas`                 |
+| Build container bundles             | `pnpm build:servers`                 |
 | Type check                          | `pnpm tsc --noEmit`                  |
 | Lint                                | `pnpm lint`                          |
 | Unit tests (Vitest)                 | `pnpm test`                          |
+| Browser tests (Playwright)          | `pnpm test:e2e`                      |
 | Run the parser against a local PDF  | `pnpm tsx scripts/test-parser.ts`    |
-| Provision AWS infra                 | `cd terraform && terraform apply`    |
+
+Provisioning and releasing are covered in [`docs/v2-gke.md`](./docs/v2-gke.md). Do not run `terraform apply` in `terraform/` itself: that recreates v1.
 
 ### Environment variables
 
@@ -173,13 +197,14 @@ The `NEXT_PUBLIC_*` values are **baked into the static export at build time**, s
 
 | Variable | Purpose |
 | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | API base URL (`terraform output api_gateway_url`) |
-| `NEXT_PUBLIC_COGNITO_AUTHORITY` | Cognito OIDC issuer (`terraform output cognito_issuer`) |
-| `NEXT_PUBLIC_COGNITO_CLIENT_ID` | Public SPA client ID — no secret (`terraform output cognito_spa_client_id`) |
+| `NEXT_PUBLIC_API_BASE_URL` | API base URL |
+| `NEXT_PUBLIC_COGNITO_AUTHORITY` | Cognito OIDC issuer |
+| `NEXT_PUBLIC_COGNITO_CLIENT_ID` | Public SPA client ID — no secret |
 | `NEXT_PUBLIC_APP_ORIGIN` | App origin, used for PKCE redirect URI validation |
+| `NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER`, `NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE`, `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER` | Turn on the cloud cost dashboards |
 | `NEXT_PUBLIC_DEV_AUTH_BYPASS` | Skips Cognito sign-in for `pnpm dev:local`. Inert in production builds |
 
-Backend values are read by the Lambdas at runtime. In production the secrets live in **AWS Secrets Manager** (`/cashight/prod/gemini-api-key`, `/cashight/prod/pdf-password`) and the rest come from Terraform outputs:
+Backend values are read at runtime. In production the PDF password lives in **SSM Parameter Store** (`/cashight/prod/pdf-password`), the API's settings in [`deploy/cashight/overlays/v2-gke/env.yaml`](./deploy/cashight/overlays/v2-gke/env.yaml), and the workers' in `terraform/v2-workers`. [`docs/container-runtime.md`](./docs/container-runtime.md) lists every variable. The main ones:
 
 | Variable | Purpose |
 | --- | --- |
@@ -191,22 +216,24 @@ Backend values are read by the Lambdas at runtime. In production the secrets liv
 
 ## Deployment
 
-**Merging a PR into `main` deploys to production automatically.**
+**Merging a PR that touches the app into `main` releases it to production automatically.** Changes to only docs, Terraform or other workflows do not start a release.
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yaml` | Pull request to `main` | Audit, typecheck, lint, test, package Lambda + frontend artifacts |
-| `application-deploy.yaml` | PR merged into `main`, or manual | Lambda canary release → frontend → smoke tests → release manifest |
-| `infrastructure-deploy.yaml` | Manual (`workflow_dispatch`) | Terraform plan / apply |
+| `ci.yaml` | Pull request to `main` | Audit, typecheck, lint, unit tests, Lambda and frontend builds, container image checks, Playwright |
+| `platform-ci.yaml` | Pull request touching manifests, deploy scripts or workflows | Validate the Kubernetes manifests and deploy scripts |
 | `tf-ci.yaml` | Pull request touching `terraform/**` | Format, validate, lint |
+| `v2-gke-release.yaml` | Push to `main` touching app or release files, or manual | Production release |
 
-Backend rolls out through CodeDeploy canaries on each function's `live` alias; the frontend is rebuilt with production Cognito values and pushed to S3 + CloudFront, then smoke-tested, then a release manifest records the checksums.
+`infrastructure-deploy.yaml` (manual) applies `terraform/shared`. The remaining release workflows belong to v1 and the test environments.
 
-Nothing is rebuilt at deploy time. CI runs on `pull_request`, so a green run already holds the exact Lambda zips that were validated; a `resolve` job finds that run and every stage below pins to it. This means **production runs the PR branch tip that CI tested, not the squash/merge commit on `main`** — the two are content-identical, and the merge commit has no artifacts of its own.
+The release runs in three stages:
 
-To deploy without merging — or to roll back, or retry a failed canary — dispatch **Application Deploy** manually with the `ci_run_id` of any green CI run. Both entry points share a `production-deploy` concurrency group, so an automatic and a manual deploy can never shift the same Lambda aliases at once.
+1. Build the API image and push it to Artifact Registry.
+2. Update the worker Lambdas, roll out the API, then run smoke tests. A failure rolls both back.
+3. Build the web app, upload it to S3, invalidate CloudFront and smoke-test it.
 
-See [`docs/DEPLOYMENT_SERVERLESS.md`](./docs/DEPLOYMENT_SERVERLESS.md) for the full runbook, including rollback.
+GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy keys. To roll back a release that passed its checks, revert the commit through a PR. See [`docs/v2-gke.md`](./docs/v2-gke.md) for the full runbook.
 
 ## Project structure
 
@@ -214,6 +241,7 @@ See [`docs/DEPLOYMENT_SERVERLESS.md`](./docs/DEPLOYMENT_SERVERLESS.md) for the f
 .
 ├── app/                    # Next.js App Router — static page shells (client components)
 │   ├── components/         # Dashboard, charts, upload; console/ = Cloudscape shell, nav, notifications
+│   ├── aws/, gcp/          # Cloud cost dashboards
 │   ├── upload/             # Upload page
 │   ├── statements/         # Statement list
 │   └── signin/, auth/      # Cognito PKCE sign-in and callback
@@ -222,21 +250,27 @@ See [`docs/DEPLOYMENT_SERVERLESS.md`](./docs/DEPLOYMENT_SERVERLESS.md) for the f
 │   ├── auth/               # Cognito PKCE session, token storage, route guard
 │   └── hooks/              # use-dashboard, use-statements, use-upload-job
 ├── backend/
-│   ├── functions/          # One directory per Lambda handler
+│   ├── functions/          # One directory per handler
+│   ├── server/             # Container HTTP server, token checks, GCP cost API
 │   └── shared/             # Auth claims, DynamoDB records, S3 keys, secrets, responses
-├── packages/domain/src/    # Pure domain logic shared by browser and Lambdas
-│   ├── parsers/            # TPBank PDF parser (masks the PAN)
+├── packages/domain/src/    # Pure domain logic shared by browser and backend
+│   ├── parsers/            # TPBank, VIB and AWS invoice parsers (mask card and account numbers)
 │   ├── schemas.ts          # Zod data model
 │   ├── categorize.ts       # Merchant → category rules
 │   ├── aggregations.ts     # Pure month/quarter/year rollups
 │   └── summary-payload.ts  # Anonymizer for the AI summary
-├── terraform/              # Lambda, API Gateway, S3, DynamoDB, SQS, CloudFront,
-│                           #   Cognito, WAF, IAM, CodeDeploy, monitoring
+├── deploy/cashight/        # Kubernetes manifests (production: overlays/v2-gke)
+├── terraform/              # v1 (retired) at the root, plus one directory per stack:
+│   ├── v2-gke/             #   cluster, load balancer, web app hosting, DNS
+│   ├── v2-gke-data/        #   upload buckets, queues, billing dataset
+│   ├── v2-workers/         #   parser Lambdas
+│   └── shared/             #   statements data, Cognito, secrets
 ├── scripts/
-│   └── local/              # Offline dev stack (fake S3 + DynamoDB)
+│   ├── local/              # Offline dev stack (fake S3 + DynamoDB)
+│   └── v2-gke/             # Production apply, go-live and teardown
 └── docs/                   # codebase/, plans/, runbooks/, deployment guides
 ```
 
 ## Implementation plan
 
-Cashight was built incrementally from a numbered plan. The steps live in [`docs/plans/`](./docs/plans/) — start at [`docs/plans/00-INDEX.md`](./docs/plans/00-INDEX.md) for the dependency graph. The plan spans the original 11-step MVP through later additions, ending with the [hybrid serverless migration](./docs/plans/29-hybrid-serverless-migration.md) that replaced Amplify SSR with the current architecture.
+Cashight was built incrementally from a numbered plan. The steps live in [`docs/plans/`](./docs/plans/) — start at [`docs/plans/00-INDEX.md`](./docs/plans/00-INDEX.md) for the dependency graph. The plan spans the original 11-step MVP through later additions, including the [hybrid serverless migration](./docs/plans/29-hybrid-serverless-migration.md) that replaced Amplify SSR. Later work, including the [move to GKE](./docs/superpowers/plans/2026-12-01-cashight-v2-gke.md), is planned in [`docs/superpowers/`](./docs/superpowers/).
