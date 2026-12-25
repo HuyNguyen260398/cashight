@@ -252,7 +252,6 @@ jobs:
       - name: Mint smoke access token
         id: token
         env:
-          COGNITO_USER_POOL_ID: ${{ vars.COGNITO_USER_POOL_ID }}
           COGNITO_SMOKE_CLIENT_ID: ${{ vars.COGNITO_SMOKE_CLIENT_ID }}
           COGNITO_HOSTED_UI_DOMAIN: ${{ vars.COGNITO_HOSTED_UI_DOMAIN }}
         run: |

@@ -12,7 +12,6 @@ data "aws_iam_openid_connect_provider" "github" {
 locals {
   # main only: the release branch (main-domain plan Task 6).
   github_ci_subjects = ["repo:${var.github_repository}:ref:refs/heads/main"]
-  user_pool_arn      = "arn:aws:cognito-idp:${var.aws_region}:${local.account_id}:userpool/${local.user_pool_id}"
   # The two cashight-gcp workers and the shared auth guard (terraform/shared),
   # the Cognito pool's trigger, whose releases moved here from v1.
   deploy_functions = ["cashight-gcp-parser-worker", "cashight-gcp-invoice-parser-worker", "cashight-auth-guard"]
@@ -76,13 +75,13 @@ data "aws_iam_policy_document" "github_ci" {
     resources = [aws_cloudfront_distribution.frontend.arn]
   }
 
-  # Smoke tests mint a token from the shared smoke client: describe only, on
-  # this pool only.
+  # Smoke tests mint a token from the shared smoke client. Its secret is set
+  # out of band, never by Terraform, so no state or plan file holds it.
   statement {
     sid       = "ReadSmokeClientSecret"
     effect    = "Allow"
-    actions   = ["cognito-idp:DescribeUserPoolClient"]
-    resources = [local.user_pool_arn]
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.aws_region}:${local.account_id}:parameter/cashight/prod/smoke-client-secret"]
   }
 
   # The release deploys the worker Lambdas' code, publishes a version and

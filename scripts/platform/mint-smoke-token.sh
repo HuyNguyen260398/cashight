@@ -4,10 +4,10 @@
 # cashight/* scopes, which Cognito grants only through OAuth). Used by
 # bring-up.sh and .github/workflows/v2-minimal-release.yaml.
 #
-# Reads COGNITO_USER_POOL_ID, COGNITO_SMOKE_CLIENT_ID and
-# COGNITO_HOSTED_UI_DOMAIN from the environment, falling back to
-# `gh variable get`. The client secret is never printed; on failure only the
-# OAuth error code is.
+# Reads COGNITO_SMOKE_CLIENT_ID and COGNITO_HOSTED_UI_DOMAIN from the environment, falling back to
+# `gh variable get`, and the client secret from the SSM parameter
+# SMOKE_SECRET_PARAM: Cognito does not return a secret that was rotated in
+# place. The secret is never printed; on failure only the OAuth error code is.
 set -euo pipefail
 
 repo_var() {
@@ -16,12 +16,11 @@ repo_var() {
   printf '%s' "$value"
 }
 
-pool_id=$(repo_var COGNITO_USER_POOL_ID)
 client_id=$(repo_var COGNITO_SMOKE_CLIENT_ID)
 hosted_ui=$(repo_var COGNITO_HOSTED_UI_DOMAIN)
 
-secret=$(aws cognito-idp describe-user-pool-client --user-pool-id "$pool_id" --client-id "$client_id" \
-  --query 'UserPoolClient.ClientSecret' --output text)
+secret=$(aws ssm get-parameter --name "${SMOKE_SECRET_PARAM:-/cashight/prod/smoke-client-secret}" \
+  --with-decryption --query Parameter.Value --output text)
 response=$(curl -sS -X POST "$hosted_ui/oauth2/token" \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   -u "$client_id:$secret" \

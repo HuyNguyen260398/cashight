@@ -858,7 +858,7 @@ run "aws_ci_role_scope" {
     condition = { for s in data.aws_iam_policy_document.github_ci.statement : s.sid => s.resources } == {
       SpaDeploy             = toset(["arn:aws:s3:::cashight-gcp-frontend-111122223333", "arn:aws:s3:::cashight-gcp-frontend-111122223333/*"])
       SpaInvalidate         = toset(["arn:aws:cloudfront::111122223333:distribution/EDISTTEST"])
-      ReadSmokeClientSecret = toset(["arn:aws:cognito-idp:ap-southeast-1:111122223333:userpool/ap-southeast-1_TEST"])
+      ReadSmokeClientSecret = toset(["arn:aws:ssm:ap-southeast-1:111122223333:parameter/cashight/prod/smoke-client-secret"])
       DeployGkeWorkers = toset([
         "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-gcp-parser-worker",
         "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-gcp-parser-worker:*",
@@ -868,7 +868,7 @@ run "aws_ci_role_scope" {
         "arn:aws:lambda:ap-southeast-1:111122223333:function:cashight-auth-guard:*",
       ])
     }
-    error_message = "each statement reaches only this stack's bucket, distribution, the shared pool, the two cashight-gcp workers and the shared auth guard"
+    error_message = "each statement reaches only this stack's bucket, distribution, the smoke client's secret, the two cashight-gcp workers and the shared auth guard"
   }
 
   assert {
