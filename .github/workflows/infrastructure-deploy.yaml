@@ -27,6 +27,9 @@ permissions:
   contents: read
   id-token: write
 
+env:
+  PLAN_URI: s3://cashight-tfstate/cashight/plans/${{ github.run_id }}/tfplan.bin
+
 jobs:
   plan:
     name: Terraform Plan
@@ -105,13 +108,12 @@ jobs:
           terraform show -json tfplan.bin > /tmp/tfplan.json
           bash "$GITHUB_WORKSPACE/scripts/shared/check-plan.sh" "$MODE" /tmp/tfplan.json
 
-      - name: Upload plan artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: tfplan-${{ github.sha }}
-          path: ${{ inputs.root }}/tfplan.bin
-          retention-days: 7
-          if-no-files-found: error
+      # A saved plan holds variables and state in plain text, and anyone can
+      # download a public repository's artifacts. Hand it to the apply job
+      # through the private, KMS-encrypted state bucket instead.
+      - name: Store the plan
+        if: ${{ inputs.action == 'apply' }}
+        run: aws s3 cp --only-show-errors tfplan.bin "$PLAN_URI"
 
   apply:
     name: Terraform Apply
@@ -142,11 +144,8 @@ jobs:
       - name: Terraform init
         run: terraform init -input=false
 
-      - name: Download plan artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: tfplan-${{ github.sha }}
-          path: ${{ inputs.root }}
+      - name: Fetch the plan
+        run: aws s3 cp --only-show-errors "$PLAN_URI" tfplan.bin
 
       # No TF_VAR_* here on purpose: applying a saved plan file uses the variable
       # values already baked into it at plan time, and Terraform rejects variable
@@ -158,3 +157,6 @@ jobs:
             -input=false \
             -no-color \
             tfplan.bin
+
+      - name: Remove the stored plan
+        run: aws s3 rm --only-show-errors "$PLAN_URI"
