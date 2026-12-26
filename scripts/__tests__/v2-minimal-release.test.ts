@@ -4,11 +4,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-// .github/workflows/v2-minimal-release.yaml and the scripts it runs. The
-// scripts run with stub CLIs first on PATH; each stub appends "<tool> <args>"
+// The release scripts in scripts/v2-minimal, most of which the production
+// release (v2-gke-release.yaml) runs. They run with stub CLIs first on PATH; each stub appends "<tool> <args>"
 // to $CALLS so the tests can assert what ran, and in which order.
 const root = path.resolve(__dirname, '../..');
-const workflowFile = path.join(root, '.github/workflows/v2-minimal-release.yaml');
 const scripts = {
   deployWorkers: path.join(root, 'scripts/v2-minimal/deploy-workers.sh'),
   recordRevision: path.join(root, 'scripts/v2-minimal/record-revision.sh'),
@@ -59,126 +58,6 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
-});
-
-// ── workflow ──────────────────────────────────────────────────────────────────
-
-interface Step {
-  name?: string;
-  run?: string;
-  if?: string;
-  env?: Record<string, string>;
-}
-interface Job {
-  if?: string;
-  needs?: string | string[];
-  environment?: unknown;
-  steps: Step[];
-}
-
-function workflow() {
-  const out = spawnSync('yq', ['-o=json', '.', workflowFile], { encoding: 'utf8' });
-  expect(out.status).toBe(0);
-  return JSON.parse(out.stdout) as {
-    on: { push: { branches: string[]; paths: string[] }; workflow_dispatch?: unknown };
-    concurrency: unknown;
-    jobs: Record<string, Job>;
-  };
-}
-
-describe('v2-minimal-release workflow', () => {
-  it('runs on pushes to cashight-v2 that touch the app, the overlay or itself, and on dispatch', () => {
-    const { on } = workflow();
-    expect(on.push.branches).toEqual(['cashight-v2']);
-    expect(on.push.paths).toEqual(
-      expect.arrayContaining([
-        'backend/**',
-        'app/**',
-        'deploy/cashight/overlays/v2-minimal/**',
-        '.github/workflows/v2-minimal-release.yaml',
-      ]),
-    );
-    expect(on).toHaveProperty('workflow_dispatch');
-  });
-
-  it('runs one release at a time without cancelling one in progress', () => {
-    expect(workflow().concurrency).toEqual({ group: 'v2-minimal-release', 'cancel-in-progress': false });
-  });
-
-  it('runs every job only when V2_TARGET is minimal, and sets no environment', () => {
-    const jobs = Object.entries(workflow().jobs);
-    expect(jobs.length).toBe(3);
-    for (const [name, job] of jobs) {
-      expect(job.if ?? '', name).toContain("vars.V2_TARGET == 'minimal'");
-      expect(job.environment, name).toBeUndefined();
-    }
-  });
-
-  it('deploys the SPA only after the API checks, with AI summaries off', () => {
-    const { spa } = workflow().jobs;
-    expect([spa.needs].flat()).toContain('deploy');
-    const build = spa.steps.find((s) => s.env && 'NEXT_PUBLIC_ENABLE_AI_SUMMARY' in s.env);
-    expect(build?.env?.NEXT_PUBLIC_ENABLE_AI_SUMMARY).toBe('false');
-  });
-
-  it('rolls back on failure, after the revision check', () => {
-    const steps = workflow().jobs.deploy.steps;
-    const wait = steps.findIndex((s) => s.run?.includes('wait-revision.sh'));
-    const rollback = steps.findIndex((s) => s.run?.includes('rollback.sh'));
-    expect(wait).toBeGreaterThan(-1);
-    expect(rollback).toBeGreaterThan(wait);
-    expect(steps[rollback].if).toBe('failure()');
-  });
-
-  it('records the rollback state before changing anything', () => {
-    const steps = workflow().jobs.deploy.steps;
-    const record = steps.findIndex((s) => s.run?.includes('record-revision.sh'));
-    const workers = steps.findIndex((s) => s.run?.includes('deploy-workers.sh'));
-    const apply = steps.findIndex((s) => s.run?.includes('kubectl apply -k'));
-    expect(record).toBeGreaterThan(-1);
-    expect(record).toBeLessThan(workers);
-    expect(workers).toBeLessThan(apply);
-  });
-
-  it('versions the release (annotation and ConfigMap name) right after pinning the image', () => {
-    const steps = workflow().jobs.deploy.steps;
-    const pin = steps.find((s) => s.run?.includes('pin-image.sh'));
-    expect(pin?.run).toContain('version-release.sh');
-    expect(pin!.run!.indexOf('pin-image.sh')).toBeLessThan(pin!.run!.indexOf('version-release.sh'));
-  });
-
-  it('prunes unused ConfigMaps only after the smoke tests pass, without failing the release', () => {
-    const steps = workflow().jobs.deploy.steps as (Step & { 'continue-on-error'?: boolean })[];
-    const smoke = steps.findIndex((s) => s.run?.includes('smoke-serverless.mjs'));
-    const prune = steps.findIndex((s) => s.run?.includes('prune-config.sh'));
-    expect(prune).toBeGreaterThan(smoke);
-    expect(steps[prune].if).toBeUndefined();
-    expect(steps[prune]['continue-on-error']).toBe(true);
-  });
-
-  it('checks through the ALB directly while the API hostname has no DNS record (first deploy)', () => {
-    const steps = workflow().jobs.deploy.steps as (Step & { id?: string })[];
-    const endpoint = steps.findIndex((s) => s.run?.includes('api-endpoint.sh'));
-    const wait = steps.findIndex((s) => s.run?.includes('wait-revision.sh'));
-    const smoke = steps.findIndex((s) => s.run?.includes('smoke-serverless.mjs'));
-    expect(endpoint).toBeGreaterThan(-1);
-    expect(endpoint).toBeLessThan(wait);
-    const output = `steps.${steps[endpoint].id}.outputs.connect_to`;
-    expect(steps[wait].env?.CONNECT_TO).toContain(output);
-    expect(steps[smoke].env?.SMOKE_API_CONNECT_TO).toContain(output);
-  });
-
-  it('asserts the summary routes are off in the smoke step', () => {
-    const steps = workflow().jobs.deploy.steps;
-    const smoke = steps.find((s) => s.run?.includes('smoke-serverless.mjs'));
-    expect(smoke?.env?.SMOKE_EXPECT_AI_SUMMARY_DISABLED).toBe('true');
-    expect(smoke?.env?.SMOKE_REQUIRE_NATIVE_AUTH).toBe('true');
-  });
-
-  it('never pushes to git from the deploy job', () => {
-    const steps = workflow().jobs.deploy.steps;
-    expect(steps.filter((s) => s.run?.includes('git push'))).toEqual([]);
-  });
 });
 
 // ── wait-revision.sh ─────────────────────────────────────────────────────────

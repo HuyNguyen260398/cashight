@@ -38,11 +38,11 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | Unit tests | `pnpm test` (vitest) |
 | Run a single vitest file | `pnpm test lib/__tests__/aggregations.test.ts` |
 | Terraform, v1 (from `terraform/`; retired, so an apply by Infrastructure Deploy creates it again) | `terraform init` / `terraform plan` / `terraform apply` — retire / bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md) |
-| v2 test day: bring-up | `bash scripts/platform/bring-up.sh` — see [`docs/platform.md`](./docs/platform.md) |
-| v2 test day: teardown | `bash scripts/platform/teardown.sh "destroy cashight-v2"` |
+| v2 test day: bring-up (retired 2026-12-26; resources deleted) | `bash scripts/platform/bring-up.sh` — see [`docs/platform.md`](./docs/platform.md) |
+| v2 test day: teardown (retired) | `bash scripts/platform/teardown.sh "destroy cashight-v2"` |
 | Platform checks | `bash scripts/platform/check-deploy-paths.sh && bash scripts/platform/check-collector.sh && bash scripts/platform/check-cashight-manifests.sh && bash scripts/platform/check-minimal-manifests.sh && bash scripts/platform/check-release-triggers.sh` |
-| v2 persistent resources | see [`docs/v2-resources.md`](./docs/v2-resources.md) |
-| v2 minimal: apply / deploy / teardown | `bash scripts/v2-minimal/apply.sh` · `v2-minimal-release.yaml` · `bash scripts/v2-minimal/teardown.sh "destroy cashight-v2-min"` — see [`docs/v2-minimal.md`](./docs/v2-minimal.md) |
+| v2 persistent resources (deleted 2026-12-26; how to rebuild) | see [`docs/v2-resources.md`](./docs/v2-resources.md) |
+| v2 minimal (retired; workflow removed): apply / teardown | `bash scripts/v2-minimal/apply.sh` · `bash scripts/v2-minimal/teardown.sh "destroy cashight-v2-min"` — see [`docs/v2-minimal.md`](./docs/v2-minimal.md) |
 | Production (GKE): data root / apply / deploy | `terraform -chdir=terraform/v2-gke-data apply` · `bash scripts/v2-gke/apply.sh` (+ `terraform -chdir=terraform/v2-workers apply`) · `v2-gke-release.yaml` (every merge to `main`; v1's Application Deploy is dispatch-only) — see [`docs/v2-gke.md`](./docs/v2-gke.md) |
 | Production (GKE): connect `kubectl` from a workstation | see [`docs/runbooks/gke-local-access.md`](./docs/runbooks/gke-local-access.md) |
 | Production (GKE): go-live / off DNS / teardown | `bash scripts/v2-gke/go-live.sh [--check]` · `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then `bash scripts/v2-gke/apply.sh` · `bash scripts/v2-gke/teardown.sh "destroy cashight-v2-gke"` (data root never destroyed) |

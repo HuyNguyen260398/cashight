@@ -1,5 +1,7 @@
 # v2 persistent resources (`terraform/v2`)
 
+> **Retired on 2026-12-26.** Every live resource in this guide was deleted, including `cashight-v2.nghuy.link` and all v2 data. Production is the GKE stack ([`v2-gke.md`](v2-gke.md)), whose resources are named `cashight-v2-gke` and `cashight-gcp`. This guide is kept for reference and describes the stack as it was. To bring it back, see [Rebuilding v2](#rebuilding-v2).
+
 The v2 parallel stack (`cashight-v2.nghuy.link`) keeps everything that must outlive a test cluster in its own Terraform root, `terraform/v2/`. The cluster itself is ephemeral and lives in `terraform/platform/` ([platform runbook](platform.md)).
 
 The same resources also back the always-on [v2 minimal](v2-minimal.md) (`terraform/v2-minimal/`), which adds two grants to the CI role here (`EksDescribeMinimal`, `DeployMinimalWorkers`).
@@ -92,3 +94,14 @@ Nothing here is meant to be deleted between test days. To remove v2 entirely:
 3. Delete the images in `cashight-backend` (`force_delete = false`).
 4. Run `terraform -chdir=terraform/v2 destroy`.
 5. Remove the v2 URLs from the Cognito SPA client on `main`.
+
+## Rebuilding v2
+
+The Terraform code, manifests and scripts are still here; the resources, their data and the release workflows are not. A rebuilt v2 starts empty.
+
+1. Restore the workflows from the last commit that had them: `git checkout c737867 -- .github/workflows/v2-release.yaml .github/workflows/v2-minimal-release.yaml scripts/__tests__/v2-release-workflow.test.ts`.
+2. Apply `terraform/v2` with the CI role on (§2), then set the repository variables (§4) and `V2_TARGET`.
+3. Copy the new account values into the `deploy/cashight/overlays/v2*` overlays; the certificates and the CloudFront distribution get new IDs.
+4. For the full platform, apply `terraform/platform-base` and complete the GitHub connection handshake ([`platform.md`](platform.md)).
+5. For monitoring, store the Grafana Cloud and Slack values again and apply `terraform/grafana` ([`observability.md`](observability.md)).
+6. The Cognito app client no longer lists `cashight-v2.nghuy.link`; add its URLs before signing in.

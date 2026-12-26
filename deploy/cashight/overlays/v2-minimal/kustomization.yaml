@@ -1,6 +1,6 @@
 # v2 minimal (docs/v2-minimal.md): the always-on, Fargate-only variant of the
 # v2 environment (cashight-v2.nghuy.link, api.cashight-v2.nghuy.link).
-# Applied by .github/workflows/v2-minimal-release.yaml with kubectl; there is
+# Retired (docs/v2-minimal.md). Was applied by v2-minimal-release.yaml with kubectl; there is
 # no Argo CD. Self-contained: ../../base holds Rollouts, two APIs, KEDA
 # workers, NetworkPolicies and PDBs, none of which v2 minimal runs.
 #
