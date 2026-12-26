@@ -15,8 +15,8 @@ import { formatDate, formatVNDCompact } from '@cashight/domain/format';
 // ---------------------------------------------------------------------------
 
 describe('formatVNDCompact', () => {
-  it('26_986_712 → "27M ₫"', () => {
-    expect(formatVNDCompact(26_986_712)).toBe('27M ₫');
+  it('18_000_000 → "18M ₫"', () => {
+    expect(formatVNDCompact(18_000_000)).toBe('18M ₫');
   });
 
   it('1_000_000 → "1M ₫"', () => {

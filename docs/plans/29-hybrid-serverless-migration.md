@@ -987,7 +987,7 @@ The plan is a migration contract. A phase is not complete because resources exis
 - **DEP-005**: GitHub OIDC provider already present in the AWS account.
 - **DEP-006**: Protected GitHub `production` environment with required reviewers and secrets for Google OAuth, Gemini, PDF password, and authenticated smoke tests.
 - **DEP-007**: Terraform CLI `>= 1.11`, AWS provider 6.x, TFLint, AWS CLI, Node.js 24 for CI, and Lambda Node.js 22 runtime.
-- **DEP-008**: Canonical local PDF fixture `test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf` for parser parity; tests self-skip when absent.
+- **DEP-008**: Canonical local PDF fixture `test-pdfs/tpbank-sample.pdf` for parser parity; tests self-skip when absent.
 
 ## 5. Files
 

@@ -18,12 +18,12 @@ const mockAuthorizedRecord = {
 
 const mockMetadataRecord = {
   PK: 'WORKSPACE#primary' as const,
-  SK: 'STATEMENT#2026-05#9674' as `STATEMENT#${string}#${string}`,
-  statementId: '2026-05-9674',
-  objectKey: 'users/primary/statements/9674/2026/2026-05.json',
-  cardLast4: '9674',
+  SK: 'STATEMENT#2026-05#5678' as `STATEMENT#${string}#${string}`,
+  statementId: '2026-05-5678',
+  objectKey: 'users/primary/statements/5678/2026/2026-05.json',
+  cardLast4: '5678',
   statementDate: '2026-05-01',
-  totalSpend: 26986712,
+  totalSpend: 18000000,
   transactionCount: 41,
   sha256: 'a'.repeat(64),
   uploadedAt: '2026-06-27T12:00:00.000Z',
@@ -31,17 +31,17 @@ const mockMetadataRecord = {
 
 const mockStatement: Statement = {
   bank: 'TPBank',
-  cardLast4: '9674',
+  cardLast4: '5678',
   statementDate: '2026-05-01',
   paymentDueDate: '2026-05-25',
   creditLimit: 50000000,
   totals: {
     previousBalance: 0,
-    statementBalance: 37978402,
-    minimumPayment: 1898921,
-    totalSpend: 26986712,
+    statementBalance: 28200000,
+    minimumPayment: 1500000,
+    totalSpend: 18000000,
     totalInstallments: 0,
-    totalCashback: 519020,
+    totalCashback: 500000,
     totalFeesAndInterest: 0,
   },
   transactions: [
@@ -143,7 +143,7 @@ describe('GET /statements (list)', () => {
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
     expect(body.items).toHaveLength(1);
-    expect(body.items[0].statementId).toBe('2026-05-9674');
+    expect(body.items[0].statementId).toBe('2026-05-5678');
     expect(body.nextCursor).toBeNull();
     expect(deps.queryStatements).toHaveBeenCalledWith('primary', null);
   });
@@ -152,7 +152,7 @@ describe('GET /statements (list)', () => {
     const legacyRecord = {
       ...mockMetadataRecord,
       PK: 'USER#user-123' as const,
-      objectKey: 'users/user-123/statements/9674/2026/2026-05.json',
+      objectKey: 'users/user-123/statements/5678/2026/2026-05.json',
     };
     const onLegacyFallback = vi.fn();
     const localDeps = makeDeps({
@@ -192,7 +192,7 @@ describe('GET /statements (list)', () => {
 
   it('passes cursor to query function', async () => {
     const handler = createStatementsApiHandler(deps);
-    const cursor = Buffer.from(JSON.stringify({ PK: 'WORKSPACE#primary', SK: 'STATEMENT#2026-05#9674' })).toString('base64url');
+    const cursor = Buffer.from(JSON.stringify({ PK: 'WORKSPACE#primary', SK: 'STATEMENT#2026-05#5678' })).toString('base64url');
     await handler(makeListEvent({ cursor }));
     const queryCall = vi.mocked(deps.queryStatements).mock.calls[0];
     expect(queryCall[1]).toBeDefined(); // cursor was passed
@@ -205,7 +205,7 @@ describe('GET /statements (list)', () => {
   });
 
   it('returns nextCursor when there are more pages', async () => {
-    const nextKey = { PK: 'WORKSPACE#primary', SK: 'STATEMENT#2026-04#9674' };
+    const nextKey = { PK: 'WORKSPACE#primary', SK: 'STATEMENT#2026-04#5678' };
     const handler = createStatementsApiHandler(
       makeDeps({
         queryStatements: vi.fn().mockResolvedValue({ items: [mockMetadataRecord], nextCursor: nextKey }),
@@ -237,11 +237,11 @@ describe('GET /statements/{statementId}', () => {
         getStatementMetadata: vi.fn().mockResolvedValue({
           ...mockMetadataRecord,
           PK: 'WORKSPACE#other' as `WORKSPACE#${string}`,
-          objectKey: 'users/other/statements/9674/2026/2026-05.json',
+          objectKey: 'users/other/statements/5678/2026/2026-05.json',
         }),
       }),
     );
-    const res = await handler(makeDetailEvent('2026-05-9674'));
+    const res = await handler(makeDetailEvent('2026-05-5678'));
     expect(res.statusCode).toBe(403);
   });
 
@@ -249,7 +249,7 @@ describe('GET /statements/{statementId}', () => {
     const legacyRecord = {
       ...mockMetadataRecord,
       PK: 'USER#user-123' as const,
-      objectKey: 'users/user-123/statements/9674/2026/2026-05.json',
+      objectKey: 'users/user-123/statements/5678/2026/2026-05.json',
     };
     const onLegacyFallback = vi.fn();
     const localDeps = makeDeps({
@@ -260,13 +260,13 @@ describe('GET /statements/{statementId}', () => {
     });
 
     const res = await createStatementsApiHandler(localDeps)(
-      makeDetailEvent('2026-05-9674'),
+      makeDetailEvent('2026-05-5678'),
     );
 
     expect(res.statusCode).toBe(200);
     expect(localDeps.getLegacyStatementMetadata).toHaveBeenCalledWith(
       'user-123',
-      '2026-05-9674',
+      '2026-05-5678',
     );
     expect(onLegacyFallback).toHaveBeenCalledOnce();
   });
@@ -279,18 +279,18 @@ describe('GET /statements/{statementId}', () => {
 
   it('returns the statement JSON for valid owner', async () => {
     const handler = createStatementsApiHandler(deps);
-    const res = await handler(makeDetailEvent('2026-05-9674'));
+    const res = await handler(makeDetailEvent('2026-05-5678'));
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
     expect(body.statement).toBeDefined();
-    expect(body.statement.cardLast4).toBe('9674');
+    expect(body.statement.cardLast4).toBe('5678');
   });
 
   it('returns 500 for invalid S3 JSON (data integrity error)', async () => {
     const handler = createStatementsApiHandler(
       makeDeps({ getStatementObject: vi.fn().mockRejectedValue(new Error('DATA_INTEGRITY_ERROR')) }),
     );
-    const res = await handler(makeDetailEvent('2026-05-9674'));
+    const res = await handler(makeDetailEvent('2026-05-5678'));
     expect(res.statusCode).toBe(500);
   });
 });
@@ -307,7 +307,7 @@ describe('DELETE /statements/{statementId}', () => {
         deleteStatementMetadata: vi.fn().mockImplementation(async () => { calls.push('dynamo'); }),
       }),
     );
-    const res = await handler(makeDetailEvent('2026-05-9674', 'DELETE'));
+    const res = await handler(makeDetailEvent('2026-05-5678', 'DELETE'));
     expect(res.statusCode).toBe(200);
     expect(calls).toEqual(['s3', 'dynamo']);
   });
@@ -318,7 +318,7 @@ describe('DELETE /statements/{statementId}', () => {
         deleteStatementObject: vi.fn().mockResolvedValue(undefined), // no-op
       }),
     );
-    const res = await handler(makeDetailEvent('2026-05-9674', 'DELETE'));
+    const res = await handler(makeDetailEvent('2026-05-5678', 'DELETE'));
     expect(res.statusCode).toBe(200);
   });
 
@@ -328,11 +328,11 @@ describe('DELETE /statements/{statementId}', () => {
         getStatementMetadata: vi.fn().mockResolvedValue({
           ...mockMetadataRecord,
           PK: 'WORKSPACE#other' as `WORKSPACE#${string}`,
-          objectKey: 'users/other/statements/9674/2026/2026-05.json',
+          objectKey: 'users/other/statements/5678/2026/2026-05.json',
         }),
       }),
     );
-    const res = await handler(makeDetailEvent('2026-05-9674', 'DELETE'));
+    const res = await handler(makeDetailEvent('2026-05-5678', 'DELETE'));
     expect(res.statusCode).toBe(403);
     expect(deps.deleteStatementObject).not.toHaveBeenCalled();
   });
@@ -347,9 +347,9 @@ describe('GET /statements — bank field', () => {
         items: [
           {
             ...mockMetadataRecord,
-            statementId: '2026-07-4550',
-            SK: 'STATEMENT#2026-07#4550',
-            cardLast4: '4550',
+            statementId: '2026-07-8765',
+            SK: 'STATEMENT#2026-07#8765',
+            cardLast4: '8765',
             bank: 'VIB',
           },
           // No `bank` key: a record written before multi-bank support.

@@ -2,15 +2,15 @@
  * Field-level parsing for VIB statements: number format, date format, and
  * PCI-safe description cleanup. Pure string logic — no PDF, no I/O.
  *
- * VIB writes amounts as `5,591,567.00` (comma thousands separator, dot
- * decimal) — the exact opposite of TPBank's `17.184.741`. That conversion
+ * VIB writes amounts as `2,509,900.00` (comma thousands separator, dot
+ * decimal) — the exact opposite of TPBank's `12.345.678`. That conversion
  * lives here and nowhere else.
  */
 
 /**
- * A VIB amount token: either comma-grouped (`5,591,567.00`) or an explicit
+ * A VIB amount token: either comma-grouped (`2,509,900.00`) or an explicit
  * decimal (`9900.00`). A bare run of digits is deliberately NOT an amount —
- * the auto-debit account number (`657704060067301`) shares the End Balance row
+ * the auto-debit account number (`100000000000001`) shares the End Balance row
  * and would otherwise be mistaken for one.
  */
 const AMOUNT_RE = /^-?\d{1,3}(,\d{3})+(\.\d+)?$|^-?\d+\.\d+$/;
@@ -60,7 +60,7 @@ export function toIsoDate(ddmmyyyy: string): string {
  *
  * VIB embeds the masked PAN, the card-account number, and the cardholder's
  * name in some rows, e.g.
- *   "526887xxxxxx4550-000000000786286 - NGUYEN GIA HUY - Thanh toan sao ke the Master Card 06/2026"
+ *   "555555xxxxxx8765-000000000123456 - NGUYEN VAN A - Thanh toan sao ke the Master Card 06/2026"
  * Descriptions flow into stored JSON and into the top-merchant list that
  * `buildSummaryPayload()` sends to Gemini, so they must be cleaned here at the
  * parser boundary.

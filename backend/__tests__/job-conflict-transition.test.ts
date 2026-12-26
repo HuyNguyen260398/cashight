@@ -41,7 +41,7 @@ function expectValidNames(input: UpdateInput) {
 describe('job transitions use names DynamoDB accepts', () => {
   it('records a statement conflict', async () => {
     const { client, inputs } = recordingClient();
-    const conflict = { cardLast4: '9674', year: 2026, month: 11 };
+    const conflict = { cardLast4: '5678', year: 2026, month: 11 };
     await transitionJobState(client, 'table', JOB_ID, 'PROCESSING', 'CONFLICT', AT, { conflict });
     expectValidNames(inputs[0]);
     expect(inputs[0].UpdateExpression).toContain('#conflict = :conflict');
@@ -65,7 +65,7 @@ describe('job transitions use names DynamoDB accepts', () => {
   it('declares no unused name when there is no conflict', async () => {
     const { client, inputs } = recordingClient();
     await transitionJobState(client, 'table', JOB_ID, 'PROCESSING', 'SUCCEEDED', AT, {
-      statementId: '9674-2026-11',
+      statementId: '5678-2026-11',
     });
     await transitionAwsInvoiceJobState(client, 'table', JOB_ID, 'PROCESSING', 'FAILED', AT, {
       errorCode: 'INVALID_PDF',

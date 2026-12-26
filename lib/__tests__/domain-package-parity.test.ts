@@ -21,7 +21,7 @@ import { buildSummaryPayload as buildSummaryFromLib } from '@/lib/summary-payloa
 
 const statementFixture = {
   bank: 'TPBank',
-  cardLast4: '9674',
+  cardLast4: '5678',
   statementDate: '2026-05-31',
   paymentDueDate: '2026-06-15',
   creditLimit: 100_000_000,
@@ -81,8 +81,8 @@ describe('@cashight/domain compatibility', () => {
   });
 
   it('formats amounts and dates identically', () => {
-    expect(formatVNDFromDomain(26_986_712)).toBe(
-      formatVNDFromLib(26_986_712),
+    expect(formatVNDFromDomain(18_000_000)).toBe(
+      formatVNDFromLib(18_000_000),
     );
     expect(formatDateFromDomain('2026-05-15')).toBe(
       formatDateFromLib('2026-05-15'),

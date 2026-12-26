@@ -1,25 +1,21 @@
 /**
  * CLI verification for the statement PDF parsers. This IS the acceptance test
- * for Step 02. Parses the canonical fixtures and hard-asserts the known
- * numbers, transaction counts, categorization, and PCI hygiene.
+ * for Step 02. Parses the private sample PDFs and asserts their known numbers,
+ * transaction counts, categorization, and PCI hygiene.
  *
- * TPBank (May 2026) always runs; VIB (July 2026) runs when its fixture is
- * present. Both fixtures live in the gitignored test-pdfs/.
+ * The PDFs and the numbers they must produce are personal, so they live only
+ * in the gitignored test-pdfs/ (see scripts/private-fixtures.ts). TPBank always
+ * runs; VIB runs when its PDF and password are present.
  *
  * Run: pnpm tsx scripts/test-parser.ts
  */
 
 import fs from 'fs/promises';
-import { existsSync } from 'fs';
-import path from 'path';
+import { extractPdfText } from '../packages/domain/src/parsers/pdf-text';
 import { parseTPBankStatement } from '../packages/domain/src/parsers/tpbank';
 import { parseVIBStatement } from '../packages/domain/src/parsers/vib';
-
-const FIXTURE = path.join(
-  process.cwd(),
-  'test-pdfs',
-  'VC_sao_ke_the_tin_dung_05_2026_9674.pdf',
-);
+import type { Statement } from '../packages/domain/src/schemas';
+import { expectations, pdfPasswords, privatePdf, type ExpectedStatement } from './private-fixtures';
 
 let failures = 0;
 
@@ -32,62 +28,34 @@ function check(label: string, condition: boolean, detail?: string): void {
   }
 }
 
+function checkExpected(statement: Statement, expected: ExpectedStatement): void {
+  const same = (label: string, actual: unknown, wanted: unknown) =>
+    check(`${label} matches`, actual === wanted, `${String(actual)} vs ${String(wanted)}`);
+  for (const [name, value] of Object.entries(expected.totals)) {
+    same(name, statement.totals[name as keyof Statement['totals']], value);
+  }
+  same('cardLast4', statement.cardLast4, expected.cardLast4);
+  same('creditLimit', statement.creditLimit, expected.creditLimit);
+  same('transactions.length', statement.transactions.length, expected.transactionCount);
+  if (expected.statementDate) same('statementDate', statement.statementDate, expected.statementDate);
+  if (expected.paymentDueDate) same('paymentDueDate', statement.paymentDueDate, expected.paymentDueDate);
+}
+
+/** The last four digits are the one card fragment a statement may keep. */
+function leaksPrivateValue(serialized: string, cardLast4: string): boolean {
+  return expectations!.neverPublish.some((v) => v !== cardLast4 && serialized.includes(v));
+}
+
 async function main(): Promise<void> {
-  const buffer = await fs.readFile(FIXTURE);
-  const statement = await parseTPBankStatement(buffer);
+  const fixture = privatePdf('tpbank');
+  if (!expectations || !fixture) {
+    throw new Error('test-pdfs/expected.json or the PDF it names is missing');
+  }
+  const expected = expectations.tpbank;
+  const statement = await parseTPBankStatement(await fs.readFile(fixture));
 
-  console.log('\n--- Parsed statement ---');
-  console.log(JSON.stringify(statement, null, 2));
-
-  console.log('\n--- Totals & header ---');
-  check(
-    'statementBalance === 37978402',
-    statement.totals.statementBalance === 37978402,
-    String(statement.totals.statementBalance),
-  );
-  check(
-    'totalSpend === 11693112',
-    statement.totals.totalSpend === 11693112,
-    String(statement.totals.totalSpend),
-  );
-  check(
-    'totalCashback === 519020',
-    statement.totals.totalCashback === 519020,
-    String(statement.totals.totalCashback),
-  );
-  check(
-    'totalInstallments === 26043450',
-    statement.totals.totalInstallments === 26043450,
-    String(statement.totals.totalInstallments),
-  );
-  check(
-    'totalFeesAndInterest === 760860',
-    statement.totals.totalFeesAndInterest === 760860,
-    String(statement.totals.totalFeesAndInterest),
-  );
-  check(
-    'previousBalance === 17184741',
-    statement.totals.previousBalance === 17184741,
-    String(statement.totals.previousBalance),
-  );
-  check(
-    'minimumPayment === 11618209',
-    statement.totals.minimumPayment === 11618209,
-    String(statement.totals.minimumPayment),
-  );
-  check('cardLast4 === "9674"', statement.cardLast4 === '9674', statement.cardLast4);
-  check(
-    'creditLimit === 103000000',
-    statement.creditLimit === 103000000,
-    String(statement.creditLimit),
-  );
-
-  console.log('\n--- Transactions ---');
-  check(
-    'transactions.length === 41',
-    statement.transactions.length === 41,
-    String(statement.transactions.length),
-  );
+  console.log('\n--- TPBank: totals, header, transactions ---');
+  checkExpected(statement, expected);
 
   // Reconciliation: prev - payment + spend + installments - cashback + fees = balance.
   const payment = statement.transactions
@@ -124,86 +92,34 @@ async function main(): Promise<void> {
 
   console.log('\n--- PCI hygiene ---');
   const serialized = JSON.stringify(statement);
-  check("does NOT contain BIN '498796'", !serialized.includes('498796'));
+  check('contains none of the private card fragments', !leaksPrivateValue(serialized, expected.cardLast4));
   check("does NOT contain mask 'xxxxxx'", !serialized.includes('xxxxxx'));
-  // No run of 7+ consecutive digits except legitimate VND amounts. The largest
-  // single VND amount here is 9 digits (103000000 credit limit / 48090000), so
-  // we instead assert the specific PAN fragments are absent (covered above) and
-  // that no token resembling the full 16-digit-ish PAN survives.
+  // Amounts reach nine digits, so look for a longer run: only a card number has one.
   check(
     'no 11+ digit run (no full PAN)',
     !/\d{11,}/.test(serialized),
     (serialized.match(/\d{11,}/) ?? ['n/a'])[0],
   );
 
-  // --- VIB (July 2026) ---
-  const vibFixture = path.join(
-    process.cwd(),
-    'test-pdfs',
-    'vib_saoke_07_2026_4550.pdf',
-  );
-  if (existsSync(vibFixture)) {
-    console.log('\n--- VIB (July 2026) ---');
-    const vib = await parseVIBStatement(
-      await fs.readFile(vibFixture),
-      process.env.VIB_PDF_PASSWORD,
-    );
+  const vibFixture = privatePdf('vib');
+  const passwords = pdfPasswords();
+  if (vibFixture && passwords.length > 0) {
+    console.log('\n--- VIB ---');
+    const buffer = await fs.readFile(vibFixture);
+    const { password } = await extractPdfText(buffer, passwords);
+    const vib = await parseVIBStatement(buffer, password);
     check('bank === "VIB"', vib.bank === 'VIB', vib.bank);
-    check('cardLast4 === "4550"', vib.cardLast4 === '4550', vib.cardLast4);
-    check(
-      'statementDate === "2026-07-25"',
-      vib.statementDate === '2026-07-25',
-      vib.statementDate,
-    );
-    check(
-      'paymentDueDate === "2026-08-10"',
-      vib.paymentDueDate === '2026-08-10',
-      vib.paymentDueDate,
-    );
-    check(
-      'creditLimit === 124000000',
-      vib.creditLimit === 124_000_000,
-      String(vib.creditLimit),
-    );
-    check(
-      'statementBalance === 5591567',
-      vib.totals.statementBalance === 5_591_567,
-      String(vib.totals.statementBalance),
-    );
-    check(
-      'minimumPayment === 5582360',
-      vib.totals.minimumPayment === 5_582_360,
-      String(vib.totals.minimumPayment),
-    );
-    check(
-      'totalSpend === 0',
-      vib.totals.totalSpend === 0,
-      String(vib.totals.totalSpend),
-    );
-    check(
-      'totalInstallments === 5581667',
-      vib.totals.totalInstallments === 5_581_667,
-      String(vib.totals.totalInstallments),
-    );
-    check(
-      'totalFeesAndInterest === 9900',
-      vib.totals.totalFeesAndInterest === 9_900,
-      String(vib.totals.totalFeesAndInterest),
-    );
-    check(
-      'transactions.length === 3',
-      vib.transactions.length === 3,
-      String(vib.transactions.length),
-    );
+    checkExpected(vib, expectations.vib);
     const vibSerialized = JSON.stringify(vib);
     check(
       'no PAN or cardholder name in output',
       !/\d{6}[x*]{6}\d{4}/i.test(vibSerialized) &&
+        !leaksPrivateValue(vibSerialized, vib.cardLast4) &&
         !vibSerialized.includes('NGUYEN') &&
         vib.transactions.every((t) => !/\d{9,}/.test(t.description)),
     );
   } else {
-    console.log('\n--- VIB: fixture absent, skipped ---');
+    console.log('\n--- VIB: PDF or password absent, skipped ---');
   }
 
   console.log('');

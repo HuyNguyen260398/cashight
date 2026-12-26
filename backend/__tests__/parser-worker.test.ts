@@ -14,17 +14,17 @@ const PDF_MAGIC = Buffer.from('%PDF-1.4\nfake pdf content');
 
 const mockStatement: Statement = {
   bank: 'TPBank',
-  cardLast4: '9674',
+  cardLast4: '5678',
   statementDate: '2026-05-01',
   paymentDueDate: '2026-05-25',
   creditLimit: 50000000,
   totals: {
     previousBalance: 0,
-    statementBalance: 37978402,
-    minimumPayment: 1898921,
-    totalSpend: 26986712,
+    statementBalance: 28200000,
+    minimumPayment: 1500000,
+    totalSpend: 18000000,
     totalInstallments: 0,
-    totalCashback: 519020,
+    totalCashback: 500000,
     totalFeesAndInterest: 0,
   },
   transactions: [
@@ -95,7 +95,7 @@ describe('processJob', () => {
     expect(deps.writeStatement).toHaveBeenCalled();
     expect(deps.writeMetadata).toHaveBeenCalled();
     expect(deps.writeStatement).toHaveBeenCalledWith(
-      'users/primary/statements/9674/2026/2026-05.json',
+      'users/primary/statements/5678/2026/2026-05.json',
       mockStatement,
       'test-job-uuid',
     );
@@ -142,7 +142,7 @@ describe('processJob', () => {
 
     expect(onLegacyFallback).toHaveBeenCalledOnce();
     expect(localDeps.writeStatement).toHaveBeenCalledWith(
-      'users/primary/statements/9674/2026/2026-05.json',
+      'users/primary/statements/5678/2026/2026-05.json',
       mockStatement,
       'test-job-uuid',
     );

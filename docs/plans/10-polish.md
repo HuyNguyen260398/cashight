@@ -110,7 +110,7 @@ Replace the basic list from Step 07 with a proper management UI:
 When uploading a statement that overwrites an existing one (same card + same month), show a confirmation dialog before saving:
 
 ```
-A statement for May 2026 (****9674) already exists.
+A statement for May 2026 (****5678) already exists.
 Replace it? The old version is kept for 90 days.
 [Cancel] [Replace]
 ```

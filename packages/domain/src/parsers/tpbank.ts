@@ -4,7 +4,7 @@
  * NO LLM is involved. Pure regex / string logic over the text extracted by
  * `pdf-parse`. Must run on the Node runtime (pdf-parse is Node-only).
  *
- * PCI: the full / BIN PAN (e.g. `498796xxxxxx9674`) is masked to its last 4
+ * PCI: the full / BIN PAN (e.g. `411111xxxxxx5678`) is masked to its last 4
  * digits IMMEDIATELY after text extraction and never stored, returned, or
  * logged. Only `cardLast4` survives into the output.
  */
@@ -140,7 +140,7 @@ function extractRows(text: string): ParsedRow[] {
   let buffer = '';
 
   // The transaction table begins after the opening-balance line
-  // "Last Month Balance 17.184.741" (no VND token, distinct from the header
+  // "Last Month Balance 12.345.678" (no VND token, distinct from the header
   // field). Markers like "Dư nợ sao kê" also appear in the header block, so we
   // must not start scanning until the table proper. Skip every line up to and
   // including the opening-balance line.

@@ -170,7 +170,7 @@ describe('GET /uploads/{jobId}', () => {
         getJobRecord: vi.fn().mockResolvedValue({
           ...mockJobRecord,
           state: 'SUCCEEDED',
-          statementId: '2026-05-9674',
+          statementId: '2026-05-5678',
         }),
       }),
     );
@@ -178,7 +178,7 @@ describe('GET /uploads/{jobId}', () => {
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
     expect(body.job.state).toBe('SUCCEEDED');
-    expect(body.job.statementId).toBe('2026-05-9674');
+    expect(body.job.statementId).toBe('2026-05-5678');
   });
 
   it('returns CONFLICT job state with conflict details', async () => {
@@ -187,13 +187,13 @@ describe('GET /uploads/{jobId}', () => {
         getJobRecord: vi.fn().mockResolvedValue({
           ...mockJobRecord,
           state: 'CONFLICT',
-          conflict: { cardLast4: '9674', year: 2026, month: 5 },
+          conflict: { cardLast4: '5678', year: 2026, month: 5 },
         }),
       }),
     );
     const res = await handler(makeEvent('test-job-id'));
     const body = JSON.parse(res.body);
     expect(body.job.state).toBe('CONFLICT');
-    expect(body.job.conflict).toEqual({ cardLast4: '9674', year: 2026, month: 5 });
+    expect(body.job.conflict).toEqual({ cardLast4: '5678', year: 2026, month: 5 });
   });
 });

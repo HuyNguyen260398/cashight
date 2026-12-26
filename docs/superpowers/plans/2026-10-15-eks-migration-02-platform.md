@@ -1887,7 +1887,7 @@ github_owner               = "HuyNguyen260398"
 github_repository          = "aws-eks-infra"
 public_access_cidrs        = ["<output of: curl -s https://checkip.amazonaws.com>/32"]
 argocd_admin_user_ids      = ["<id from Step 2>"]
-budget_notification_emails = ["huynguyen260398@gmail.com"]
+budget_notification_emails = ["you@example.com"]
 
 # Local-only: Argo CD tracks the feature branch until the PR merges (Step 14).
 gitops_revision = "feat/ec2-capacity-keda"

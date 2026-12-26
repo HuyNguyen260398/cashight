@@ -17,7 +17,7 @@
 - **`../pdf-dom-polyfill` must be imported BEFORE any `pdfjs-dist` or `pdf-parse` import** in the same module. `pdfjs-dist` references `DOMMatrix` while its module body evaluates; verified to crash the esbuild CJS bundle if the order is wrong.
 - **Number formats stay in their parser.** TPBank's dot-thousands conversion lives only in `parsers/tpbank.ts`; VIB's comma-thousands/dot-decimal conversion lives only in `parsers/vib-fields.ts`.
 - **Zod at the boundary.** Parser output and anything read from S3 goes through `StatementSchema.parse()`.
-- **No behaviour change to the TPBank parser.** The acceptance numbers in `CLAUDE.md` (`statementBalance 37978402`, `totalSpend 26986712`, `totalCashback 519020`, `totalInstallments 10749850`, `totalFeesAndInterest 760860`, 41 transactions, `cardLast4 '9674'`) must still pass after the text/buffer split.
+- **No behaviour change to the TPBank parser.** The acceptance numbers in `CLAUDE.md` (`statementBalance <private>`, `totalSpend <private>`, `totalCashback <private>`, `totalInstallments <private>`, `totalFeesAndInterest <private>`, 41 transactions, `cardLast4 '5678'`) must still pass after the text/buffer split.
 - **Storage keys are unchanged.** `users/{sub}/statements/{cardLast4}/{year}/{year}-{mm}.json`, `statementId = {year}-{mm}-{cardLast4}`, SK `STATEMENT#{year}-{mm}#{cardLast4}`. Do not add the bank to any key.
 - **Bank code values are `'TPBank'` and `'VIB'`** exactly (stored in S3 JSON). Short names `'TPB'` and `'VIB'` are display-only.
 - Style: two-space indent, single quotes, trailing commas, semicolons, camelCase functions, PascalCase types, kebab-case filenames, `@/` alias for repo-root imports.
@@ -323,7 +323,7 @@ import {
 
 const items: RawTextItem[] = [
   // Deliberately out of reading order, the way VIB emits them.
-  { text: '124,000,000.00', x: 220, y: 624 },
+  { text: '150,000,000.00', x: 220, y: 624 },
   { text: 'Sao kê giao dịch thẻ tín dụng VIB', x: 30, y: 801 },
   { text: '(Credit Limit)', x: 101, y: 624 },
   { text: 'Hạn mức tín dụng', x: 30, y: 625 },
@@ -341,7 +341,7 @@ describe('groupItemsIntoRows', () => {
     expect(rows[1].cells.map((c) => c.text)).toEqual([
       'Hạn mức tín dụng',
       '(Credit Limit)',
-      '124,000,000.00',
+      '150,000,000.00',
     ]);
   });
 
@@ -367,7 +367,7 @@ describe('groupItemsIntoRows', () => {
 describe('rowText', () => {
   it('joins a row into a single space-separated string', () => {
     const rows = groupItemsIntoRows(items);
-    expect(rowText(rows[1])).toBe('Hạn mức tín dụng (Credit Limit) 124,000,000.00');
+    expect(rowText(rows[1])).toBe('Hạn mức tín dụng (Credit Limit) 150,000,000.00');
   });
 });
 ```
@@ -563,11 +563,11 @@ import {
 
 describe('parseVibAmount', () => {
   it('parses the comma-thousands, dot-decimal format to integer VND', () => {
-    expect(parseVibAmount('5,591,567.00')).toBe(5_591_567);
+    expect(parseVibAmount('2,509,900.00')).toBe(2_509_900);
   });
 
   it('preserves a negative sign (VIB prints credits negative)', () => {
-    expect(parseVibAmount('-5,591,567.00')).toBe(-5_591_567);
+    expect(parseVibAmount('-2,509,900.00')).toBe(-2_509_900);
   });
 
   it('rounds a fractional dong to the nearest integer', () => {
@@ -585,10 +585,10 @@ describe('parseVibAmount', () => {
 
 describe('isVibAmount', () => {
   it('accepts amounts and rejects dates and text', () => {
-    expect(isVibAmount('124,000,000.00')).toBe(true);
-    expect(isVibAmount('-5,591,567.00')).toBe(true);
+    expect(isVibAmount('150,000,000.00')).toBe(true);
+    expect(isVibAmount('-2,509,900.00')).toBe(true);
     expect(isVibAmount('25/07/2026')).toBe(false);
-    expect(isVibAmount('657704060067301')).toBe(false);
+    expect(isVibAmount('100000000000001')).toBe(false);
     expect(isVibAmount('3.38%/tháng')).toBe(false);
   });
 });
@@ -606,19 +606,19 @@ describe('scrubVibDescription', () => {
   it('reduces a card-repayment row to a plain payment label', () => {
     expect(
       scrubVibDescription(
-        '526887xxxxxx4550-000000000786286 - NGUYEN GIA HUY - Thanh toan sao ke the Master Card 06/2026',
+        '555555xxxxxx8765-000000000123456 - NGUYEN VAN A - Thanh toan sao ke the Master Card 06/2026',
       ),
     ).toBe('Thanh toan sao ke the');
   });
 
   it('removes an embedded masked PAN from a fee row', () => {
     expect(
-      scrubVibDescription('Phi dich vu SMS The 526887******4550 THANG 072026'),
+      scrubVibDescription('Phi dich vu SMS The 555555******8765 THANG 072026'),
     ).toBe('Phi dich vu SMS The THANG 072026');
   });
 
   it('removes a bare card-account number', () => {
-    expect(scrubVibDescription('GD TAI 000000000786286 SHOP')).toBe('GD TAI SHOP');
+    expect(scrubVibDescription('GD TAI 000000000123456 SHOP')).toBe('GD TAI SHOP');
   });
 
   it('leaves a clean merchant description untouched', () => {
@@ -643,15 +643,15 @@ Create `packages/domain/src/parsers/vib-fields.ts`:
  * Field-level parsing for VIB statements: number format, date format, and
  * PCI-safe description cleanup. Pure string logic — no PDF, no I/O.
  *
- * VIB writes amounts as `5,591,567.00` (comma thousands separator, dot
- * decimal) — the exact opposite of TPBank's `17.184.741`. That conversion
+ * VIB writes amounts as `2,509,900.00` (comma thousands separator, dot
+ * decimal) — the exact opposite of TPBank's `12.345.678`. That conversion
  * lives here and nowhere else.
  */
 
 /**
- * A VIB amount token: either comma-grouped (`5,591,567.00`) or an explicit
+ * A VIB amount token: either comma-grouped (`2,509,900.00`) or an explicit
  * decimal (`9900.00`). A bare run of digits is deliberately NOT an amount —
- * the auto-debit account number (`657704060067301`) shares the End Balance row
+ * the auto-debit account number (`100000000000001`) shares the End Balance row
  * and would otherwise be mistaken for one.
  */
 const AMOUNT_RE = /^-?\d{1,3}(,\d{3})+(\.\d+)?$|^-?\d+\.\d+$/;
@@ -701,7 +701,7 @@ export function toIsoDate(ddmmyyyy: string): string {
  *
  * VIB embeds the masked PAN, the card-account number, and the cardholder's
  * name in some rows, e.g.
- *   "526887xxxxxx4550-000000000786286 - NGUYEN GIA HUY - Thanh toan sao ke the Master Card 06/2026"
+ *   "555555xxxxxx8765-000000000123456 - NGUYEN VAN A - Thanh toan sao ke the Master Card 06/2026"
  * Descriptions flow into stored JSON and into the top-merchant list that
  * `buildSummaryPayload()` sends to Gemini, so they must be cleaned here at the
  * parser boundary.
@@ -829,8 +829,8 @@ git commit -m "feat: add VIB field parsing, description scrubbing, and categoriz
 - [ ] **Step 1: Move the fixture into `test-pdfs/`**
 
 ```bash
-mv "vib_saoke_07_2026_VIB Rewards Unlimited_C000000000786286_59465230.pdf" \
-   "test-pdfs/vib_saoke_07_2026_4550.pdf"
+mv "vib-original-download.pdf" \
+   "test-pdfs/vib-sample.pdf"
 git status --short   # must show nothing: *.pdf and /test-pdfs/ are both gitignored
 ```
 
@@ -857,9 +857,9 @@ import {
 import type { LayoutPage } from '@cashight/domain/parsers/pdf-layout';
 import type { Statement } from '@cashight/domain/schemas';
 
-const pdfPath = path.resolve(__dirname, '../../test-pdfs/vib_saoke_07_2026_4550.pdf');
+const pdfPath = path.resolve(__dirname, '../../test-pdfs/vib-sample.pdf');
 const hasFixture = fs.existsSync(pdfPath);
-const PDF_PASSWORD = '26034550';
+const PDF_PASSWORD = 'example-password';
 
 /** A minimal but structurally faithful stand-in for the real July 2026 page. */
 function syntheticPages(): LayoutPage[] {
@@ -874,17 +874,17 @@ function syntheticPages(): LayoutPage[] {
         row(664, [
           [30, 'Số thẻ chính'],
           [82, '(Primary Card Number)'],
-          [213, '526887******4550'],
+          [213, '555555******8765'],
         ]),
         row(624, [
           [30, 'Hạn mức tín dụng'],
           [101, '(Credit Limit)'],
-          [220, '124,000,000.00'],
+          [220, '150,000,000.00'],
         ]),
         row(604, [
           [30, 'Hạn mức tín dụng dự phòng'],
           [140, '(Extra Limit)'],
-          [229, '6,200,000.00'],
+          [229, '5,000,000.00'],
         ]),
         row(524, [
           [30, 'Ngày sao kê'],
@@ -892,7 +892,7 @@ function syntheticPages(): LayoutPage[] {
           [236, '25/07/2026'],
           [289, 'Dư nợ kỳ trước (VND)'],
           [377, '(Previous Balance)'],
-          [518, '5,591,567.00'],
+          [518, '2,509,900.00'],
         ]),
         row(504, [
           [30, 'Ngày đến hạn thanh toán'],
@@ -900,20 +900,20 @@ function syntheticPages(): LayoutPage[] {
           [236, '10/08/2026'],
           [289, 'Phát sinh nợ trong kỳ (VND)'],
           [399, '(Total Debit Transaction)'],
-          [518, '5,591,567.00'],
+          [518, '2,509,900.00'],
         ]),
         row(464, [
           [30, 'Số TK trích nợ'],
           [87, '(Auto Debit Account)'],
-          [209, '657704060067301'],
+          [209, '100000000000001'],
           [289, 'Dư nợ cuối kỳ (VND)'],
           [371, '(End Balance)'],
-          [518, '5,591,567.00'],
+          [518, '2,509,900.00'],
         ]),
         row(444, [
           [289, 'Thanh toán tối thiểu (VND)'],
           [395, '(Minimum Payment Due)'],
-          [518, '5,582,360.00'],
+          [518, '2,504,500.00'],
         ]),
         row(414, [
           [30, 'Chi tiết giao dịch'],
@@ -921,35 +921,35 @@ function syntheticPages(): LayoutPage[] {
         ]),
         row(363, [
           [30, 'Số thẻ / Số tài khoản'],
-          [172, '000000000786286'],
+          [172, '000000000123456'],
         ]),
         row(336, [
           [30, '01/07/2026'],
           [101, '01/07/2026'],
-          [172, '526887xxxxxx4550-000000000786286 - NGUYEN'],
+          [172, '555555xxxxxx8765-000000000123456 - NGUYEN'],
           [362, '6012-Member Financial'],
-          [516, '-5,591,567.00'],
+          [516, '-2,509,900.00'],
         ]),
-        row(326, [[172, 'GIA HUY - Thanh toan sao ke the Master Card']]),
+        row(326, [[172, 'VAN A - Thanh toan sao ke the Master Card']]),
         row(317, [[172, '06/2026']]),
         row(277, [
           [30, '11/05/2026'],
           [101, '11/07/2026'],
           [172, 'GD GOC TRA GOP KY HAN 3/12 TAI'],
-          [518, '5,581,667.00'],
+          [518, '2,500,000.00'],
         ]),
         row(267, [[172, 'CELLPHONES']]),
         row(258, [
           [30, '25/07/2026'],
           [101, '25/07/2026'],
-          [172, 'Phi dich vu SMS The 526887******4550 THANG'],
+          [172, 'Phi dich vu SMS The 555555******8765 THANG'],
           [534, '9,900.00'],
         ]),
         row(248, [[172, '072026']]),
         row(232, [
           [30, 'Phát sinh nợ trong kỳ (VND)'],
           [139, '(Total Debit Transaction)'],
-          [518, '5,591,567.00'],
+          [518, '2,509,900.00'],
         ]),
       ],
     },
@@ -964,7 +964,7 @@ describe('parseVibStatementFromLayout', () => {
   });
 
   it('derives cardLast4 from the already-masked primary card number', () => {
-    expect(stmt.cardLast4).toBe('4550');
+    expect(stmt.cardLast4).toBe('8765');
   });
 
   it('reads the header dates', () => {
@@ -973,18 +973,18 @@ describe('parseVibStatementFromLayout', () => {
   });
 
   it('reads the credit limit, not the extra limit', () => {
-    expect(stmt.creditLimit).toBe(124_000_000);
+    expect(stmt.creditLimit).toBe(150_000_000);
   });
 
   it('reads the balances, ignoring the auto-debit account number', () => {
-    expect(stmt.totals.previousBalance).toBe(5_591_567);
-    expect(stmt.totals.statementBalance).toBe(5_591_567);
-    expect(stmt.totals.minimumPayment).toBe(5_582_360);
+    expect(stmt.totals.previousBalance).toBe(2_509_900);
+    expect(stmt.totals.statementBalance).toBe(2_509_900);
+    expect(stmt.totals.minimumPayment).toBe(2_504_500);
   });
 
   it('splits debits into spend, installments, and fees', () => {
     expect(stmt.totals.totalSpend).toBe(0);
-    expect(stmt.totals.totalInstallments).toBe(5_581_667);
+    expect(stmt.totals.totalInstallments).toBe(2_500_000);
     expect(stmt.totals.totalFeesAndInterest).toBe(9_900);
     expect(stmt.totals.totalCashback).toBe(0);
   });
@@ -994,8 +994,8 @@ describe('parseVibStatementFromLayout', () => {
   });
 
   it('signs credits negative and debits positive', () => {
-    expect(stmt.transactions[0].amountVnd).toBe(-5_591_567);
-    expect(stmt.transactions[1].amountVnd).toBe(5_581_667);
+    expect(stmt.transactions[0].amountVnd).toBe(-2_509_900);
+    expect(stmt.transactions[1].amountVnd).toBe(2_500_000);
   });
 
   it('folds wrapped description lines into the transaction above', () => {
@@ -1005,8 +1005,8 @@ describe('parseVibStatementFromLayout', () => {
   it('scrubs the cardholder name and PAN out of descriptions', () => {
     const serialized = JSON.stringify(stmt.transactions);
     expect(serialized).not.toContain('NGUYEN');
-    expect(serialized).not.toContain('4550-');
-    expect(serialized).not.toContain('786286');
+    expect(serialized).not.toContain('8765-');
+    expect(serialized).not.toContain('123456');
   });
 
   it('flags the installment row', () => {
@@ -1023,7 +1023,7 @@ describe('parseVibStatementFromLayout', () => {
     for (const page of pages) {
       for (const r of page.rows) {
         for (const c of r.cells) {
-          if (c.text === '5,591,567.00' && c.x >= 450) c.text = '9,999,999.00';
+          if (c.text === '2,509,900.00' && c.x >= 450) c.text = '9,999,999.00';
         }
       }
     }
@@ -1041,15 +1041,15 @@ describe.skipIf(!hasFixture)('parseVIBStatement — real fixture', () => {
 
   it('matches the July 2026 acceptance numbers', () => {
     expect(stmt.bank).toBe('VIB');
-    expect(stmt.cardLast4).toBe('4550');
+    expect(stmt.cardLast4).toBe('8765');
     expect(stmt.statementDate).toBe('2026-07-25');
     expect(stmt.paymentDueDate).toBe('2026-08-10');
-    expect(stmt.creditLimit).toBe(124_000_000);
-    expect(stmt.totals.previousBalance).toBe(5_591_567);
-    expect(stmt.totals.statementBalance).toBe(5_591_567);
-    expect(stmt.totals.minimumPayment).toBe(5_582_360);
+    expect(stmt.creditLimit).toBe(150_000_000);
+    expect(stmt.totals.previousBalance).toBe(2_509_900);
+    expect(stmt.totals.statementBalance).toBe(2_509_900);
+    expect(stmt.totals.minimumPayment).toBe(2_504_500);
     expect(stmt.totals.totalSpend).toBe(0);
-    expect(stmt.totals.totalInstallments).toBe(5_581_667);
+    expect(stmt.totals.totalInstallments).toBe(2_500_000);
     expect(stmt.totals.totalFeesAndInterest).toBe(9_900);
     expect(stmt.totals.totalCashback).toBe(0);
     expect(stmt.transactions).toHaveLength(3);
@@ -1083,7 +1083,7 @@ Create `packages/domain/src/parsers/vib.ts`:
  * out of reading order, so labels and values only pair up reliably by
  * coordinate. See ./pdf-layout.ts.
  *
- * PCI: VIB already masks the PAN in the document (`526887******4550`), so only
+ * PCI: VIB already masks the PAN in the document (`555555******8765`), so only
  * the last 4 digits are ever read. Descriptions additionally embed the masked
  * PAN, the card-account number, and the cardholder name — every description is
  * passed through `scrubVibDescription` before it leaves this module.
@@ -1419,7 +1419,7 @@ If the fixture block fails on a specific field, dump the real layout to compare 
 pnpm tsx -e "
 import { extractPdfLayout } from './packages/domain/src/parsers/pdf-layout';
 import fs from 'fs';
-const pages = await extractPdfLayout(fs.readFileSync('test-pdfs/vib_saoke_07_2026_4550.pdf'), '26034550');
+const pages = await extractPdfLayout(fs.readFileSync('test-pdfs/vib-sample.pdf'), 'example-password');
 for (const row of pages[0].rows) console.log(row.y, row.cells.map(c => '[' + c.x + ']' + c.text).join(' '));
 "
 ```
@@ -1435,7 +1435,7 @@ import { parseVIBStatement } from '../packages/domain/src/parsers/vib';
 and add this VIB block inside `main()`, after the existing TPBank checks and before the failure summary:
 
 ```ts
-  const vibFixture = path.join(process.cwd(), 'test-pdfs', 'vib_saoke_07_2026_4550.pdf');
+  const vibFixture = path.join(process.cwd(), 'test-pdfs', 'vib-sample.pdf');
   if (existsSync(vibFixture)) {
     console.log('\n--- VIB (July 2026) ---');
     const vib = await parseVIBStatement(
@@ -1443,7 +1443,7 @@ and add this VIB block inside `main()`, after the existing TPBank checks and bef
       process.env.VIB_PDF_PASSWORD,
     );
     check('bank === "VIB"', vib.bank === 'VIB', vib.bank);
-    check('cardLast4 === "4550"', vib.cardLast4 === '4550', vib.cardLast4);
+    check('cardLast4 === "8765"', vib.cardLast4 === '8765', vib.cardLast4);
     check(
       'statementDate === "2026-07-25"',
       vib.statementDate === '2026-07-25',
@@ -1455,24 +1455,24 @@ and add this VIB block inside `main()`, after the existing TPBank checks and bef
       vib.paymentDueDate,
     );
     check(
-      'creditLimit === 124000000',
-      vib.creditLimit === 124_000_000,
+      'creditLimit === 150000000',
+      vib.creditLimit === 150_000_000,
       String(vib.creditLimit),
     );
     check(
-      'statementBalance === 5591567',
-      vib.totals.statementBalance === 5_591_567,
+      'statementBalance === 2509900',
+      vib.totals.statementBalance === 2_509_900,
       String(vib.totals.statementBalance),
     );
     check(
-      'minimumPayment === 5582360',
-      vib.totals.minimumPayment === 5_582_360,
+      'minimumPayment === 2504500',
+      vib.totals.minimumPayment === 2_504_500,
       String(vib.totals.minimumPayment),
     );
     check('totalSpend === 0', vib.totals.totalSpend === 0, String(vib.totals.totalSpend));
     check(
-      'totalInstallments === 5581667',
-      vib.totals.totalInstallments === 5_581_667,
+      'totalInstallments === 2500000',
+      vib.totals.totalInstallments === 2_500_000,
       String(vib.totals.totalInstallments),
     );
     check(
@@ -1500,7 +1500,7 @@ Add `import { existsSync } from 'fs';` at the top if it is not already imported.
 - [ ] **Step 8: Run the parser script**
 
 ```bash
-VIB_PDF_PASSWORD=26034550 pnpm tsx scripts/test-parser.ts
+VIB_PDF_PASSWORD=example-password pnpm tsx scripts/test-parser.ts
 ```
 
 Expected: every TPBank check still passes (regression guard) and every VIB check passes.
@@ -1512,7 +1512,7 @@ In `lib/__tests__/architecture-privacy.test.ts`, add this test inside the existi
 ```ts
   it('scrubs PAN, account number, and cardholder name out of VIB descriptions', () => {
     const raw =
-      '526887xxxxxx4550-000000000786286 - NGUYEN GIA HUY - Thanh toan sao ke the Master Card 06/2026';
+      '555555xxxxxx8765-000000000123456 - NGUYEN VAN A - Thanh toan sao ke the Master Card 06/2026';
     const scrubbed = scrubVibDescription(raw);
     expect(scrubbed).not.toMatch(/\d{6}[x*]{6}\d{4}/i);
     expect(scrubbed).not.toMatch(/\b\d{9,}\b/);
@@ -1702,7 +1702,7 @@ pnpm test lib/__tests__/tpbank.test.ts
 pnpm tsx scripts/test-parser.ts
 ```
 
-Expected: every existing TPBank acceptance number still passes — `statementBalance 37978402`, `totalSpend 26986712`, `totalCashback 519020`, `totalInstallments 10749850`, `totalFeesAndInterest 760860`, 41 transactions, `cardLast4 '9674'`. This is the regression gate for the split.
+Expected: every existing TPBank acceptance number still passes — `statementBalance <private>`, `totalSpend <private>`, `totalCashback <private>`, `totalInstallments <private>`, `totalFeesAndInterest <private>`, 41 transactions, `cardLast4 '5678'`. This is the regression gate for the split.
 
 - [ ] **Step 7: Commit**
 
@@ -1741,9 +1741,9 @@ import {
 
 const tpbPath = path.resolve(
   __dirname,
-  '../../test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf',
+  '../../test-pdfs/tpbank-sample.pdf',
 );
-const vibPath = path.resolve(__dirname, '../../test-pdfs/vib_saoke_07_2026_4550.pdf');
+const vibPath = path.resolve(__dirname, '../../test-pdfs/vib-sample.pdf');
 
 describe('UnsupportedBankError', () => {
   it('carries a stable name so callers can branch on it', () => {
@@ -1766,16 +1766,16 @@ describe('parseStatementPdf', () => {
   it.skipIf(!fs.existsSync(tpbPath))('routes a TPBank PDF to the TPBank parser', async () => {
     const stmt = await parseStatementPdf(fs.readFileSync(tpbPath), []);
     expect(stmt.bank).toBe('TPBank');
-    expect(stmt.cardLast4).toBe('9674');
+    expect(stmt.cardLast4).toBe('5678');
   });
 
   it.skipIf(!fs.existsSync(vibPath))('routes a VIB PDF to the VIB parser using a candidate password', async () => {
     const stmt = await parseStatementPdf(fs.readFileSync(vibPath), [
       'wrong-password',
-      '26034550',
+      'example-password',
     ]);
     expect(stmt.bank).toBe('VIB');
-    expect(stmt.cardLast4).toBe('4550');
+    expect(stmt.cardLast4).toBe('8765');
   });
 });
 ```
@@ -2180,8 +2180,8 @@ Append to `backend/__tests__/statements-api.test.ts`, following the existing han
       ...baseDeps,
       queryStatements: async () => ({
         items: [
-          { ...metadataFixture, statementId: '2026-07-4550', cardLast4: '4550', bank: 'VIB' },
-          { ...metadataFixture, statementId: '2026-05-9674', cardLast4: '9674' },
+          { ...metadataFixture, statementId: '2026-07-8765', cardLast4: '8765', bank: 'VIB' },
+          { ...metadataFixture, statementId: '2026-05-5678', cardLast4: '5678' },
         ],
         nextCursor: null,
       }),
@@ -2328,8 +2328,8 @@ function statementFor(bank: 'TPBank' | 'VIB', cardLast4: string, spend: number) 
 describe('aggregate — bank filter', () => {
   const spec = { type: 'month', year: 2026, month: 7 } as const;
   const statements = [
-    statementFor('TPBank', '9674', 1_000_000),
-    statementFor('VIB', '4550', 250_000),
+    statementFor('TPBank', '5678', 1_000_000),
+    statementFor('VIB', '8765', 250_000),
   ];
 
   it('includes every bank when no filter is given', () => {
@@ -2507,7 +2507,7 @@ Append to `backend/__tests__/dashboard-api.test.ts`, reusing the file's existing
   });
 ```
 
-Define `tpbMeta` / `vibMeta` / `tpbStatement` / `vibStatement` alongside the file's existing fixtures — both statements dated `2026-07-25`, differing only in `bank` and `cardLast4` (`'9674'` / `'4550'`).
+Define `tpbMeta` / `vibMeta` / `tpbStatement` / `vibStatement` alongside the file's existing fixtures — both statements dated `2026-07-25`, differing only in `bank` and `cardLast4` (`'5678'` / `'8765'`).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -2995,13 +2995,13 @@ Expected: PASS.
 - In "What you're building", change item 1 to name both banks and both parser strategies: TPBank via regex over `pdf-parse` text, VIB via coordinate-based layout extraction, with bank auto-detection from marker strings.
 - Under "Architectural conventions", add:
   - *Bank knowledge lives in `packages/domain/src/banks.ts`* — codes, short names, detection markers, and `?bank=` parsing. Adding a bank means adding a profile there plus a parser.
-  - *Vietnamese number format is per-bank.* TPBank uses `.` as the thousands separator (`17.184.741`); VIB uses `,` with a `.` decimal (`5,591,567.00`). Each conversion lives only in that bank's parser module.
+  - *Vietnamese number format is per-bank.* TPBank uses `.` as the thousands separator (`12.345.678`); VIB uses `,` with a `.` decimal (`2,509,900.00`). Each conversion lives only in that bank's parser module.
   - *VIB descriptions embed PII* — masked PAN, card-account number, cardholder name — and are scrubbed by `scrubVibDescription` at the parser boundary before reaching storage or the Gemini payload.
   - *The VIB parser reconciles against the statement's own total-debit figure* and throws when they disagree.
 - Under "Data flow", note that the upload path now runs `extractPdfText` → `detectBank` → the bank's parser.
 - Under "Environment variables", document that the PDF password secret holds a JSON map of candidate passwords (keys are labels; values are tried in order) and that a plain string is still accepted.
-- Add the VIB acceptance numbers beside the TPBank ones, with the fixture path `test-pdfs/vib_saoke_07_2026_4550.pdf`:
-  `bank 'VIB'`, `cardLast4 '4550'`, `statementDate '2026-07-25'`, `paymentDueDate '2026-08-10'`, `creditLimit 124000000`, `statementBalance 5591567`, `minimumPayment 5582360`, `totalSpend 0`, `totalInstallments 5581667`, `totalFeesAndInterest 9900`, `transactions.length 3`.
+- Add the VIB acceptance numbers beside the TPBank ones, with the fixture path `test-pdfs/vib-sample.pdf`:
+  `bank 'VIB'`, `cardLast4 '8765'`, `statementDate '2026-07-25'`, `paymentDueDate '2026-08-10'`, `creditLimit 150000000`, `statementBalance 2509900`, `minimumPayment 2504500`, `totalSpend 0`, `totalInstallments 2500000`, `totalFeesAndInterest 9900`, `transactions.length 3`.
 
 **`AGENTS.md`:** mirror the same points in the "Architecture & Runtime Constraints", "Testing Guidelines", and "Security & Configuration" sections. Add that the polyfill import must precede any `pdfjs-dist` import, and that `dist/lambdas/parser-worker/pdf.worker.mjs` is required at runtime.
 
@@ -3047,7 +3047,7 @@ Not code changes, but the feature is not live until these are done:
 aws secretsmanager put-secret-value \
   --region ap-southeast-1 \
   --secret-id /cashight/prod/pdf-password \
-  --secret-string '{"TPB":"<existing password>","VIB":"26034550"}'
+  --secret-string '{"TPB":"<existing password>","VIB":"example-password"}'
 ```
 
 Read the current value first (`aws secretsmanager get-secret-value --secret-id /cashight/prod/pdf-password --region ap-southeast-1 --query SecretString --output text`) so the TPBank password is carried over. Do not paste either password into a commit, a log, or a PR description.

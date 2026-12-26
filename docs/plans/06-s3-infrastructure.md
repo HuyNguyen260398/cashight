@@ -152,7 +152,7 @@ output "statements_policy_arn" {
 
 **`terraform/terraform.tfvars.example`:**
 ```hcl
-bucket_suffix = "huy-9674"  # any short unique string
+bucket_suffix = "huy-5678"  # any short unique string
 ```
 
 ### Apply
@@ -171,7 +171,7 @@ terraform apply
 After apply, save the outputs for the next steps:
 ```bash
 terraform output statements_bucket_name
-# → expense-tracker-statements-huy-9674
+# → expense-tracker-statements-huy-5678
 
 terraform output statements_policy_arn
 # → arn:aws:iam::123456789012:policy/expense-tracker-statements-rw
@@ -179,7 +179,7 @@ terraform output statements_policy_arn
 
 Add the bucket name to `.env.local`:
 ```
-STATEMENTS_BUCKET=expense-tracker-statements-huy-9674
+STATEMENTS_BUCKET=expense-tracker-statements-huy-5678
 ```
 
 ### Local AWS credentials

@@ -235,12 +235,12 @@ This is Step 30 in `docs/plans/00-INDEX.md` and the first implementation slice o
 - [ ] **Step 1: Write failing workspace ownership tests**
 
   ```ts
-  expect(statementObjectKey('primary', '9674', 2026, 5)).toBe(
-    'users/primary/statements/9674/2026/2026-05.json',
+  expect(statementObjectKey('primary', '5678', 2026, 5)).toBe(
+    'users/primary/statements/5678/2026/2026-05.json',
   );
   expect(() => assertRecordOwner('primary', {
     PK: 'WORKSPACE#other',
-    objectKey: 'users/other/statements/9674/2026/2026-05.json',
+    objectKey: 'users/other/statements/5678/2026/2026-05.json',
   })).toThrow();
   ```
 

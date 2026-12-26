@@ -233,7 +233,7 @@ ls dist/lambdas/parser-worker/pdf.worker.mjs
 ```
 
 Gate: all tests pass, parser fixture output matches documented values (41 txns,
-statementBalance 37978402, totalSpend 26986712).
+statementBalance <private>, totalSpend <private>).
 
 ### Result — 2026-06-30
 
@@ -241,8 +241,8 @@ statementBalance 37978402, totalSpend 26986712).
 |---|---|
 | Upload + parser tests (4 files, 32 tests) | passed |
 | Parser parity — `transactions.length` | 41 ✓ |
-| Parser parity — `statementBalance` | 37978402 ✓ |
-| Parser parity — `totalSpend` | 26986712 ✓ |
+| Parser parity — `statementBalance` | <private> ✓ |
+| Parser parity — `totalSpend` | <private> ✓ |
 | Parser parity — reconciliation | passed ✓ |
 | Parser parity — categorization (6 merchants) | all not Other ✓ |
 | Parser parity — PCI hygiene (BIN, mask, 11-digit run) | clean ✓ |
@@ -494,8 +494,8 @@ Gate: reconciliation exits 0, source keys are untouched, aggregate hash matches.
 | Migration dry run | PASS | 13 objects planned, 0 errors |
 | Migration apply | PASS | 13/13 objects copied to `users/{sub}/statements/...`, 0 conflicts |
 | Reconciliation | PASS | 13 source = 13 dest = 13 metadata records, 0 mismatches |
-| DynamoDB metadata parity | PASS | All 13 `STATEMENT#` records match snapshot totals (e.g. May 2026: spend 26986712, 41 txns) |
-| Source objects | INTACT | Legacy `statements/9674/...` keys untouched (S3 versioning active) |
+| DynamoDB metadata parity | PASS | All 13 `STATEMENT#` records match snapshot totals (e.g. May 2026: spend <private>, 41 txns) |
+| Source objects | INTACT | Legacy `statements/5678/...` keys untouched (S3 versioning active) |
 
 
 ## Rollback

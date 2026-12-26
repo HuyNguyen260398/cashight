@@ -167,7 +167,7 @@ data):
 ├── table.json                       # every DynamoDB item, pretty-printed
 └── objects/
     ├── uploads/                     # PDFs mid-flight; deleted once parsed
-    └── statements/users/local-dev-user/statements/9674/2026/2026-05.json
+    └── statements/users/local-dev-user/statements/5678/2026/2026-05.json
 ```
 
 `table.json` is the fastest way to debug a stuck upload — find the

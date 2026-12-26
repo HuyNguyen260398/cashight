@@ -10,7 +10,7 @@
 
 ## Goal
 
-A CLI-testable parser that reads `test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf` and outputs a fully populated, Zod-validated `Statement` object — including correctly categorized transactions.
+A CLI-testable parser that reads `test-pdfs/tpbank-sample.pdf` and outputs a fully populated, Zod-validated `Statement` object — including correctly categorized transactions.
 
 ## Tasks
 
@@ -47,7 +47,7 @@ A CLI-testable parser that reads `test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.
 
 5. **Normalize each transaction** to the `TransactionSchema` shape:
    - Parse `DD/MM/YYYY` dates to ISO `YYYY-MM-DD`
-   - Parse Vietnamese number format (`17.184.741` → `17184741`)
+   - Parse Vietnamese number format (`12.345.678` → `12345678`)
    - Set `isInstallment: true` for rows in the installment section
    - Set `isInternational: true` when there's a corresponding `Phi xu ly GD quoc te` fee
 
@@ -96,7 +96,7 @@ Create a script to validate the parser end-to-end:
 import fs from 'fs/promises';
 import { parseTPBankStatement } from '../lib/parsers/tpbank';
 
-const buffer = await fs.readFile('test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf');
+const buffer = await fs.readFile('test-pdfs/tpbank-sample.pdf');
 const statement = await parseTPBankStatement(buffer);
 console.log(JSON.stringify(statement, null, 2));
 ```
@@ -118,18 +118,18 @@ pnpm tsx scripts/test-parser.ts
 Running `pnpm tsx scripts/test-parser.ts` on the sample PDF:
 
 - Outputs a valid JSON `Statement` object
-- `statement.totals.statementBalance === 37978402`
-- `statement.totals.totalSpend === 26986712`
-- `statement.totals.totalCashback === 519020`
+- `statement.totals.statementBalance === <private>`
+- `statement.totals.totalSpend === <private>`
+- `statement.totals.totalCashback === <private>`
 - `statement.transactions.length` is approximately 27 (count the rows in the PDF)
 - Every transaction has a `category` that is not `Other` for known merchants (Shopee, AWS, Apple, etc.)
-- `statement.cardLast4 === '9674'` and the full PAN appears nowhere in the output
+- `statement.cardLast4 === '5678'` and the full PAN appears nowhere in the output
 
 ## Notes & gotchas
 
 - **`pdf-parse` output is text without reliable column structure.** The transaction table rows often wrap or have variable whitespace. Build the parser iteratively: start by logging the raw text, then write regex patterns one section at a time.
-- **Vietnamese number format uses `.` as thousands separator** — `17.184.741` means seventeen million, not seventeen. Strip dots before `parseInt`.
-- **The two anomalous rows** in the sample (HKD LE PHUONG and Shopee 31/12/2025 with mismatched original vs debit amounts) are normal — store both values, trust the debit column for charting.
+- **Vietnamese number format uses `.` as thousands separator** — `12.345.678` means twelve million, not twelve. Strip dots before `parseInt`.
+- **The two anomalous rows** in the sample (a local shop and Shopee 31/12/2025 with mismatched original vs debit amounts) are normal — store both values, trust the debit column for charting.
 - **Don't try to perfect this in one pass.** Get 90% of transactions parsing correctly, then iterate. The remaining 10% (multi-line descriptions especially) is where the gnarly regex lives.
 - **Mask the card number IMMEDIATELY** after extraction. Do not let the full PAN flow through any function or get logged.
 

@@ -429,7 +429,7 @@ variables**, and each falls back to defaults that do not match deployed reality:
 |---|---|---|---|
 | `cutover_dns_to_cloudfront` | `false` | `true` | Destroys `aws_route53_record.frontend_prod[0]` and drops the `cashight.nghuy.link` alias — **the production domain stops resolving** |
 | `google_oauth_client_id` / `_secret` | `""` | real credentials | Rewrites `aws_cognito_identity_provider.google` with empty creds and nulls its provider URLs — **Google sign-in breaks** |
-| `allowed_email` | `""` | `huynguyen260398@gmail.com` | Blanks `ALLOWED_EMAIL` on `cashight-auth-guard`; `requiredEnvironmentValue` throws at cold start, so the guard fails closed — **nobody can sign in** |
+| `allowed_email` | `""` | `you@example.com` | Blanks `ALLOWED_EMAIL` on `cashight-auth-guard`; `requiredEnvironmentValue` throws at cold start, so the guard fails closed — **nobody can sign in** |
 
 Confirmed by running `terraform plan` both ways: with defaults the plan is
 `0 to add, 5 to change, 4 to destroy` including the Route 53 record; passing

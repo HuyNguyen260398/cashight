@@ -1,14 +1,12 @@
 import fs from 'fs';
-import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { UnsupportedBankError, parseStatementPdf } from '@cashight/domain/parsers';
+import { expectations, pdfPasswords, privatePdf } from '../../scripts/private-fixtures';
 
-const tpbPath = path.resolve(
-  __dirname,
-  '../../test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf',
-);
-const vibPath = path.resolve(__dirname, '../../test-pdfs/vib_saoke_07_2026_4550.pdf');
+const tpbPath = privatePdf('tpbank');
+const vibPath = privatePdf('vib');
+const passwords = pdfPasswords();
 
 describe('UnsupportedBankError', () => {
   it('carries a stable name so callers can branch on it', () => {
@@ -28,24 +26,24 @@ describe('parseStatementPdf', () => {
     );
   });
 
-  it.skipIf(!fs.existsSync(tpbPath))(
+  it.skipIf(!tpbPath)(
     'routes a TPBank PDF to the TPBank parser',
     async () => {
-      const stmt = await parseStatementPdf(fs.readFileSync(tpbPath), []);
+      const stmt = await parseStatementPdf(fs.readFileSync(tpbPath!), []);
       expect(stmt.bank).toBe('TPBank');
-      expect(stmt.cardLast4).toBe('9674');
+      expect(stmt.cardLast4).toBe(expectations!.tpbank.cardLast4);
     },
   );
 
-  it.skipIf(!fs.existsSync(vibPath))(
+  it.skipIf(!vibPath || passwords.length === 0)(
     'routes a VIB PDF to the VIB parser using a candidate password',
     async () => {
-      const stmt = await parseStatementPdf(fs.readFileSync(vibPath), [
+      const stmt = await parseStatementPdf(fs.readFileSync(vibPath!), [
         'wrong-password',
-        '26034550',
+        ...passwords,
       ]);
       expect(stmt.bank).toBe('VIB');
-      expect(stmt.cardLast4).toBe('4550');
+      expect(stmt.cardLast4).toBe(expectations!.vib.cardLast4);
     },
   );
 });

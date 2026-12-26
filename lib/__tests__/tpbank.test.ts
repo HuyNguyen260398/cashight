@@ -6,69 +6,56 @@
  */
 
 import fs from 'fs';
-import path from 'path';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { parseTPBankStatement } from '@cashight/domain/parsers/tpbank';
 import type { Statement } from '@cashight/domain/schemas';
+import { expectations, pdfPasswords, privatePdf } from '../../scripts/private-fixtures';
 
-const pdfPath = path.resolve(
-  __dirname,
-  '../../test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf',
-);
-const hasFixture = fs.existsSync(pdfPath);
+const pdfPath = privatePdf('tpbank');
+const expected = expectations?.tpbank;
 
-// A gitignored, password-protected sample exercises the decrypt-and-retry path.
-// Both the file and the password (PDF_PASSWORD env var, or .env.local) are local
-// only, so CI skips this suite.
-const protectedPdfPath = path.resolve(__dirname, '../../test-pdfs/140827763.pdf');
-
-function readPdfPassword(): string | undefined {
-  if (process.env.PDF_PASSWORD) return process.env.PDF_PASSWORD;
-  const envLocal = path.resolve(__dirname, '../../.env.local');
-  if (!fs.existsSync(envLocal)) return undefined;
-  const m = fs.readFileSync(envLocal, 'utf8').match(/^PDF_PASSWORD=(.+)$/m);
-  return m?.[1].trim().replace(/^["']|["']$/g, '') || undefined;
-}
-
-const pdfPassword = readPdfPassword();
-const canTestProtected = fs.existsSync(protectedPdfPath) && !!pdfPassword;
+// A password-protected sample exercises the decrypt-and-retry path. Both the
+// file and its password are local only, so CI skips this suite.
+const protectedPdfPath = privatePdf('tpbankProtected');
+const pdfPassword = process.env.PDF_PASSWORD ?? pdfPasswords()[0];
+const canTestProtected = !!protectedPdfPath && !!pdfPassword;
 
 // ---------------------------------------------------------------------------
 // Unprotected PDF — the optional password arg must not disturb the parse path.
 // ---------------------------------------------------------------------------
 
-describe.skipIf(!hasFixture)('parseTPBankStatement — unprotected PDF', () => {
+describe.skipIf(!pdfPath)('parseTPBankStatement — unprotected PDF', () => {
   let stmt: Statement;
 
   beforeAll(async () => {
-    stmt = await parseTPBankStatement(fs.readFileSync(pdfPath));
+    stmt = await parseTPBankStatement(fs.readFileSync(pdfPath!));
   });
 
-  it('returns cardLast4 === "9674"', () => {
-    expect(stmt.cardLast4).toBe('9674');
+  it('returns the expected cardLast4', () => {
+    expect(stmt.cardLast4).toBe(expected!.cardLast4);
   });
 
-  it('returns totals.statementBalance === 37978402', () => {
-    expect(stmt.totals.statementBalance).toBe(37_978_402);
+  it('returns the expected statementBalance', () => {
+    expect(stmt.totals.statementBalance).toBe(expected!.totals.statementBalance);
   });
 
-  it('returns totals.totalSpend === 11693112', () => {
-    expect(stmt.totals.totalSpend).toBe(11_693_112);
+  it('returns the expected totalSpend', () => {
+    expect(stmt.totals.totalSpend).toBe(expected!.totals.totalSpend);
   });
 
-  it('returns totals.totalCashback === 519020', () => {
-    expect(stmt.totals.totalCashback).toBe(519_020);
+  it('returns the expected totalCashback', () => {
+    expect(stmt.totals.totalCashback).toBe(expected!.totals.totalCashback);
   });
 });
 
 // An unused password arg (the PDF is not protected, so PasswordException never
 // fires) must leave the result identical — proving the retry path is inert when
 // it isn't needed.
-describe.skipIf(!hasFixture)('parseTPBankStatement — unprotected PDF with unused password', () => {
+describe.skipIf(!pdfPath)('parseTPBankStatement — unprotected PDF with unused password', () => {
   it('parses unchanged when a password arg is supplied', async () => {
-    const stmt = await parseTPBankStatement(fs.readFileSync(pdfPath), 'some-password');
-    expect(stmt.cardLast4).toBe('9674');
-    expect(stmt.totals.statementBalance).toBe(37_978_402);
+    const stmt = await parseTPBankStatement(fs.readFileSync(pdfPath!), 'some-password');
+    expect(stmt.cardLast4).toBe(expected!.cardLast4);
+    expect(stmt.totals.statementBalance).toBe(expected!.totals.statementBalance);
   });
 });
 
@@ -77,7 +64,7 @@ describe.skipIf(!hasFixture)('parseTPBankStatement — unprotected PDF with unus
 // it throws "DataCloneError: Cannot transfer object of unsupported type".
 describe.skipIf(!canTestProtected)('parseTPBankStatement — password-protected PDF', () => {
   it('decrypts and parses with the password', async () => {
-    const stmt = await parseTPBankStatement(fs.readFileSync(protectedPdfPath), pdfPassword);
+    const stmt = await parseTPBankStatement(fs.readFileSync(protectedPdfPath!), pdfPassword);
     expect(stmt.cardLast4).toMatch(/^\d{4}$/);
     expect(stmt.transactions.length).toBeGreaterThan(0);
     // This month has a purchase converted to installments. Its rows must still

@@ -18,7 +18,7 @@ function view(overrides: Partial<AggregatedView> = {}): AggregatedView {
       {
         date: '2026-05-01',
         postingDate: '2026-05-02',
-        description: 'RAW PRIVATE MERCHANT 4987961234569674',
+        description: 'RAW PRIVATE MERCHANT 4111111111111111',
         currency: 'VND',
         originalAmount: 1000,
         amountVnd: 1000,
@@ -40,7 +40,7 @@ describe('buildSummaryPayload', () => {
     const payload = buildSummaryPayload(
       {
         ...view(),
-        cardLast4: '9674',
+        cardLast4: '5678',
         creditLimit: 100000000,
         statementBalance: 9000000,
       } as AggregatedView,
@@ -48,7 +48,7 @@ describe('buildSummaryPayload', () => {
 
     const json = JSON.stringify(payload);
     expect(json).not.toContain('RAW PRIVATE MERCHANT');
-    expect(json).not.toContain('4987961234569674');
+    expect(json).not.toContain('4111111111111111');
     expect(json).not.toContain('cardLast4');
     expect(json).not.toContain('creditLimit');
     expect(json).not.toContain('statementBalance');

@@ -60,7 +60,7 @@ These cut across multiple steps; deviating from them means rewriting later steps
 - **The dashboard views exactly one bank.** There is no combined view — totals from different cards do not add up to anything meaningful. `parseBankFromSearch()` returns `null` when `?bank=` is absent or unrecognised, meaning "not chosen"; `aggregate()` then calls `resolveBank()` to pick one that actually has statements in the period (preferring `DEFAULT_BANK`), and reports the choice back as `selectedBank`. **The resolution must stay server-side** — which banks have data is only knowable after loading the period's statements, so URL parsing cannot decide it. The UI renders the dropdown from `selectedBank`, so the highlighted bank always matches the numbers on screen. An explicit `?bank=` is always honoured, even when that bank has no statements that period.
 - **`availableBanks` is computed before the bank filter**, so the dropdown keeps offering the other banks in the period. `BankSelector` also always lists its `current` bank — a select renders a blank trigger when the value has no matching option.
 - **Both selectors preserve each other's URL params.** `PeriodSelector` starts from the current query string (clearing stale `month`/`quarter`) so the bank filter survives a period change, and `BankSelector` preserves the period.
-- **Vietnamese number format is per-bank.** TPBank uses `.` as the thousands separator (`17.184.741` is seventeen million); VIB uses `,` with a `.` decimal (`5,591,567.00`). Each conversion lives only in that bank's parser module — `parsers/tpbank.ts` and `parsers/vib-fields.ts` respectively. Do not spread it elsewhere.
+- **Vietnamese number format is per-bank.** TPBank uses `.` as the thousands separator (`12.345.678` is twelve million); VIB uses `,` with a `.` decimal (`2,509,900.00`). Each conversion lives only in that bank's parser module — `parsers/tpbank.ts` and `parsers/vib-fields.ts` respectively. Do not spread it elsewhere.
 - **VIB descriptions embed PII** — a masked PAN, the card-account number, and the cardholder's name. `scrubVibDescription()` strips them at the parser boundary, before the text reaches storage or the Gemini payload.
 - **The VIB parser reconciles against the statement's own total-debit figure** (`Phát sinh nợ trong kỳ`) and throws when the per-row tally disagrees. A layout change fails loudly instead of silently storing wrong numbers.
 - **The TPBank parser reconciles too**: previous balance plus every signed row must equal the statement balance, or it throws. Section total lines sit *below* their rows and are missing when a section is empty, so rows are labelled by the line that closes them. An installment plan paid off early sits among the purchases; it is the only VND row there charged less than its printed original amount, and it counts as an installment.
@@ -120,23 +120,15 @@ The app **crashes on the first S3 call if `STATEMENTS_BUCKET` is unset** — thi
 
 ## Sample PDFs for parser development
 
-`test-pdfs/` is gitignored, so fixture-dependent vitest suites self-skip in CI. Both fixtures are verified by `scripts/test-parser.ts`.
+This repository is public, so the sample statements and every real figure in them stay in the gitignored `test-pdfs/`:
 
-**TPBank** — `test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf`, May 2026:
+- `test-pdfs/expected.json` names each PDF and holds the numbers it must parse to, plus `neverPublish`, a list of personal values. `scripts/private-fixtures.ts` reads it and defines its shape.
+- `scripts/test-parser.ts` and the PDF-based vitest suites compare against that file, and skip themselves (the script stops with an error) when it is absent, as in CI.
+- PDF passwords come from `PDF_PASSWORDS` / `PDF_PASSWORD` in the environment or `.env.local`, never from a tracked file.
 
-- `cardLast4 === '9674'`
-- `totals.statementBalance === 37978402`
-- `totals.totalSpend === 11693112`, `totals.totalInstallments === 26043450` (two plans paid off early count as installments)
-- `totals.totalCashback === 519020`
-- `transactions.length === 41`
+**Never put a real amount, card digit, account number, name, email or password in a tracked file, commit message or PR.** Use made-up values such as card `5678` (TPBank) or `8765` (VIB). `lib/__tests__/private-values.test.ts` checks this locally.
 
-**VIB** — `test-pdfs/vib_saoke_07_2026_4550.pdf`, July 2026 (password-protected; pass it via `VIB_PDF_PASSWORD` when running the script):
+What the samples cover:
 
-- `bank === 'VIB'`, `cardLast4 === '4550'`
-- `statementDate === '2026-07-25'`, `paymentDueDate === '2026-08-10'`
-- `creditLimit === 124000000`
-- `totals.statementBalance === 5591567`, `totals.minimumPayment === 5582360`
-- `totals.totalSpend === 0`, `totals.totalInstallments === 5581667`, `totals.totalFeesAndInterest === 9900`
-- `transactions.length === 3`
-
-Note this VIB month is a degenerate sample — previous balance, end balance, total debit, and total credit are all `5,591,567.00` — so it cannot catch a label/value mix-up on its own. The parser's debit reconciliation check is the real guard.
+- **TPBank**, May 2026, 41 transactions. Two plans paid off early count as installments.
+- **VIB**, July 2026, password-protected, 3 transactions. This month is a degenerate sample: previous balance, end balance, total debit and total credit are all the same amount, so it cannot catch a label/value mix-up on its own. The parser's debit reconciliation check is the real guard.

@@ -350,7 +350,7 @@ Ship Task 1 alone so the phones can install a real build. Tasks 3 onward proceed
     - an empty list renders `empty`;
     - `formatDayHeader('2026-05-28') === 'Thu 28 May'`.
   - **`transactions-table.test.tsx`:**
-    - phone: a credit of `-519020` renders in a card with the success colour class, and no `table` element exists;
+    - phone: a credit of `-500000` renders in a card with the success colour class, and no `table` element exists;
     - phone: choosing "Amount: Highest" in `SortSelect` reorders the cards;
     - desktop: the existing assertions pass unchanged.
 - [x] **Step 2: Run** `pnpm test app/__tests__/card-list.test.tsx app/__tests__/transactions-table.test.tsx`. Expected: the new cases FAIL.

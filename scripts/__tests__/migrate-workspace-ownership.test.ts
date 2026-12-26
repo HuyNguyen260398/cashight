@@ -11,12 +11,12 @@ import {
 
 const SOURCE_SUB = 'cognito-sub-123';
 const SOURCE_KEY =
-  'users/cognito-sub-123/statements/9674/2026/2026-05.json';
-const DESTINATION_KEY = 'users/primary/statements/9674/2026/2026-05.json';
+  'users/cognito-sub-123/statements/5678/2026/2026-05.json';
+const DESTINATION_KEY = 'users/primary/statements/5678/2026/2026-05.json';
 
 const statement: Statement = {
   bank: 'TPBank',
-  cardLast4: '9674',
+  cardLast4: '5678',
   statementDate: '2026-05-01',
   paymentDueDate: '2026-05-25',
   creditLimit: 50_000_000,
@@ -47,10 +47,10 @@ const statement: Statement = {
 const bytes = Buffer.from(JSON.stringify(statement));
 const sourceMetadata = {
   PK: `USER#${SOURCE_SUB}`,
-  SK: 'STATEMENT#2026-05#9674',
-  statementId: '2026-05-9674',
+  SK: 'STATEMENT#2026-05#5678',
+  statementId: '2026-05-5678',
   objectKey: SOURCE_KEY,
-  cardLast4: '9674',
+  cardLast4: '5678',
   bank: 'TPBank',
   statementDate: '2026-05-01',
   totalSpend: 150_000,
@@ -64,7 +64,7 @@ function makeDependencies(
 ): WorkspaceMigrationDependencies {
   const objects = new Map<string, Uint8Array>([[SOURCE_KEY, bytes]]);
   const metadata = new Map<string, unknown>([
-    [`USER#${SOURCE_SUB}|STATEMENT#2026-05#9674`, sourceMetadata],
+    [`USER#${SOURCE_SUB}|STATEMENT#2026-05#5678`, sourceMetadata],
   ]);
 
   return {
@@ -145,9 +145,9 @@ describe('buildWorkspaceMigrationPlan', () => {
         ...sourceMetadata,
         PK: pk,
         SK: sk,
-        statementId: sk.includes('2026-04') ? '2026-04-1234' : '2026-05-9674',
+        statementId: sk.includes('2026-04') ? '2026-04-1234' : '2026-05-5678',
         objectKey: sk.includes('2026-04') ? secondKey : SOURCE_KEY,
-        cardLast4: sk.includes('2026-04') ? '1234' : '9674',
+        cardLast4: sk.includes('2026-04') ? '1234' : '5678',
         statementDate: sk.includes('2026-04') ? '2026-04-01' : '2026-05-01',
       })),
     });
@@ -162,11 +162,11 @@ describe('buildWorkspaceMigrationPlan', () => {
       destinationKey: DESTINATION_KEY,
       sourceMetadataKey: {
         PK: `USER#${SOURCE_SUB}`,
-        SK: 'STATEMENT#2026-05#9674',
+        SK: 'STATEMENT#2026-05#5678',
       },
       destinationMetadataKey: {
         PK: 'WORKSPACE#primary',
-        SK: 'STATEMENT#2026-05#9674',
+        SK: 'STATEMENT#2026-05#5678',
       },
       validationStatus: 'VALID',
     });
@@ -219,7 +219,7 @@ describe('executeWorkspaceMigration', () => {
     expect(deps.readObject).toHaveBeenCalledWith(DESTINATION_KEY);
     expect(deps.readMetadata).toHaveBeenCalledWith(
       'WORKSPACE#primary',
-      'STATEMENT#2026-05#9674',
+      'STATEMENT#2026-05#5678',
     );
   });
 

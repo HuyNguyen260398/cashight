@@ -7,7 +7,7 @@
  * out of reading order, so labels and values only pair up reliably by
  * coordinate. See ./pdf-layout.ts.
  *
- * PCI: VIB already masks the PAN in the document (`526887******4550`), so only
+ * PCI: VIB already masks the PAN in the document (`555555******8765`), so only
  * the last 4 digits are ever read. Descriptions additionally embed the masked
  * PAN, the card-account number, and the cardholder name — every description is
  * passed through `scrubVibDescription` before it leaves this module.

@@ -103,7 +103,7 @@ Update `app/upload/page.tsx` to render the dashboard once `statement` is set:
 ## Acceptance criteria
 
 - Upload the sample PDF → see the complete dashboard
-- KPI totals match the statement: total spend ≈ 26,986,712 VND, cashback = 519,020 VND
+- KPI totals match the statement: total spend ≈ <private> VND, cashback = <private> VND
 - Donut chart shows categories with percentages
 - Top merchants bar shows Memoryzone and other installment merchants at the top (since those are the biggest debits)
 - Cumulative spend line goes from 0 at the start of the period to roughly the statement total at the end

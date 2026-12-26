@@ -97,7 +97,7 @@ describe('hybrid architecture privacy boundaries', () => {
 
   it('scrubs PAN, account number, and cardholder name out of VIB descriptions', () => {
     const raw =
-      '526887xxxxxx4550-000000000786286 - NGUYEN GIA HUY - Thanh toan sao ke the Master Card 06/2026';
+      '555555xxxxxx8765-000000000123456 - NGUYEN VAN A - Thanh toan sao ke the Master Card 06/2026';
     const scrubbed = scrubVibDescription(raw);
     expect(scrubbed).not.toMatch(/\d{6}[x*]{6}\d{4}/i);
     expect(scrubbed).not.toMatch(/\b\d{9,}\b/);

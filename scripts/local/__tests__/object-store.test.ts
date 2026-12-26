@@ -27,7 +27,7 @@ const {
 
 describe('local object store', () => {
   it('writes a key to the matching path on disk and reads it back', async () => {
-    const key = 'users/local-dev-user/statements/9674/2026/2026-05.json';
+    const key = 'users/local-dev-user/statements/5678/2026/2026-05.json';
     await putObject('statements', key, '{"ok":true}');
 
     expect((await getObject('statements', key)).toString('utf8')).toBe('{"ok":true}');

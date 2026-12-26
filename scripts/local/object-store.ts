@@ -8,7 +8,7 @@ import { localDataDir } from './paths';
  *
  * Each bucket is a directory under `<LOCAL_DATA_DIR>/objects/<bucket>/`, and
  * an object key maps 1:1 to a relative path inside it — so you can open
- * `.local-data/objects/statements/users/local-dev-user/statements/9674/2026/2026-05.json`
+ * `.local-data/objects/statements/users/local-dev-user/statements/5678/2026/2026-05.json`
  * in an editor and read exactly what the API would return.
  *
  * Deliberately not an S3 emulator: no versioning, no presigning, no

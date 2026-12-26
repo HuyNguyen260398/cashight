@@ -156,8 +156,8 @@ Add `"test": "vitest"` to `package.json` scripts.
 
 - `pnpm test` runs and passes
 - For the sample PDF statement (May 2026), `aggregate([statement], { type: 'month', year: 2026, month: 5 })` produces:
-  - `totals.totalSpend === 26986712`
-  - `totals.totalCashback === 519020`
+  - `totals.totalSpend === <private>`
+  - `totals.totalCashback === <private>`
   - `byCategory` contains entries summing to roughly the total
   - `subPeriods` has 31 daily buckets, with the days having transactions populated
 - `aggregate([statement], { type: 'year', year: 2026 })` returns 12 sub-periods, only May has non-zero value
