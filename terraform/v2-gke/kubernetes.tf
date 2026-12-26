@@ -59,7 +59,7 @@ resource "kubernetes_role_binding_v1" "ci_edit" {
 }
 
 # ClusterRole `edit` covers only CRDs that opt into aggregation, which the
-# Gateway API and GKE's HealthCheckPolicy may not (Review Focus 7).
+# Gateway API and GKE's own policies may not (Review Focus 7).
 resource "kubernetes_role_v1" "ci_gateway" {
   metadata {
     name      = "cashight-ci-gateway"
@@ -74,7 +74,7 @@ resource "kubernetes_role_v1" "ci_gateway" {
 
   rule {
     api_groups = ["networking.gke.io"]
-    resources  = ["healthcheckpolicies"]
+    resources  = ["gcpgatewaypolicies", "healthcheckpolicies"]
     verbs      = ["get", "list", "watch", "create", "update", "patch", "delete"]
   }
 }

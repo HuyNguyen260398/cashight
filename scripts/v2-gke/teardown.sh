@@ -51,7 +51,7 @@ if gcloud container clusters get-credentials "$cluster" --location "$location" -
   --dns-endpoint >/dev/null 2>&1 && kubectl get --raw /readyz >/dev/null 2>&1; then
   log "Deleting the Gateway, routes and Service (GKE deletes the load balancer and NEGs)"
   kubectl delete -n cashight --all --ignore-not-found --wait=true --timeout=10m \
-    gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,healthcheckpolicies.networking.gke.io,services
+    gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,gcpgatewaypolicies.networking.gke.io,healthcheckpolicies.networking.gke.io,services
 else
   log "No reachable cluster; skipping the in-cluster cleanup"
 fi

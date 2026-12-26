@@ -374,6 +374,15 @@ run "api_certificate" {
     condition     = google_compute_global_address.api.name == "cashight-v2-gke-api"
     error_message = "the Gateway's static IP"
   }
+
+  assert {
+    condition = (
+      google_compute_ssl_policy.api.name == "cashight-v2-gke-api" &&
+      google_compute_ssl_policy.api.min_tls_version == "TLS_1_2" &&
+      google_compute_ssl_policy.api.profile == "RESTRICTED"
+    )
+    error_message = "the API accepts TLS 1.2 or newer only"
+  }
 }
 
 # ── Cross-cloud API role ─────────────────────────────────────────────────────
@@ -809,7 +818,7 @@ run "ci_rbac" {
       },
       {
         groups    = toset(["networking.gke.io"])
-        resources = toset(["healthcheckpolicies"])
+        resources = toset(["gcpgatewaypolicies", "healthcheckpolicies"])
         verbs     = toset(["get", "list", "watch", "create", "update", "patch", "delete"])
       },
     ]

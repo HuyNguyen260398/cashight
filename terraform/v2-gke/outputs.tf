@@ -38,6 +38,11 @@ output "certificate_map_name" {
   value       = google_certificate_manager_certificate_map.api.name
 }
 
+output "ssl_policy_name" {
+  description = "TLS policy the Gateway uses (GCPGatewayPolicy)."
+  value       = google_compute_ssl_policy.api.name
+}
+
 output "artifact_repository" {
   description = "Docker repository path for the backend image."
   value       = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.cashight.repository_id}"
