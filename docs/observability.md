@@ -1,5 +1,7 @@
 # Observability (Cashight v2 on EKS)
 
+> **Retired on 2026-12-26.** The Grafana dashboard, alerts, uptime check and Slack contact point were deleted, along with the stored Grafana and Slack values. Production is the GKE stack ([`v2-gke.md`](v2-gke.md)), whose resources are named `cashight-v2-gke` and `cashight-gcp`. This guide is kept for reference and describes the stack as it was. To bring it back, follow [Rebuilding v2](v2-resources.md#rebuilding-v2) first.
+
 Runbook for the telemetry described in
 [the observability design](superpowers/specs/2026-10-18-eks-observability-design.md).
 The goal is narrow: **a Slack message when Cashight v2 stops working, and enough

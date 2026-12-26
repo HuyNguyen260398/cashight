@@ -1,5 +1,7 @@
 # EKS platform (v2 test environment)
 
+> **Retired on 2026-12-26.** The AWS resources this platform needs were deleted, along with its GitHub connection and Argo CD admin group, and its release workflow was removed. Only the account-wide monthly budget (`terraform/platform-base`) is still live, so never destroy that root. Production is the GKE stack ([`v2-gke.md`](v2-gke.md)), whose resources are named `cashight-v2-gke` and `cashight-gcp`. This guide is kept for reference and describes the stack as it was. To bring it back, follow [Rebuilding v2](v2-resources.md#rebuilding-v2) first.
+
 The v2 platform is a **repeatable, on-demand test environment**: an EKS cluster you create for a test day and destroy the same day. It runs managed Argo CD, which reconciles `deploy/platform/` (and later `deploy/workloads/`) from the `cashight-v2` branch of this repository through AWS CodeConnections. The v1 serverless stack is not touched by anything here.
 
 Background and decisions: [`docs/superpowers/specs/2026-11-05-eks-plan-4-open-points.md`](superpowers/specs/2026-11-05-eks-plan-4-open-points.md).

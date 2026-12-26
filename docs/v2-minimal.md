@@ -1,5 +1,7 @@
 # v2 minimal (always-on, Fargate only)
 
+> **Retired on 2026-12-26.** The AWS resources this stack runs on were deleted, and its release workflow was removed. Production still uses the release scripts in `scripts/v2-minimal/`, so keep them. Production is the GKE stack ([`v2-gke.md`](v2-gke.md)), whose resources are named `cashight-v2-gke` and `cashight-gcp`. This guide is kept for reference and describes the stack as it was. To bring it back, follow [Rebuilding v2](v2-resources.md#rebuilding-v2) first.
+
 **v2 minimal** runs the v2 app (`cashight-v2.nghuy.link`, API `api.cashight-v2.nghuy.link`) **all the time**, at the lowest cost at which it still works, with no EC2 to manage. It is the second variant of the v2 infrastructure; the full platform ([`platform.md`](platform.md)) stays as it is for test days. **Only one of the two exists at a time.**
 
 Design: [`docs/superpowers/specs/2026-11-08-cashight-v2-minimal-design.md`](superpowers/specs/2026-11-08-cashight-v2-minimal-design.md). Plan: [`docs/superpowers/plans/2026-11-09-cashight-v2-minimal.md`](superpowers/plans/2026-11-09-cashight-v2-minimal.md).

@@ -32,7 +32,7 @@ Terraform roots:
 | `terraform/v2-gke-data` | Upload and export buckets, queues, billing dataset | Yes |
 | `terraform/v2-workers` | Parser Lambdas | Yes |
 | `terraform/` | v1, retired; an apply recreates it | No |
-| `terraform/v2`, `v2-minimal`, `platform`, `platform-base` | EKS test environments | On test days only |
+| `terraform/v2`, `v2-minimal`, `platform`, `platform-base` | EKS test environments, retired 2026-12-26 | No (only the account budget in `platform-base`) |
 
 ### 2) Entry Points
 
