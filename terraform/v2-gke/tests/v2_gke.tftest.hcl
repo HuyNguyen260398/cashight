@@ -1260,7 +1260,7 @@ run "gke_alerts" {
       "memory-high"    = "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\",memory_type=\"non-evictable\"}) > 0.85 | 600s"
       "api-5xx"        = "sum(increase(loadbalancing_googleapis_com:https_request_count{response_code_class=\"500\"}[10m])) > 2.5 | 0s"
     }
-    error_message = "3 restarts in 15 minutes, 85% memory for 10 minutes, 3 5xx in 10 minutes"
+    error_message = "3 restarts in 15 minutes, 85% memory for 10 minutes, about 3 5xx in 10 minutes"
   }
 }
 

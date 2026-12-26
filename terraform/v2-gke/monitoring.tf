@@ -123,9 +123,12 @@ locals {
       duration  = "600s"
       first     = "Run `kubectl -n cashight top pods`. The limit is in deploy/cashight/overlays/v2-gke/deployment.yaml; a pod that reaches it is killed and restarted."
     }
-    # A count, not a ratio: the uptime probes would dilute a ratio.
+    # A count, not a ratio: the uptime probes would dilute a ratio. Google
+    # samples this metric, and a small burst reads as 0 or 8 (measured on 4xx,
+    # 2026-12-26): one error may alert and a few may be missed. A sustained
+    # failure always shows.
     "api-5xx" = {
-      condition = "The load balancer answered 3 or more 5xx in 10 minutes"
+      condition = "The load balancer answered about 3 or more 5xx in 10 minutes (sampled)"
       query     = "sum(increase(loadbalancing_googleapis_com:https_request_count{response_code_class=\"500\"}[10m])) > 2.5"
       duration  = "0s"
       first     = "Read the load balancer log (`resource.type=\"http_load_balancer\"`, `jsonPayload.statusDetails`), then the API pods' logs."

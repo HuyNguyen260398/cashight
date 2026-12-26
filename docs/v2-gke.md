@@ -291,13 +291,13 @@ Design: [`2026-12-26-gke-grafana-dashboard-design.md`](./superpowers/specs/2026-
 | Google access | `terraform/v2-gke/grafana_reader.tf` | Service account `cashight-grafana-reader`, Monitoring Viewer only. Its key exists only in the Grafana data source |
 | Alerts | `terraform/v2-gke/monitoring.tf` | Google alert policies, emailed to `alert_email` like the API-down alert (§9), so they work without Grafana |
 
-Request and latency figures include the uptime probes. The AWS parse workers are not covered.
+Request and latency figures cover everything the load balancer answers: the API, the uptime probes, and internet scanners hitting the redirect or unknown hosts, which can far outnumber API requests. The AWS parse workers are not covered.
 
 ### First-time setup
 
 After the PR is merged, with both clouds' credentials (top of this guide):
 
-1. Apply the Google side: `bash scripts/v2-gke/apply.sh`. Expect five creates: the service account, its role and three alert policies.
+1. Preview the Google side: `terraform -chdir=terraform/v2-gke plan`. Expect five creates: the service account, its role and three alert policies. An in-place cluster change on `enable_metrics` may also appear, because Autopilot keeps that setting on; the monitoring update of 2026-12-11 took over 10 minutes and restarted both API pods, with `/health` answering throughout. Stop on anything else. Then run `bash scripts/v2-gke/apply.sh`, which plans again and applies **without asking**.
 2. Open the Grafana Cloud stack, or create a free one in Singapore. Under *Administration → Users and access → Service accounts*, create an account with role Admin and a token. Copy `terraform/v2-gke-grafana/terraform.tfvars.example` to `terraform.tfvars` (gitignored) and fill in the URL and token.
 3. Create the Google key:
 
@@ -325,7 +325,9 @@ After the PR is merged, with both clouds' credentials (top of this guide):
 |---|---|---|
 | `cashight-gcp-pod-restarting` | A pod restarts 3 or more times in 15 minutes | `kubectl -n cashight describe pod <pod>`, then `kubectl -n cashight logs <pod> --previous` |
 | `cashight-gcp-memory-high` | A pod is above 85% of its memory limit for 10 minutes | `kubectl -n cashight top pods`; the limit is in `deploy/cashight/overlays/v2-gke/deployment.yaml` |
-| `cashight-gcp-api-5xx` | The load balancer answers 3 or more 5xx in 10 minutes | The load balancer log (§8), then the API pods' logs |
+| `cashight-gcp-api-5xx` | The load balancer answers about 3 or more 5xx in 10 minutes (sampled) | The load balancer log (§8), then the API pods' logs |
+
+Google samples the load balancer metric, so small counts are estimates: in 14 days of 4xx, a burst of 1–5 requests read as 0 or 8. One 5xx may send an email and a few may be missed; a sustained failure still alerts. The load balancer log (§8) has every request.
 
 ### Rotating the Google key
 

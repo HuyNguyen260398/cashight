@@ -1,6 +1,6 @@
 # GKE monitoring with Grafana Cloud: design
 
-Status: draft, waiting for the owner's approval.
+Status: approved by the owner, 2026-12-26.
 
 ## Intent
 
@@ -83,6 +83,7 @@ Added to `terraform/v2-gke/monitoring.tf`, using the existing email channel and 
 
 - **Why Google and not Grafana:** the email channel already works, and alerts keep working if Grafana or its key fails.
 - Google plans to charge for alerting from September 2027 at the earliest ($0.35 per metric reference per month, about $1 for these three, plus a small read charge). Review then; Grafana-side alerts are the fallback.
+- The load balancer metric is sampled, so small 5xx counts are estimates: one error may alert and a few may be missed (found in review, 2026-12-26). An exact count needs the load balancer logs.
 - 5xx uses a count, not a percentage, because steady uptime probes would dilute a percentage.
 
 ## Acceptance

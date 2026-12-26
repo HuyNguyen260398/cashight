@@ -157,7 +157,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "count(count by (pod_name) (kubernetes_io:container_uptime{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\"}))",
+            "expr": "count(count by (pod_name) (kubernetes_io:container_uptime{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\"})) or vector(0)",
             "step": "$__interval"
           }
         }
@@ -235,7 +235,7 @@
       "id": 4,
       "type": "stat",
       "title": "5xx, 24 h",
-      "description": "5xx answers from the load balancer.",
+      "description": "5xx answers from the load balancer, estimated: Google samples this metric, so a few errors can be missed or read as 8. The load balancer log has every one.",
       "datasource": {
         "type": "stackdriver",
         "uid": "${gcm}"
@@ -425,7 +425,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Requests by status class",
-      "description": "Requests per 5 minutes at the load balancer, uptime probes included. Class 0 means no response was sent.",
+      "description": "Requests per 5 minutes at the load balancer, estimated from a sample. Includes uptime probes and internet scanners hitting the redirect and unknown hosts, which can far outnumber API requests. Class 0 means no response was sent.",
       "datasource": {
         "type": "stackdriver",
         "uid": "${gcm}"
@@ -476,7 +476,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Load balancer latency p95",
-      "description": "95th percentile over 5 minutes, uptime probes included.",
+      "description": "95th percentile over 5 minutes for everything the load balancer answers, uptime probes and scanners included.",
       "datasource": {
         "type": "stackdriver",
         "uid": "${gcm}"

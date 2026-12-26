@@ -78,7 +78,8 @@ run "dashboard_panels" {
       if p.type == "stat"
       } == {
       "API up (regions of 6)" = "sum(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource=\"uptime_url\"})"
-      "Pods running"          = "count(count by (pod_name) (kubernetes_io:container_uptime{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\"}))"
+      # No pods means no series: without the 0 the tile keeps its last value.
+      "Pods running" = "count(count by (pod_name) (kubernetes_io:container_uptime{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\"})) or vector(0)"
       # One total: pods replaced by a release keep reporting for a day.
       "Restarts, 24 h" = "sum(increase(kubernetes_io:container_restart_count{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\"}[1d]))"
       # No 5xx means no series, which must read 0 and not "No data".

@@ -141,7 +141,7 @@ Expected: FAIL.
 | Panel | Query |
 |---|---|
 | API up (regions of 6) | `sum(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource="uptime_url"})` |
-| Pods running | `count(count by (pod_name) (kubernetes_io:container_uptime{S}))` |
+| Pods running | `count(count by (pod_name) (kubernetes_io:container_uptime{S})) or vector(0)` |
 | Restarts, 24 h | `sum(increase(kubernetes_io:container_restart_count{S}[1d]))` |
 | 5xx, 24 h | `sum(increase(loadbalancing_googleapis_com:https_request_count{response_code_class="500"}[1d])) or vector(0)` |
 | CPU vs limit | `max by (pod_name) (kubernetes_io:container_cpu_limit_utilization{S})` |
@@ -192,7 +192,7 @@ Task "Production (GKE): Grafana dashboard", command `terraform -chdir=terraform/
 
 - [ ] **Step 1: Apply the Google side**
 
-Run: `bash scripts/v2-gke/apply.sh`
+Run: `terraform -chdir=terraform/v2-gke plan`, then `bash scripts/v2-gke/apply.sh`, which applies without asking.
 Expected in the plan: 5 creates (service account, role, three alert policies). One in-place cluster change on `enable_metrics` may also appear: Autopilot ignored that setting on 2026-12-11 and keeps it `true`. Anything else, stop.
 
 - [ ] **Step 2: Prepare Grafana**
