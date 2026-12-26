@@ -169,7 +169,7 @@ Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-
 
 **Free-tier credit.** The $74.40/month credit covers the management fee of exactly one zonal or Autopilot cluster per billing account. If any other cluster runs on the same billing account, the cluster fee for `cashight-v2-gke` is billed in full (+$73/month). Confirm in Billing, Reports that the credit is applied to `cashight-v2-gke` before relying on the $0 line. Confirmed 2026-12-15: with only promotional credits switched off, the "Autopilot Kubernetes Clusters" SKU nets to ₫0.
 
-**Prometheus metrics (found 2026-12-11).** The Dec 1–10 Billing Report showed Cloud Monitoring at ₫97,383 (≈ $3.77), almost all of it "Prometheus Samples Ingested". The source is GKE Autopilot's default monitoring packages, which Managed Service for Prometheus bills per sample. The run rate was about $0.70 a day (≈ $21/month), which is about 40 % of the $55 budget. `terraform/v2-gke/cluster.tf` now sets `monitoring_config` to `SYSTEM_COMPONENTS` only and turns off the Dataplane V2 observability metrics. The trade-off is that the GKE console's pod, workload and container metrics are gone. Neither the uptime check nor the API-down alert depends on them. The same report also showed Network Intelligence Center resource-hour SKUs at ₫59,701 (≈ $2.30) for Dec 1–10; the run-rate review (2026-12-15) found them, and the Private Service Connect endpoint, fully offset by non-promotional credits, so they cost nothing.
+**Prometheus metrics (found 2026-12-11).** The Dec 1–10 Billing Report showed Cloud Monitoring at ₫97,383 (≈ $3.77), almost all of it "Prometheus Samples Ingested". The source is GKE Autopilot's default monitoring packages, which Managed Service for Prometheus bills per sample. The run rate was about $0.70 a day (≈ $21/month), which is about 40 % of the $55 budget. `terraform/v2-gke/cluster.tf` now sets `monitoring_config` to `SYSTEM_COMPONENTS` only and turns off the Dataplane V2 observability metrics. The trade-off is that the paid kube-state, kubelet and cAdvisor packages are gone. The free `kubernetes.io/*` system metrics (pod CPU, memory, restarts and network, and node usage) are still collected, and the Grafana dashboard reads them ([§16](#16-monitoring)). Neither the uptime check nor the API-down alert depends on them. The same report also showed Network Intelligence Center resource-hour SKUs at ₫59,701 (≈ $2.30) for Dec 1–10; the run-rate review (2026-12-15) found them, and the Private Service Connect endpoint, fully offset by non-promotional credits, so they cost nothing.
 
 **Run-rate review (2026-12-15).** Billing Reports for project `cashight`, Dec 12–14 (the first full days after the Prometheus trim), grouped by SKU, with promotional credits (the welcome credit) switched off so the figures are what is paid once that credit is gone. Billing data lagged by a few hours (about 70 of 72 hours present), so each line is projected per hour x 730 h. The Google run rate is **≈ $40.77/month**, under the $45 stop line: **two API replicas stay**. Both formerly unverified IP lines are 0 (neither SKU appears on the bill). The uptime check is not billed (25,918 checks, ₫0). Gross of every credit the stack would cost about $132/month; the free-tier credits on the cluster fee, the Private Service Connect endpoint and Network Intelligence Center make up the difference, so a second cluster on the billing account would add the $73 cluster fee back. AWS (Cost Explorer, tag `Environment` = `v2-gke`, `v2-gke-data` or `v2-workers`, same days) is about $0.0001 for the three days.
 
@@ -280,3 +280,64 @@ In Billing Reports, select December 7–13 inclusive by usage date, all projects
 ### Rollback
 
 Set the GitHub repository variable `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER` to `false`, then dispatch [v2 GKE Release](../.github/workflows/v2-gke-release.yaml) on `main`. Wait for the frontend job to finish because the flag is compiled into the web app. Sign in with native Cognito, reload the GCP route and confirm it reports the feature is disabled. Verify the AWS dashboard still loads. This hides the dashboard only. The API authorization checks, billing export and stored data remain in place.
+
+## 16. Monitoring
+
+Design: [`2026-12-26-gke-grafana-dashboard-design.md`](./superpowers/specs/2026-12-26-gke-grafana-dashboard-design.md). It adds $0/month: Google already collects these metrics for free, and Grafana Cloud Free only reads them. There is no Prometheus server or collector.
+
+| Part | Where | Notes |
+|---|---|---|
+| Dashboard "Cashight GKE" | `terraform/v2-gke-grafana` | Ten panels. Edit `dashboards/cashight-gke.json` through a PR; the next apply overwrites changes saved in the browser |
+| Google access | `terraform/v2-gke/grafana_reader.tf` | Service account `cashight-grafana-reader`, Monitoring Viewer only. Its key exists only in the Grafana data source |
+| Alerts | `terraform/v2-gke/monitoring.tf` | Google alert policies, emailed to `alert_email` like the API-down alert (§9), so they work without Grafana |
+
+Request and latency figures cover everything the load balancer answers: the API, the uptime probes, and internet scanners hitting the redirect or unknown hosts, which can far outnumber API requests. The AWS parse workers are not covered.
+
+### First-time setup
+
+After the PR is merged, with both clouds' credentials (top of this guide):
+
+1. Preview the Google side: `terraform -chdir=terraform/v2-gke plan`. Expect five creates: the service account, its role and three alert policies. An in-place cluster change on `enable_metrics` may also appear, because Autopilot keeps that setting on; the monitoring update of 2026-12-11 took over 10 minutes and restarted both API pods, with `/health` answering throughout. Stop on anything else. Then run `bash scripts/v2-gke/apply.sh`, which plans again and applies **without asking**.
+2. Open the Grafana Cloud stack, or create a free one in Singapore. Under *Administration → Users and access → Service accounts*, create an account with role Admin and a token. Copy `terraform/v2-gke-grafana/terraform.tfvars.example` to `terraform.tfvars` (gitignored) and fill in the URL and token.
+3. Create the Google key:
+
+   ```bash
+   KEY_DIR=$(mktemp -d)
+   gcloud iam service-accounts keys create "$KEY_DIR/key.json" --project cashight \
+     --iam-account "$(terraform -chdir=terraform/v2-gke output -raw grafana_reader_email)"
+   echo "$KEY_DIR/key.json"
+   ```
+
+4. In Grafana, add a **Google Cloud Monitoring** data source. Name it exactly `Google Cloud Monitoring`, choose **Google JWT File**, upload the key, then **Save & test**. Then delete the local copy: `rm -r "$KEY_DIR"`.
+5. Apply the dashboard:
+
+   ```bash
+   terraform -chdir=terraform/v2-gke-grafana init
+   terraform -chdir=terraform/v2-gke-grafana apply
+   ```
+
+   Expect two creates. Every panel shows data; "5xx, 24 h" shows 0 when there were none.
+6. Test one email: in the Google Cloud console, change the policy `cashight-gcp-memory-high` to `> 0.05` with no retest window. When the email arrives, run `bash scripts/v2-gke/apply.sh` again to restore it.
+
+### Alerts and first checks
+
+| Policy | Fires when | Check first |
+|---|---|---|
+| `cashight-gcp-pod-restarting` | A pod restarts 3 or more times in 15 minutes | `kubectl -n cashight describe pod <pod>`, then `kubectl -n cashight logs <pod> --previous` |
+| `cashight-gcp-memory-high` | A pod is above 85% of its memory limit for 10 minutes | `kubectl -n cashight top pods`; the limit is in `deploy/cashight/overlays/v2-gke/deployment.yaml` |
+| `cashight-gcp-api-5xx` | The load balancer answers about 3 or more 5xx in 10 minutes (sampled) | The load balancer log (§8), then the API pods' logs |
+
+Google samples the load balancer metric, so small counts are estimates: in 14 days of 4xx, a burst of 1–5 requests read as 0 or 8. One 5xx may send an email and a few may be missed; a sustained failure still alerts. The load balancer log (§8) has every request.
+
+### Rotating the Google key
+
+1. Create a new key (step 3 above).
+2. Upload it in the data source, then **Save & test** and delete the local copy.
+3. List the keys with `gcloud iam service-accounts keys list --managed-by=user --project cashight --iam-account <email>` and delete the old one with `gcloud iam service-accounts keys delete <key id>` and the same options, without `--managed-by`.
+
+If a key leaks, delete it first; only the dashboard stops.
+
+### Cost watch
+
+- Google bills Monitoring API reads above 1M time series a month ($0.50 per million). The dashboard refreshes every 5 minutes for that reason. Check Billing Reports a week after setup.
+- Google plans to bill alerting from September 2027 at the earliest: $0.35 a month per metric reference, about $1 for these three, plus a small read charge. Review them then; Grafana-side alerts are the fallback.

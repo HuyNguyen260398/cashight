@@ -101,3 +101,66 @@ resource "google_monitoring_alert_policy" "api_down" {
   notification_channels = [google_monitoring_notification_channel.email[0].id]
 }
 
+
+# Early warnings, on the same email channel as api_down (docs/v2-gke.md §16).
+# They read metrics Google already collects for free. In Google rather than in
+# Grafana, so they still work if Grafana or its key does not. Counts are
+# written "> 2.5" because increase() extrapolates and can return a fraction
+# just under 3.
+locals {
+  gke_pods = "cluster_name=\"${google_container_cluster.this.name}\",namespace_name=\"cashight\""
+
+  gke_alerts = {
+    "pod-restarting" = {
+      condition = "A cashight pod restarted 3 or more times in 15 minutes"
+      query     = "max by (pod_name) (increase(kubernetes_io:container_restart_count{${local.gke_pods}}[15m])) > 2.5"
+      duration  = "0s"
+      first     = "Run `kubectl -n cashight describe pod <pod>` for the last state and exit code, then `kubectl -n cashight logs <pod> --previous`."
+    }
+    "memory-high" = {
+      condition = "A cashight pod is above 85% of its memory limit for 10 minutes"
+      query     = "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{${local.gke_pods},memory_type=\"non-evictable\"}) > 0.85"
+      duration  = "600s"
+      first     = "Run `kubectl -n cashight top pods`. The limit is in deploy/cashight/overlays/v2-gke/deployment.yaml; a pod that reaches it is killed and restarted."
+    }
+    # A count, not a ratio: the uptime probes would dilute a ratio. Google
+    # samples this metric, and a small burst reads as 0 or 8 (measured on 4xx,
+    # 2026-12-26): one error may alert and a few may be missed. A sustained
+    # failure always shows.
+    "api-5xx" = {
+      condition = "The load balancer answered about 3 or more 5xx in 10 minutes (sampled)"
+      query     = "sum(increase(loadbalancing_googleapis_com:https_request_count{response_code_class=\"500\"}[10m])) > 2.5"
+      duration  = "0s"
+      first     = "Read the load balancer log (`resource.type=\"http_load_balancer\"`, `jsonPayload.statusDetails`), then the API pods' logs."
+    }
+  }
+}
+
+resource "google_monitoring_alert_policy" "gke" {
+  for_each = local.api_down_alert ? local.gke_alerts : {}
+
+  display_name = "cashight-gcp-${each.key}"
+  combiner     = "OR"
+  enabled      = true
+
+  conditions {
+    display_name = each.value.condition
+
+    condition_prometheus_query_language {
+      query               = each.value.query
+      duration            = each.value.duration
+      evaluation_interval = "60s"
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "${each.value.condition}. ${each.value.first} Runbook: docs/v2-gke.md, section 16."
+  }
+
+  notification_channels = [google_monitoring_notification_channel.email[0].id]
+}
