@@ -317,7 +317,13 @@ After the PR is merged, with both clouds' credentials (top of this guide):
    ```
 
    Expect two creates. Every panel shows data; "5xx, 24 h" shows 0 when there were none.
-6. Test one email: in the Google Cloud console, change the policy `cashight-gcp-memory-high` to `> 0.05` with no retest window. When the email arrives, run `bash scripts/v2-gke/apply.sh` again to restore it.
+6. Test one email. In the Google Cloud console, open *Monitoring → Alerting*, edit the policy `cashight-gcp-memory-high` and select its condition:
+   - Change the end of the query from `> 0.85` to `> 0.05`.
+   - Click **Next**. **Retest window** is on this page, after the query; set it to the shortest option. Leave **Evaluation interval** at 1 minute, then save.
+   - When the email arrives, set the query back to `> 0.85` and **Retest window** back to **10 min** by hand. `apply.sh` would restore them too, but it also retries the `enable_metrics` cluster change (step 1).
+   - Check that `terraform -chdir=terraform/v2-gke plan` no longer lists the alert policy.
+
+Done on 2026-12-26: all ten panels showed data, a second plan of the dashboard root showed no changes, and the test email arrived. The policy was restored and checked against the plan.
 
 ### Alerts and first checks
 
@@ -339,5 +345,5 @@ If a key leaks, delete it first; only the dashboard stops.
 
 ### Cost watch
 
-- Google bills Monitoring API reads above 1M time series a month ($0.50 per million). The dashboard refreshes every 5 minutes for that reason. Check Billing Reports a week after setup.
+- Google bills Monitoring API reads above 1M time series a month ($0.50 per million). The dashboard refreshes every 5 minutes for that reason. Check Billing Reports a week after setup (due about 2027-01-02).
 - Google plans to bill alerting from September 2027 at the earliest: $0.35 a month per metric reference, about $1 for these three, plus a small read charge. Review them then; Grafana-side alerts are the fallback.
