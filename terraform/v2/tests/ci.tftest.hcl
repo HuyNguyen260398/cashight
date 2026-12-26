@@ -95,13 +95,31 @@ run "ecr_is_immutable_and_scanned" {
   }
 }
 
+run "ci_role_is_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_iam_role.github_ci) == 0 && length(aws_iam_role_policy.github_ci) == 0
+    error_message = "no v2 release role unless github_ci_enabled is set"
+  }
+
+  assert {
+    condition     = output.github_ci_role_arn == null
+    error_message = "the role output is null while the role is off"
+  }
+}
+
 # Policy documents are mocked, so the trust subject is asserted on the local
 # the trust policy's only :sub condition reads.
 run "ci_role_trusts_only_cashight_v2" {
   command = plan
 
+  variables {
+    github_ci_enabled = true
+  }
+
   assert {
-    condition     = aws_iam_role.github_ci.name == "cashight-v2-github-ci"
+    condition     = aws_iam_role.github_ci[0].name == "cashight-v2-github-ci"
     error_message = "role name"
   }
 

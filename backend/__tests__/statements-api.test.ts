@@ -299,6 +299,20 @@ describe('DELETE /statements/{statementId}', () => {
   let deps: StatementsApiDependencies;
   beforeEach(() => { vi.clearAllMocks(); deps = makeDeps(); });
 
+  it('needs the write scope: a read-only token deletes nothing', async () => {
+    const handler = createStatementsApiHandler(deps);
+    const res = await handler(makeDetailEvent('2026-05-5678', 'DELETE', { scope: 'cashight/read' }));
+    expect(res.statusCode).toBe(403);
+    expect(deps.deleteStatementObject).not.toHaveBeenCalled();
+    expect(deps.deleteStatementMetadata).not.toHaveBeenCalled();
+  });
+
+  it('still lets a read-only token read the statement', async () => {
+    const handler = createStatementsApiHandler(deps);
+    const res = await handler(makeDetailEvent('2026-05-5678', 'GET', { scope: 'cashight/read' }));
+    expect(res.statusCode).toBe(200);
+  });
+
   it('deletes S3 object before metadata (order matters for idempotency)', async () => {
     const calls: string[] = [];
     const handler = createStatementsApiHandler(
