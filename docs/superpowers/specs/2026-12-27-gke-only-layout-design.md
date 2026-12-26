@@ -1,6 +1,6 @@
 # GKE-only repository layout: design
 
-Status: waiting for the owner's approval, 2026-12-27.
+Status: approved by the owner, 2026-12-27.
 
 ## Intent
 
