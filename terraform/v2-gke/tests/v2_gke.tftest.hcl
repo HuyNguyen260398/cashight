@@ -776,6 +776,32 @@ run "ci_service_account_bindings" {
   }
 }
 
+run "nodes_have_least_privilege" {
+  command = plan
+
+  assert {
+    condition = (
+      google_project_iam_member.node_default.role == "roles/container.defaultNodeServiceAccount" &&
+      google_artifact_registry_repository_iam_member.node_reader.role == "roles/artifactregistry.reader" &&
+      google_artifact_registry_repository_iam_member.node_reader.repository == "projects/cashight/locations/asia-southeast1/repositories/cashight"
+    )
+    error_message = "nodes write logs and metrics and read this stack's image repository, nothing else"
+  }
+
+  assert {
+    condition     = google_project_iam_member_remove.node_editor.role == "roles/editor"
+    error_message = "the default Compute Engine service account does not keep Editor"
+  }
+
+  assert {
+    condition = alltrue([
+      for m in [google_project_iam_member.node_default.member, google_artifact_registry_repository_iam_member.node_reader.member, google_project_iam_member_remove.node_editor.member] :
+      m == "serviceAccount:407242879910-compute@developer.gserviceaccount.com"
+    ])
+    error_message = "all three name the default Compute Engine service account"
+  }
+}
+
 # ── CI identity: Kubernetes (Task 5) ─────────────────────────────────────────
 
 run "namespace_and_defaults" {
