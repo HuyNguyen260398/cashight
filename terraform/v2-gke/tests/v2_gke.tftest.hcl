@@ -1135,7 +1135,7 @@ run "no_alert_before_go_live" {
   }
 
   assert {
-    condition     = length(google_monitoring_notification_channel.email) == 0 && length(google_monitoring_alert_policy.api_down) == 0
+    condition     = length(google_monitoring_notification_channel.email) == 0 && length(google_monitoring_alert_policy.api_down) == 0 && length(google_monitoring_alert_policy.gke) == 0
     error_message = "no alert while there is no uptime check (dns_live false)"
   }
 }
@@ -1148,7 +1148,7 @@ run "no_alert_without_an_address" {
   }
 
   assert {
-    condition     = length(google_monitoring_notification_channel.email) == 0 && length(google_monitoring_alert_policy.api_down) == 0
+    condition     = length(google_monitoring_notification_channel.email) == 0 && length(google_monitoring_alert_policy.api_down) == 0 && length(google_monitoring_alert_policy.gke) == 0
     error_message = "no alert without alert_email"
   }
 }
@@ -1212,6 +1212,55 @@ run "api_down_alert" {
       one(one(google_monitoring_alert_policy.api_down[0].conditions[0].condition_threshold).aggregations).cross_series_reducer == "REDUCE_COUNT_FALSE"
     )
     error_message = "fires when more than one checker region fails for a minute (one region's blip does not page)"
+  }
+}
+
+# ── Grafana reader and GKE alerts (docs/v2-gke.md §16) ───────────────────────
+
+run "grafana_reader_is_read_only" {
+  command = plan
+
+  assert {
+    condition = (
+      google_service_account.grafana_reader.account_id == "cashight-grafana-reader" &&
+      google_project_iam_member.grafana_reader.role == "roles/monitoring.viewer"
+    )
+    error_message = "Grafana reads metrics through its own account, with Monitoring Viewer only"
+  }
+}
+
+run "gke_alerts" {
+  command = plan
+
+  variables {
+    dns_live    = true
+    alert_email = "owner@example.com"
+  }
+
+  assert {
+    condition     = toset(keys(google_monitoring_alert_policy.gke)) == toset(["pod-restarting", "memory-high", "api-5xx"])
+    error_message = "exactly the three alerts of the design"
+  }
+
+  assert {
+    condition = alltrue([
+      for k, p in google_monitoring_alert_policy.gke :
+      one(p.notification_channels) == "projects/cashight/notificationChannels/111" &&
+      p.enabled == true && p.display_name == "cashight-gcp-${k}"
+    ])
+    error_message = "every alert is on and emails the existing channel"
+  }
+
+  assert {
+    condition = { for k, p in google_monitoring_alert_policy.gke : k => join(" | ", [
+      one(p.conditions[0].condition_prometheus_query_language).query,
+      one(p.conditions[0].condition_prometheus_query_language).duration,
+      ]) } == {
+      "pod-restarting" = "max by (pod_name) (increase(kubernetes_io:container_restart_count{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\"}[15m])) > 2.5 | 0s"
+      "memory-high"    = "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\",memory_type=\"non-evictable\"}) > 0.85 | 600s"
+      "api-5xx"        = "sum(increase(loadbalancing_googleapis_com:https_request_count{response_code_class=\"500\"}[10m])) > 2.5 | 0s"
+    }
+    error_message = "3 restarts in 15 minutes, 85% memory for 10 minutes, 3 5xx in 10 minutes"
   }
 }
 

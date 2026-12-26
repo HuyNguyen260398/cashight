@@ -128,3 +128,8 @@ output "shared_statements_bucket_name" {
   description = "v1's statements bucket, shared with this stack; check-overlay.sh compares STATEMENTS_BUCKET to it."
   value       = local.shared_statements_bucket_name
 }
+
+output "grafana_reader_email" {
+  description = "Google service account Grafana Cloud reads metrics as (docs/v2-gke.md section 16)."
+  value       = google_service_account.grafana_reader.email
+}
