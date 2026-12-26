@@ -43,7 +43,7 @@ Differences from the full platform: no node group, Argo CD, Argo Rollouts, KEDA,
 
 ## 2. One-time setup
 
-1. The persistent v2 root is applied ([`v2-resources.md`](v2-resources.md)), including the two v2-minimal grants on the CI role (`EksDescribeMinimal`, `DeployMinimalWorkers`): `terraform -chdir=terraform/v2 apply`.
+1. The persistent v2 root is applied ([`v2-resources.md`](v2-resources.md)), including the two v2-minimal grants on the CI role (`EksDescribeMinimal`, `DeployMinimalWorkers`): `terraform -chdir=terraform/v2 apply -var github_ci_enabled=true`. The role is off by default.
 2. Create `terraform/v2-minimal/terraform.tfvars` (gitignored) from `terraform.tfvars.example`, listing the IAM role(s) that get cluster-admin:
 
    ```hcl

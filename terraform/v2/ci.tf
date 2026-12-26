@@ -88,6 +88,8 @@ data "aws_iam_policy_document" "github_ci_trust" {
 }
 
 resource "aws_iam_role" "github_ci" {
+  count = var.github_ci_enabled ? 1 : 0
+
   name                 = "cashight-v2-github-ci"
   description          = "cashight-v2 CI: push backend images, deploy the v2 SPA."
   assume_role_policy   = data.aws_iam_policy_document.github_ci_trust.json
@@ -186,7 +188,9 @@ data "aws_iam_policy_document" "github_ci" {
 }
 
 resource "aws_iam_role_policy" "github_ci" {
+  count = var.github_ci_enabled ? 1 : 0
+
   name   = "cashight-v2-ci"
-  role   = aws_iam_role.github_ci.id
+  role   = aws_iam_role.github_ci[0].id
   policy = data.aws_iam_policy_document.github_ci.json
 }

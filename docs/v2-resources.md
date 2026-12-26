@@ -11,7 +11,7 @@ Decision record: [`docs/superpowers/specs/2026-11-05-eks-plan-4-open-points.md`]
 | Group | Resources |
 |---|---|
 | Data stores | Table `cashight-v2`; buckets `cashight-v2-{statements,uploads,cost-exports}-<account>`; queues `cashight-v2-parse` and `cashight-v2-invoice-parse` with their DLQs; the uploads → queues notifications |
-| Images and CI | ECR repository `cashight-backend` (immutable tags, scan on push); role `cashight-v2-github-ci`, trusted only for pushes to `cashight-v2` |
+| Images and CI | ECR repository `cashight-backend` (immutable tags, scan on push); role `cashight-v2-github-ci`, trusted only for pushes to `cashight-v2` and off by default (see [§2](#2-apply)) |
 | Edge | Certificates for `cashight-v2.nghuy.link` (us-east-1) and `api.cashight-v2.nghuy.link` (regional); bucket `cashight-v2-frontend-<account>`, its CloudFront distribution, and A/AAAA records |
 
 Settings mirror v1 (`terraform/data.tf`, `s3.tf`, `edge.tf`, `acm.tf`). The v2 buckets accept browser requests only from `https://cashight-v2.nghuy.link`.
@@ -33,6 +33,15 @@ terraform -chdir=terraform/v2 apply tfplan
 ```
 
 The first apply shows only additions. Certificate validation takes a few minutes, and the CloudFront distribution 5–15 minutes. Until the 4c SPA deploy, `https://cashight-v2.nghuy.link` answers 403 or 404 because the bucket is empty.
+
+### The CI role is off by default
+
+`github_ci_enabled` defaults to `false`: production releases with its own role (`terraform/v2-gke`), so the v2 role would only be an unused way in. While it is off, `github_ci_role_arn` is null and both v2 release workflows fail at their AWS sign-in. Turn it on before a v2 test day or v2 minimal, and off again afterwards by applying without the flag:
+
+```bash
+terraform -chdir=terraform/v2 plan -var github_ci_enabled=true -out=tfplan
+terraform -chdir=terraform/v2 apply tfplan
+```
 
 ## 3. Seed the authorization records
 

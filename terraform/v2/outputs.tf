@@ -109,6 +109,6 @@ output "ecr_repository_arn" {
 }
 
 output "github_ci_role_arn" {
-  description = "Role cashight-v2 CI assumes (GitHub OIDC)."
-  value       = aws_iam_role.github_ci.arn
+  description = "Role cashight-v2 CI assumes (GitHub OIDC); null while github_ci_enabled is false."
+  value       = one(aws_iam_role.github_ci[*].arn)
 }

@@ -84,7 +84,7 @@ The collector's init container reads three parameters under `/cashight/grafana-c
 
 ### Test day: one command
 
-Prerequisites: `terraform/v2` applied ([v2 resources](v2-resources.md)), `terraform/platform/terraform.tfvars` holding your current egress `/32`, the `cashight-v2` branch pushed, and the **v2 Release** workflow having pinned a real image digest in `deploy/cashight/overlays/v2/kustomization.yaml` (bring-up refuses the all-zero placeholder).
+Prerequisites: `terraform/v2` applied with `github_ci_enabled=true` ([v2 resources](v2-resources.md)), `terraform/platform/terraform.tfvars` holding your current egress `/32`, the `cashight-v2` branch pushed, and the **v2 Release** workflow having pinned a real image digest in `deploy/cashight/overlays/v2/kustomization.yaml` (bring-up refuses the all-zero placeholder).
 
 ```bash
 export AWS_REGION=ap-southeast-1
