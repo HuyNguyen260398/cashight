@@ -99,10 +99,12 @@ export function createStatementsApiHandler(deps: StatementsApiDependencies) {
       'unknown';
 
     try {
-      const { claims, authorization } = await authorizeRequest(event, 'cashight/read', {
-        getAuthorizedUser: deps.getAuthorizedUser,
-      });
       const method = getMethod(event);
+      const { claims, authorization } = await authorizeRequest(
+        event,
+        method === 'DELETE' ? 'cashight/write' : 'cashight/read',
+        { getAuthorizedUser: deps.getAuthorizedUser },
+      );
       const statementIdParam = getPathParam(event, 'statementId');
 
       if (!statementIdParam) {
