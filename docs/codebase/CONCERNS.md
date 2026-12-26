@@ -28,7 +28,7 @@ Reviewed 2026-12-25 against `main` and the production stack in [`docs/v2-gke.md`
 |------|----------------|----------|--------------------|-----|
 | PAN / PII leakage | A02 | `packages/domain/src/parsers/`, `packages/domain/src/summary-payload.ts` | PAN masked and VIB descriptions scrubbed in the parsers; only aggregates can go to Gemini, and summaries are off in production | New log lines and payloads rely on review |
 | Single-factor sign-in | A07 | `terraform/shared/identity.tf` (`mfa_configuration = "OFF"`) | One allowlisted email, enforced by the auth guard; PKCE; cost data needs a native Cognito session | MFA is off by the owner's choice, so a stolen Cognito password is enough to sign in |
-| No Content-Security-Policy | A05 | `docs/v2-gke.md` §9 | HSTS, `nosniff`, `X-Frame-Options: DENY` | An injected script would not be blocked by policy |
+| Content-Security-Policy allows inline scripts | A05 | `terraform/v2-gke/frontend.tf` | Scripts from other origins are blocked, and `connect-src` lists the only hosts the page may send data to | An injected inline script would run, but could not `fetch` data to another host |
 | No WAF; rate limiting is per pod | A05 | `backend/server/rate-limit.ts`, `backend/server/http-server.ts` | 100 requests/s per pod, 1 MB body limit | The limit is shared by all callers and applied before authentication, so a flood can lock out the owner |
 | Untrusted PDFs | A03 | `packages/domain/src/security/upload.ts`, parser workers | 5 MB limit, magic-byte check, checksum-pinned upload, parsing isolated in a Lambda | Relies on pdfjs handling hostile files |
 

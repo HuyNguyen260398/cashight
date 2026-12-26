@@ -92,6 +92,44 @@ data "aws_cloudfront_cache_policy" "optimized" {
   name = "Managed-CachingOptimized"
 }
 
+# ── Content-Security-Policy ──────────────────────────────────────────────────
+# v1's policy (terraform/edge.tf) with this stack's own hosts.
+#
+# script-src and style-src 'unsafe-inline': the static export emits inline
+# bootstrap scripts that change every build, and Cloudscape and Highcharts set
+# inline styles. Scripts from other origins are still blocked.
+# connect-src: the only hosts the page may send data to, so a token cannot go
+# anywhere else. The API; cognito-idp (OIDC discovery and keys); the hosted UI
+# (/oauth2/token); the uploads bucket (presigned PUT); the cost-exports bucket
+# (the CSV is fetched from a presigned GET).
+# frame-src: the hosted UI, for oidc-client-ts's silent sign-in iframe.
+
+locals {
+  hosted_ui_origin = "https://${data.terraform_remote_state.shared.outputs.cognito_domain}.auth.${var.aws_region}.amazoncognito.com"
+
+  csp = join("; ", [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    join(" ", [
+      "connect-src 'self'",
+      "https://${local.api_hostname}",
+      "https://cognito-idp.${var.aws_region}.amazonaws.com",
+      local.hosted_ui_origin,
+      "https://${local.data.uploads_bucket_name}.s3.${var.aws_region}.amazonaws.com",
+      "https://${local.data.cost_exports_bucket_name}.s3.${var.aws_region}.amazonaws.com",
+    ]),
+    "frame-src ${local.hosted_ui_origin}",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "upgrade-insecure-requests",
+  ])
+}
+
 resource "aws_cloudfront_response_headers_policy" "frontend" {
   name    = "cashight-gcp-frontend-security-headers"
   comment = "Security headers for the Cashight GKE stack SPA"
@@ -122,6 +160,11 @@ resource "aws_cloudfront_response_headers_policy" "frontend" {
     referrer_policy {
       referrer_policy = "strict-origin"
       override        = true
+    }
+
+    content_security_policy {
+      content_security_policy = local.csp
+      override                = true
     }
   }
 }

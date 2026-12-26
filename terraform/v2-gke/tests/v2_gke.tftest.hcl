@@ -87,6 +87,7 @@ override_data {
   values = {
     outputs = {
       cognito_user_pool_id   = "ap-southeast-1_TEST"
+      cognito_domain         = "cashight-test"
       statements_bucket_name = "cashight-statements"
       table_name             = "cashight"
       table_arn              = "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight"
@@ -550,6 +551,26 @@ run "frontend_security_headers" {
       aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].referrer_policy[0].referrer_policy == "strict-origin"
     )
     error_message = "HSTS with preload, DENY frames and a strict-origin referrer, as in terraform/v2/edge.tf"
+  }
+
+  # The whole policy: a missing host breaks sign-in, uploads or CSV exports,
+  # and an extra one is a place a token could be sent.
+  assert {
+    condition = aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].content_security_policy[0].content_security_policy == join("; ", [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data:",
+      "connect-src 'self' https://api.cashight.nghuy.link https://cognito-idp.ap-southeast-1.amazonaws.com https://cashight-test.auth.ap-southeast-1.amazoncognito.com https://cashight-gcp-uploads-111122223333.s3.ap-southeast-1.amazonaws.com https://cashight-gcp-cost-exports-111122223333.s3.ap-southeast-1.amazonaws.com",
+      "frame-src https://cashight-test.auth.ap-southeast-1.amazoncognito.com",
+      "frame-ancestors 'none'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "upgrade-insecure-requests",
+    ])
+    error_message = "the Content-Security-Policy is enforced and allows only this stack's own hosts"
   }
 }
 
