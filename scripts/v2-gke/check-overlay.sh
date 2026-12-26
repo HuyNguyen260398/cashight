@@ -73,6 +73,9 @@ expect "Gateway networking.gke.io/certmap" \
 expect "Gateway NamedAddress" \
   "$(yq -r '.spec.addresses[] | select(.type == "NamedAddress") | .value' "$OVERLAY/gateway.yaml")" \
   "$(out "$gke" static_ip_name)"
+expect "GCPGatewayPolicy sslPolicy" \
+  "$(yq -r '.spec.default.sslPolicy' "$OVERLAY/gcpgatewaypolicy.yaml")" \
+  "$(out "$gke" ssl_policy_name)"
 expect "HTTPRoute hostnames" \
   "$(yq -N -r '.spec.hostnames[]' "$OVERLAY/httproute.yaml" | sort -u)" \
   "$(out "$gke" api_hostname)"

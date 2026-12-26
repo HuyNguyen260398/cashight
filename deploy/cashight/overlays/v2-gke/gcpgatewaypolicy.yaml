@@ -1,0 +1,14 @@
+# TLS 1.2 or newer for the API. Without a policy the load balancer also
+# accepts TLS 1.0 and 1.1.
+apiVersion: networking.gke.io/v1
+kind: GCPGatewayPolicy
+metadata:
+  name: cashight
+spec:
+  default:
+    # terraform -chdir=terraform/v2-gke output -raw ssl_policy_name
+    sslPolicy: cashight-v2-gke-api
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: cashight

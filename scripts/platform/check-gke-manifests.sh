@@ -2,7 +2,7 @@
 # Guards deploy/cashight/overlays/v2-gke (the GKE Autopilot API,
 # docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md) before it
 # reaches the cluster:
-#   - schema (kubeconform, with the Gateway API and GKE HealthCheckPolicy CRD
+#   - schema (kubeconform, with the Gateway API and GKE policy CRD
 #     schemas from the CRDs-catalog, pinned by commit);
 #   - exactly the kinds CI's namespace-scoped RBAC can apply
 #     (terraform/v2-gke/kubernetes.tf), and nothing from EKS;
@@ -71,8 +71,8 @@ check() {
 
 # Every kind here must be one `kubectl auth can-i --as=<CI SA>` answers yes
 # for in namespace cashight (Task 5): ClusterRole edit plus cashight-ci-gateway.
-check "kinds are exactly ServiceAccount, ConfigMap, Deployment, PodDisruptionBudget, Service, Gateway, HTTPRoute x2, HealthCheckPolicy" \
-  '(map(.kind) | sort) == ["ConfigMap", "Deployment", "Gateway", "HTTPRoute", "HTTPRoute", "HealthCheckPolicy", "PodDisruptionBudget", "Service", "ServiceAccount"]'
+check "kinds are exactly ServiceAccount, ConfigMap, Deployment, PodDisruptionBudget, Service, Gateway, GCPGatewayPolicy, HTTPRoute x2, HealthCheckPolicy" \
+  '(map(.kind) | sort) == ["ConfigMap", "Deployment", "GCPGatewayPolicy", "Gateway", "HTTPRoute", "HTTPRoute", "HealthCheckPolicy", "PodDisruptionBudget", "Service", "ServiceAccount"]'
 check "every object is in namespace cashight" \
   'all(.[]; .metadata.namespace == "cashight")'
 check "no EKS IRSA annotation anywhere" \
@@ -193,6 +193,10 @@ check "Gateway uses the reserved address cashight-v2-gke-api" \
   "$gateway.spec.addresses == [{\"type\": \"NamedAddress\", \"value\": \"cashight-v2-gke-api\"}]"
 check "Gateway listens on http 80 and https 443 only" \
   "($gateway.spec.listeners | map({name, protocol, port}) | sort_by(.port)) == [{\"name\": \"http\", \"protocol\": \"HTTP\", \"port\": 80}, {\"name\": \"https\", \"protocol\": \"HTTPS\", \"port\": 443}]"
+
+gwp='(map(select(.kind == "GCPGatewayPolicy")) | first)'
+check "GCPGatewayPolicy puts the TLS 1.2+ policy cashight-v2-gke-api on the Gateway" \
+  "$gwp.spec == {\"default\": {\"sslPolicy\": \"cashight-v2-gke-api\"}, \"targetRef\": {\"group\": \"gateway.networking.k8s.io\", \"kind\": \"Gateway\", \"name\": \"cashight\"}}"
 
 routes='map(select(.kind == "HTTPRoute"))'
 on_listener() { echo "($routes | map(select(.spec.parentRefs == [{\"name\": \"cashight\", \"sectionName\": \"$1\"}])))"; }

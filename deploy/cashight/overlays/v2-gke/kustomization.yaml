@@ -18,6 +18,7 @@ resources:
   - pdb.yaml
   - service.yaml
   - gateway.yaml
+  - gcpgatewaypolicy.yaml
   - httproute.yaml
   - healthcheckpolicy.yaml
 # Rewritten in the runner on every release; the committed digest is only a
