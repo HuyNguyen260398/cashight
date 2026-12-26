@@ -7,12 +7,12 @@
  */
 
 import * as fs from 'fs';
-import * as path from 'path';
 import { describe, it, expect, beforeAll } from 'vitest';
 
 import { aggregate, filterStatements } from '@cashight/domain/aggregations';
 import { parseTPBankStatement } from '@cashight/domain/parsers/tpbank';
 import type { Statement } from '@cashight/domain/schemas';
+import { expectations, privatePdf } from '../../scripts/private-fixtures';
 import {
   periodLabel,
   previousPeriod,
@@ -61,14 +61,11 @@ let realStatement: Statement;
 // test-pdfs/ is gitignored (it holds real statements — never committed), so the
 // fixture is absent in CI. Run the real-PDF acceptance suites only when it exists
 // (locally); the hand-built fixtures below cover the aggregation logic everywhere.
-const pdfPath = path.resolve(
-  __dirname,
-  '../../test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf',
-);
-const hasFixture = fs.existsSync(pdfPath);
+const pdfPath = privatePdf('tpbank');
+const expected = expectations?.tpbank;
 
 beforeAll(async () => {
-  if (!hasFixture) return;
+  if (!pdfPath) return;
   const buffer = fs.readFileSync(pdfPath);
   realStatement = await parseTPBankStatement(buffer);
 });
@@ -160,19 +157,19 @@ describe('nextPeriod', () => {
 // aggregate — real PDF: monthly view
 // ---------------------------------------------------------------------------
 
-describe.skipIf(!hasFixture)('aggregate with real May 2026 statement — monthly', () => {
+describe.skipIf(!pdfPath)('aggregate with real May 2026 statement — monthly', () => {
   let view: ReturnType<typeof aggregate>;
 
   beforeAll(() => {
     view = aggregate([realStatement], { type: 'month', year: 2026, month: 5 });
   });
 
-  it('totals.totalSpend === 11693112 (acceptance number)', () => {
-    expect(view.totals.totalSpend).toBe(11_693_112);
+  it('totals.totalSpend matches the acceptance number', () => {
+    expect(view.totals.totalSpend).toBe(expected!.totals.totalSpend);
   });
 
-  it('totals.totalCashback === 519020 (acceptance number)', () => {
-    expect(view.totals.totalCashback).toBe(519_020);
+  it('totals.totalCashback matches the acceptance number', () => {
+    expect(view.totals.totalCashback).toBe(expected!.totals.totalCashback);
   });
 
   it('statementCount === 1', () => {
@@ -218,7 +215,7 @@ describe.skipIf(!hasFixture)('aggregate with real May 2026 statement — monthly
 // aggregate — real PDF: yearly view
 // ---------------------------------------------------------------------------
 
-describe.skipIf(!hasFixture)('aggregate with real May 2026 statement — yearly', () => {
+describe.skipIf(!pdfPath)('aggregate with real May 2026 statement — yearly', () => {
   let view: ReturnType<typeof aggregate>;
 
   beforeAll(() => {
@@ -554,11 +551,11 @@ describe('aggregate — installment dates', () => {
 describe('aggregate — bank filter', () => {
   const spec = { type: 'month', year: 2026, month: 7 } as const;
   const statements: Statement[] = [
-    { ...makeStatement(2026, 7), bank: 'TPBank', cardLast4: '9674' },
+    { ...makeStatement(2026, 7), bank: 'TPBank', cardLast4: '5678' },
     {
       ...makeStatement(2026, 7, { totalSpend: 250_000 }),
       bank: 'VIB',
-      cardLast4: '4550',
+      cardLast4: '8765',
     },
   ];
 
@@ -592,7 +589,7 @@ describe('aggregate — bank filter', () => {
       {
         ...makeStatement(2026, 7, { totalSpend: 250_000 }),
         bank: 'VIB' as const,
-        cardLast4: '4550',
+        cardLast4: '8765',
       },
     ];
     const view = aggregate(vibOnly, spec);

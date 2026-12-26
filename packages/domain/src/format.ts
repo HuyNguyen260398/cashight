@@ -11,7 +11,7 @@ const vndFormatter = new Intl.NumberFormat('vi-VN', {
 
 /**
  * Format a number as a Vietnamese Dong currency string.
- * Example: 26986712 → "26.986.712 ₫"
+ * Example: 18000000 → "18.000.000 ₫"
  */
 export function formatVND(n: number): string {
   return vndFormatter.format(n);
@@ -23,7 +23,7 @@ export function formatVND(n: number): string {
  * not handled gracefully — this function is intentionally designed for
  * non-negative spend magnitudes only.
  *
- * Examples: 26986712 → "27M ₫", 2500000 → "2.5M ₫", 500000 → "500K ₫", 999 → "999 ₫"
+ * Examples: 18000000 → "18M ₫", 2500000 → "2.5M ₫", 500000 → "500K ₫", 999 → "999 ₫"
  */
 export function formatVNDCompact(value: number): string {
   const millions = () => `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M ₫`;

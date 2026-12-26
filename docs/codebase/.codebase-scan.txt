@@ -167,8 +167,8 @@ terraform/s3.tf
 terraform/terraform.tfstate.backup-before-cashight-tfstate-migration
 terraform/terraform.tfvars.example
 test-pdfs
-test-pdfs/140827763.pdf
-test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf
+test-pdfs/tpbank-protected-sample.pdf
+test-pdfs/tpbank-sample.pdf
 tsconfig.json
 tsconfig.tsbuildinfo
 vitest.config.ts
@@ -413,8 +413,8 @@ Top 10 largest files:
 terraform/.terraform/providers/registry.terraform.io/hashicorp/aws/5.100.0/darwin_arm64/terraform-provider-aws_v5.100.0_x5: 663952.4KB
 tsconfig.tsbuildinfo: 463.3KB
 pnpm-lock.yaml: 289.3KB
-test-pdfs/140827763.pdf: 156.4KB
-test-pdfs/VC_sao_ke_the_tin_dung_05_2026_9674.pdf: 154.5KB
+test-pdfs/tpbank-protected-sample.pdf: 156.4KB
+test-pdfs/tpbank-sample.pdf: 154.5KB
 app/favicon.ico: 25.3KB
 docs/plans/19-s3-bucket-consolidation.md: 18.8KB
 terraform/terraform.tfstate.backup-before-cashight-tfstate-migration: 18.6KB

@@ -9,16 +9,16 @@ afterEach(cleanup);
 beforeEach(() => stubPhone(false));
 
 const view = {
-  totals: { totalSpend: 24982379, totalInstallments: 5201250, totalCashback: 727000, totalFeesAndInterest: 755689 },
-  byCategory: [{ category: 'Software & Subscriptions', value: 1360059, pct: 5 }],
-  latestStatement: { statementBalance: 30939318, statementDate: '2026-11-21' },
+  totals: { totalSpend: 12345678, totalInstallments: 3456789, totalCashback: 345000, totalFeesAndInterest: 456789 },
+  byCategory: [{ category: 'Software & Subscriptions', value: 1234567, pct: 5 }],
+  latestStatement: { statementBalance: 23456789, statementDate: '2026-11-21' },
 } as unknown as AggregatedView;
 
 describe('KpiCards', () => {
   it('keeps each amount on one line, so only the ₫ sign can wrap', () => {
     const { container } = render(<KpiCards view={view} />);
     const amounts = [...container.querySelectorAll('.kpi-amount')].map((el) => el.textContent);
-    expect(amounts).toEqual(['24.982.379', '30.939.318', '5.201.250', '1.360.059', '755.689', '727.000']);
+    expect(amounts).toEqual(['12.345.678', '23.456.789', '3.456.789', '1.234.567', '456.789', '345.000']);
   });
 
   it('writes the balance date in English, matching its label', () => {

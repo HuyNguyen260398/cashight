@@ -29,13 +29,13 @@ import { createLocalDynamoClient } from '../dynamo';
 const TABLE = 'test';
 const JOB_ID = '8193504f-8e42-43a4-b780-061601a02572';
 const KEY = `uploads/statements/primary/${JOB_ID}.pdf`;
-const DEST = 'users/primary/statements/9674/2026/2026-11.json';
+const DEST = 'users/primary/statements/5678/2026/2026-11.json';
 const PDF = Buffer.from('%PDF-1.4 test');
 const AT = '2026-12-19T03:39:49.000Z';
 
 const statement: Statement = {
   bank: 'TPBank',
-  cardLast4: '9674',
+  cardLast4: '5678',
   statementDate: '2026-11-01',
   paymentDueDate: '2026-11-25',
   creditLimit: 50000000,
@@ -138,7 +138,7 @@ describe('statement upload retries', () => {
       await expect(deliver('m-1')).resolves.toEqual(RETRY);
       await expect(deliver('m-1')).resolves.toEqual(DONE);
 
-      expect(await job()).toMatchObject({ state: 'SUCCEEDED', statementId: '2026-11-9674' });
+      expect(await job()).toMatchObject({ state: 'SUCCEEDED', statementId: '2026-11-5678' });
       expect(saved.get(DEST)).toEqual({ statement, jobId: JOB_ID });
       expect(deps.writeMetadata).toHaveBeenCalled();
       expect(pdfs.size).toBe(0);
@@ -155,7 +155,7 @@ describe('statement upload retries', () => {
 
     expect(await job()).toMatchObject({
       state: 'CONFLICT',
-      conflict: { cardLast4: '9674', year: 2026, month: 11 },
+      conflict: { cardLast4: '5678', year: 2026, month: 11 },
     });
     expect(deps.writeStatement).not.toHaveBeenCalled();
   });

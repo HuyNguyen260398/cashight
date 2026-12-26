@@ -59,7 +59,7 @@ export async function listStatements(prefix = 'statements/'): Promise<Array<{
   }));
 
   return (res.Contents ?? []).map((obj) => {
-    // Key format: statements/9674/2026/2026-05.json
+    // Key format: statements/5678/2026/2026-05.json
     const match = obj.Key!.match(/statements\/(\d{4})\/(\d{4})\/(\d{4})-(\d{2})\.json/);
     return {
       key: obj.Key!,
@@ -178,10 +178,10 @@ export default async function StatementsPage() {
 
 ## Acceptance criteria
 
-- Upload the sample PDF → check S3 (`aws s3 ls s3://<bucket>/statements/9674/2026/`) shows `2026-05.json`
+- Upload the sample PDF → check S3 (`aws s3 ls s3://<bucket>/statements/5678/2026/`) shows `2026-05.json`
 - Hit `http://localhost:3000/api/statements` → returns array with one item
 - Hit `http://localhost:3000/statements` → see the statement listed
-- Re-upload the same PDF → S3 has 1 current version + 1 noncurrent version (`aws s3api list-object-versions --bucket <bucket> --prefix statements/9674/2026/`)
+- Re-upload the same PDF → S3 has 1 current version + 1 noncurrent version (`aws s3api list-object-versions --bucket <bucket> --prefix statements/5678/2026/`)
 - Delete via `curl -X DELETE http://localhost:3000/api/statements/<encoded-key>` → S3 object removed
 
 ## Notes & gotchas

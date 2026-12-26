@@ -136,7 +136,7 @@ describe('on a phone', () => {
   afterEach(() => stubPhone(false));
 
   it('renders cards, no table, with credits in the success colour', () => {
-    const { container } = render(<TransactionsTable transactions={[tx(1, 5000), tx(2, -519020, 'Cashback')]} />);
+    const { container } = render(<TransactionsTable transactions={[tx(1, 5000), tx(2, -500000, 'Cashback')]} />);
     expect(container.querySelector('table')).toBeNull();
     const credit = screen.getByText('Merchant 2').closest('li')!;
     expect(credit.querySelector('[class*="color-text-status-success"]')).not.toBeNull();

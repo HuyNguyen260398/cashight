@@ -215,7 +215,7 @@ describe('local DynamoDB client', () => {
   });
 
   it('queries a partition with begins_with, ordering and paginating by SK', async () => {
-    for (const sk of ['STATEMENT#2026-01#9674', 'STATEMENT#2026-02#9674', 'OTHER#1']) {
+    for (const sk of ['STATEMENT#2026-01#5678', 'STATEMENT#2026-02#5678', 'OTHER#1']) {
       await client.send(
         new PutCommand({ TableName: TABLE, Item: { PK: 'USER#u', SK: sk } }),
       );
@@ -233,8 +233,8 @@ describe('local DynamoDB client', () => {
       }),
     );
     expect(descending.Items?.map((i) => i.SK)).toEqual([
-      'STATEMENT#2026-02#9674',
-      'STATEMENT#2026-01#9674',
+      'STATEMENT#2026-02#5678',
+      'STATEMENT#2026-01#5678',
     ]);
     expect(descending.LastEvaluatedKey).toBeUndefined();
 
@@ -246,10 +246,10 @@ describe('local DynamoDB client', () => {
         Limit: 1,
       }),
     );
-    expect(firstPage.Items?.map((i) => i.SK)).toEqual(['STATEMENT#2026-01#9674']);
+    expect(firstPage.Items?.map((i) => i.SK)).toEqual(['STATEMENT#2026-01#5678']);
     expect(firstPage.LastEvaluatedKey).toEqual({
       PK: 'USER#u',
-      SK: 'STATEMENT#2026-01#9674',
+      SK: 'STATEMENT#2026-01#5678',
     });
 
     const secondPage = await client.send(
@@ -261,7 +261,7 @@ describe('local DynamoDB client', () => {
         ExclusiveStartKey: firstPage.LastEvaluatedKey,
       }),
     );
-    expect(secondPage.Items?.map((i) => i.SK)).toEqual(['STATEMENT#2026-02#9674']);
+    expect(secondPage.Items?.map((i) => i.SK)).toEqual(['STATEMENT#2026-02#5678']);
     expect(secondPage.LastEvaluatedKey).toBeUndefined();
   });
 

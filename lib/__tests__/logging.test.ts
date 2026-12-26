@@ -4,7 +4,7 @@ import { redactForLog } from '@cashight/domain/security/logging';
 
 describe('redactForLog', () => {
   it('masks PAN-like digit sequences', () => {
-    expect(redactForLog('card 4987961234569674 failed')).toBe(
+    expect(redactForLog('card 4111111111111111 failed')).toBe(
       'card [REDACTED_PAN] failed',
     );
   });
@@ -16,15 +16,15 @@ describe('redactForLog', () => {
       AUTH_SECRET: 'secret',
       AUTH_GOOGLE_SECRET: 'secret',
       AUTH_COGNITO_SECRET: 'secret',
-      cardLast4: '9674',
+      cardLast4: '5678',
       count: 2,
-      key: 'statements/9674/2026/2026-05.json',
+      key: 'statements/5678/2026/2026-05.json',
     });
 
     expect(redacted).toEqual({
-      cardLast4: '9674',
+      cardLast4: '5678',
       count: 2,
-      key: 'statements/9674/2026/2026-05.json',
+      key: 'statements/5678/2026/2026-05.json',
     });
   });
 });

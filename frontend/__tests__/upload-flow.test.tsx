@@ -262,7 +262,7 @@ describe('useUploadJob', () => {
   });
 
   it('enters conflict phase when job state is CONFLICT', async () => {
-    const conflict = { cardLast4: '9674', year: 2026, month: 5 };
+    const conflict = { cardLast4: '5678', year: 2026, month: 5 };
     mockApiFetch
       .mockResolvedValueOnce(jsonResponse(makeCreateResponse()))
       .mockResolvedValueOnce(jsonResponse(makeJobResponse('CONFLICT', { conflict })));
@@ -276,13 +276,13 @@ describe('useUploadJob', () => {
 
     const s = result.current.state;
     if (s.phase !== 'conflict') throw new Error('wrong phase');
-    expect(s.conflict.cardLast4).toBe('9674');
+    expect(s.conflict.cardLast4).toBe('5678');
     expect(s.conflict.year).toBe(2026);
     expect(s.conflict.month).toBe(5);
   });
 
   it('force-retries with force=true after conflict confirmation', async () => {
-    const conflict = { cardLast4: '9674', year: 2026, month: 5 };
+    const conflict = { cardLast4: '5678', year: 2026, month: 5 };
     mockApiFetch
       .mockResolvedValueOnce(jsonResponse(makeCreateResponse()))
       .mockResolvedValueOnce(jsonResponse(makeJobResponse('CONFLICT', { conflict })))

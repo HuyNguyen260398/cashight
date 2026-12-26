@@ -55,14 +55,14 @@ describe('@cashight/domain API schemas', () => {
         createdAt: '2026-06-27T12:00:00.000Z',
         updatedAt: '2026-06-27T12:01:00.000Z',
         conflict: {
-          cardLast4: '9674',
+          cardLast4: '5678',
           year: 2026,
           month: 5,
         },
       }),
     ).toMatchObject({
       state: 'CONFLICT',
-      conflict: { cardLast4: '9674', year: 2026, month: 5 },
+      conflict: { cardLast4: '5678', year: 2026, month: 5 },
     });
   });
 });

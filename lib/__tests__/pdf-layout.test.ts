@@ -8,7 +8,7 @@ import {
 
 const items: RawTextItem[] = [
   // Deliberately out of reading order, the way VIB emits them.
-  { text: '124,000,000.00', x: 220, y: 624 },
+  { text: '150,000,000.00', x: 220, y: 624 },
   { text: 'Sao kê giao dịch thẻ tín dụng VIB', x: 30, y: 801 },
   { text: '(Credit Limit)', x: 101, y: 624 },
   { text: 'Hạn mức tín dụng', x: 30, y: 625 },
@@ -26,7 +26,7 @@ describe('groupItemsIntoRows', () => {
     expect(rows[1].cells.map((c) => c.text)).toEqual([
       'Hạn mức tín dụng',
       '(Credit Limit)',
-      '124,000,000.00',
+      '150,000,000.00',
     ]);
   });
 
@@ -52,6 +52,6 @@ describe('groupItemsIntoRows', () => {
 describe('rowText', () => {
   it('joins a row into a single space-separated string', () => {
     const rows = groupItemsIntoRows(items);
-    expect(rowText(rows[1])).toBe('Hạn mức tín dụng (Credit Limit) 124,000,000.00');
+    expect(rowText(rows[1])).toBe('Hạn mức tín dụng (Credit Limit) 150,000,000.00');
   });
 });

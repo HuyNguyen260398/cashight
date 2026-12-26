@@ -155,8 +155,8 @@ describe('matchRoute', () => {
     ['POST', '/uploads', 'uploads', {}, true],
     ['GET', '/uploads/job-1', 'uploadStatus', { jobId: 'job-1' }, false],
     ['GET', '/statements', 'statements', {}, false],
-    ['GET', '/statements/9674-2026-05', 'statements', { statementId: '9674-2026-05' }, false],
-    ['DELETE', '/statements/9674-2026-05', 'statements', { statementId: '9674-2026-05' }, false],
+    ['GET', '/statements/5678-2026-05', 'statements', { statementId: '5678-2026-05' }, false],
+    ['DELETE', '/statements/5678-2026-05', 'statements', { statementId: '5678-2026-05' }, false],
     ['GET', '/dashboard', 'dashboard', {}, false],
     ['GET', '/session/capabilities', 'sessionCapabilities', {}, false],
     ['POST', '/summaries', 'summaries', {}, true],
@@ -1384,11 +1384,11 @@ describe('dispatch', () => {
   it('builds the API Gateway proxy event the handlers expect', async () => {
     const statements = vi.fn<ApiHandler>(async () => jsonResponse(200, {}));
     const base = await start({ handlers: { statements } });
-    await fetch(`${base}/statements/9674-2026-05?bank=VIB`, { method: 'DELETE', headers: auth });
+    await fetch(`${base}/statements/5678-2026-05?bank=VIB`, { method: 'DELETE', headers: auth });
     const event = statements.mock.calls[0][0] as ProxyEvent;
     expect(event.httpMethod).toBe('DELETE');
-    expect(event.path).toBe('/statements/9674-2026-05');
-    expect(event.pathParameters).toEqual({ statementId: '9674-2026-05' });
+    expect(event.path).toBe('/statements/5678-2026-05');
+    expect(event.pathParameters).toEqual({ statementId: '5678-2026-05' });
     expect(event.queryStringParameters).toEqual({ bank: 'VIB' });
     expect(event.body).toBeNull();
     expect(event.requestContext.authorizer.claims).toEqual(CLAIMS);

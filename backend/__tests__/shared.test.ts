@@ -220,7 +220,7 @@ describe('metadata and storage boundaries', () => {
     expect(() =>
       assertRecordOwner('primary', {
         PK: 'WORKSPACE#primary',
-        objectKey: 'users/other/statements/9674/2026/2026-05.json',
+        objectKey: 'users/other/statements/5678/2026/2026-05.json',
       }),
     ).toThrowError(expect.objectContaining({ code: 'FORBIDDEN' }));
   });
@@ -238,20 +238,20 @@ describe('metadata and storage boundaries', () => {
   });
 
   it('builds validated deterministic statement identifiers and keys', () => {
-    expect(statementId('9674', 2026, 5)).toBe('2026-05-9674');
+    expect(statementId('5678', 2026, 5)).toBe('2026-05-5678');
     expect(workspacePartition('primary')).toBe('WORKSPACE#primary');
-    expect(statementObjectKey('primary', '9674', 2026, 5)).toBe(
-      'users/primary/statements/9674/2026/2026-05.json',
+    expect(statementObjectKey('primary', '5678', 2026, 5)).toBe(
+      'users/primary/statements/5678/2026/2026-05.json',
     );
-    expect(legacyStatementObjectKey('user-123', '9674', 2026, 5)).toBe(
-      'users/user-123/statements/9674/2026/2026-05.json',
+    expect(legacyStatementObjectKey('user-123', '5678', 2026, 5)).toBe(
+      'users/user-123/statements/5678/2026/2026-05.json',
     );
   });
 
   it.each(['../user', 'user/other', ' user-123', 'user-123 '])(
     'rejects unsafe legacy subject values: %s',
     (sub) => {
-      expect(() => legacyStatementObjectKey(sub, '9674', 2026, 5)).toThrow(
+      expect(() => legacyStatementObjectKey(sub, '5678', 2026, 5)).toThrow(
         'Invalid subject',
       );
     },
@@ -305,7 +305,7 @@ describe('observability privacy', () => {
       description: 'PRIVATE MERCHANT DESCRIPTION',
       userName: 'Huy Cognito User',
       jobId: 'job-123',
-      cardLast4: '9674',
+      cardLast4: '5678',
       count: 2,
     });
     const serialized = JSON.stringify(safe);
@@ -316,7 +316,7 @@ describe('observability privacy', () => {
     expect(serialized.includes('access-token-value')).toBe(false);
     expect(serialized.includes('PRIVATE MERCHANT DESCRIPTION')).toBe(false);
     expect(serialized.includes('Huy Cognito User')).toBe(false);
-    expect(safe).toEqual({ jobId: 'job-123', cardLast4: '9674', count: 2 });
+    expect(safe).toEqual({ jobId: 'job-123', cardLast4: '5678', count: 2 });
   });
 });
 

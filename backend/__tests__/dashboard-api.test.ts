@@ -19,12 +19,12 @@ const mockAuthorizedRecord = {
 
 const mockMetaRecord: StatementMetadataRecord = {
   PK: 'WORKSPACE#primary',
-  SK: 'STATEMENT#2026-05#9674',
-  statementId: '2026-05-9674',
-  objectKey: 'users/primary/statements/9674/2026/2026-05.json',
-  cardLast4: '9674',
+  SK: 'STATEMENT#2026-05#5678',
+  statementId: '2026-05-5678',
+  objectKey: 'users/primary/statements/5678/2026/2026-05.json',
+  cardLast4: '5678',
   statementDate: '2026-05-01',
-  totalSpend: 26986712,
+  totalSpend: 18000000,
   transactionCount: 41,
   sha256: 'a'.repeat(64),
   uploadedAt: '2026-06-27T12:00:00.000Z',
@@ -32,17 +32,17 @@ const mockMetaRecord: StatementMetadataRecord = {
 
 const mockStatement: Statement = {
   bank: 'TPBank',
-  cardLast4: '9674',
+  cardLast4: '5678',
   statementDate: '2026-05-01',
   paymentDueDate: '2026-05-25',
   creditLimit: 50000000,
   totals: {
     previousBalance: 0,
-    statementBalance: 37978402,
-    minimumPayment: 1898921,
-    totalSpend: 26986712,
+    statementBalance: 28200000,
+    minimumPayment: 1500000,
+    totalSpend: 18000000,
     totalInstallments: 0,
-    totalCashback: 519020,
+    totalCashback: 500000,
     totalFeesAndInterest: 0,
   },
   transactions: [
@@ -130,7 +130,7 @@ describe('GET /dashboard', () => {
     const legacyRecord: StatementMetadataRecord = {
       ...mockMetaRecord,
       PK: 'USER#user-123',
-      objectKey: 'users/user-123/statements/9674/2026/2026-05.json',
+      objectKey: 'users/user-123/statements/5678/2026/2026-05.json',
     };
     const onLegacyFallback = vi.fn();
     const localDeps = makeDeps({
@@ -157,7 +157,7 @@ describe('GET /dashboard', () => {
       {
         ...mockMetaRecord,
         PK: 'USER#user-123',
-        objectKey: 'users/user-123/statements/9674/2026/2026-05.json',
+        objectKey: 'users/user-123/statements/5678/2026/2026-05.json',
       },
     ]);
     const localDeps = makeDeps({
@@ -181,7 +181,7 @@ describe('GET /dashboard', () => {
         {
           ...mockMetaRecord,
           PK: 'WORKSPACE#other',
-          objectKey: 'users/other/statements/9674/2026/2026-05.json',
+          objectKey: 'users/other/statements/5678/2026/2026-05.json',
         },
       ]),
       getStatementObject,
@@ -216,8 +216,8 @@ describe('GET /dashboard', () => {
 
   it('returns quarter aggregation spanning all months in quarter', async () => {
     // Provide statements for months 4, 5, 6 (Q2)
-    const meta4: StatementMetadataRecord = { ...mockMetaRecord, SK: 'STATEMENT#2026-04#9674', statementId: '2026-04-9674', statementDate: '2026-04-01', objectKey: 'users/primary/statements/9674/2026/2026-04.json' };
-    const meta6: StatementMetadataRecord = { ...mockMetaRecord, SK: 'STATEMENT#2026-06#9674', statementId: '2026-06-9674', statementDate: '2026-06-01', objectKey: 'users/primary/statements/9674/2026/2026-06.json' };
+    const meta4: StatementMetadataRecord = { ...mockMetaRecord, SK: 'STATEMENT#2026-04#5678', statementId: '2026-04-5678', statementDate: '2026-04-01', objectKey: 'users/primary/statements/5678/2026/2026-04.json' };
+    const meta6: StatementMetadataRecord = { ...mockMetaRecord, SK: 'STATEMENT#2026-06#5678', statementId: '2026-06-5678', statementDate: '2026-06-01', objectKey: 'users/primary/statements/5678/2026/2026-06.json' };
     const stmt4: Statement = { ...mockStatement, statementDate: '2026-04-01' };
     const stmt6: Statement = { ...mockStatement, statementDate: '2026-06-01' };
 
@@ -244,7 +244,7 @@ describe('GET /dashboard', () => {
     // Create 10 metadata records and verify they all get fetched
     const records: StatementMetadataRecord[] = Array.from({ length: 10 }, (_, i) => {
       const m = String(i + 1).padStart(2, '0');
-      return { ...mockMetaRecord, SK: `STATEMENT#2026-${m}#9674` as `STATEMENT#${string}#${string}`, statementDate: `2026-${m}-01`, statementId: `2026-${m}-9674`, objectKey: `users/primary/statements/9674/2026/2026-${m}.json` };
+      return { ...mockMetaRecord, SK: `STATEMENT#2026-${m}#5678` as `STATEMENT#${string}#${string}`, statementDate: `2026-${m}-01`, statementId: `2026-${m}-5678`, objectKey: `users/primary/statements/5678/2026/2026-${m}.json` };
     });
     const stmts: Statement[] = records.map((r) => ({ ...mockStatement, statementDate: r.statementDate }));
     let idx = 0;
@@ -264,16 +264,16 @@ describe('GET /dashboard', () => {
 describe('GET /dashboard — bank filter', () => {
   const vibMeta: StatementMetadataRecord = {
     ...mockMetaRecord,
-    SK: 'STATEMENT#2026-05#4550',
-    statementId: '2026-05-4550',
-    objectKey: 'users/primary/statements/4550/2026/2026-05.json',
-    cardLast4: '4550',
+    SK: 'STATEMENT#2026-05#8765',
+    statementId: '2026-05-8765',
+    objectKey: 'users/primary/statements/8765/2026/2026-05.json',
+    cardLast4: '8765',
     bank: 'VIB',
   };
   const vibStatement: Statement = {
     ...mockStatement,
     bank: 'VIB',
-    cardLast4: '4550',
+    cardLast4: '8765',
   };
 
   function makeMultiBankDeps(): DashboardApiDependencies {

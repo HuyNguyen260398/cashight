@@ -8,7 +8,7 @@ function item(
 ): StatementListItem {
   return {
     statementId: `${bank}-${statementDate}`,
-    cardLast4: bank === 'VIB' ? '4550' : '9674',
+    cardLast4: bank === 'VIB' ? '8765' : '5678',
     bank,
     statementDate,
     totalSpend: 0,

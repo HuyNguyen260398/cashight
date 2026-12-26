@@ -16,7 +16,7 @@ Cashight parses statements from one bank, TPBank. Add Vietnam International Bank
 ## Findings that shape the design
 
 Established by extracting text from
-`vib_saoke_07_2026_VIB Rewards Unlimited_C000000000786286_59465230.pdf`:
+`vib-original-download.pdf`:
 
 - **VIB text extraction order is jumbled.** The two-column header emits text items
   out of reading order, so a regex-over-lines parser like `parsers/tpbank.ts`
@@ -24,29 +24,29 @@ Established by extracting text from
   sorting by x reconstructs the page exactly: every label and its value land on one
   row, and the transaction table has stable columns (transaction date `x≈30`, post
   date `x≈101`, details `x≈172`, MCC `x≈362`, amount right-aligned `x≥516`).
-- **The number format is inverted.** VIB writes `5,591,567.00` — comma thousands
-  separator, dot decimal — the opposite of TPBank's `17.184.741`.
-- **The PAN is already masked in the source PDF** (`526887******4550`), so
-  `cardLast4 = '4550'`. No collision with TPBank's `9674`.
+- **The number format is inverted.** VIB writes `2,509,900.00` — comma thousands
+  separator, dot decimal — the opposite of TPBank's `12.345.678`.
+- **The PAN is already masked in the source PDF** (`555555******8765`), so
+  `cardLast4 = '8765'`. No collision with TPBank's `5678`.
 - **VIB descriptions embed PII.** Example payment row:
-  `526887xxxxxx4550-000000000786286 - NGUYEN GIA HUY - Thanh toan sao ke the Master Card 06/2026`
+  `555555xxxxxx8765-000000000123456 - NGUYEN VAN A - Thanh toan sao ke the Master Card 06/2026`
   — masked PAN, card-account number, and the cardholder's name.
 - **`pdf-parse` cannot produce coordinates**, but `pdfjs-dist` (its engine) is
   already a pinned direct dependency of the root package and is already bundled
   into `parser-worker` (`scripts/build-lambdas.mjs` copies `pdf.worker.mjs`).
 - Detection markers are unambiguous: TPBank statements contain
   `TPBANK CREDIT CARD`; VIB statements contain `Vietnam International Bank`.
-- The sample month has 3 transactions: a payment (`-5,591,567.00`), an installment
-  (`GD GOC TRA GOP KY HAN 3/12 TAI CELLPHONES`, `5,581,667.00`), and an SMS fee
+- The sample month has 3 transactions: a payment (`-2,509,900.00`), an installment
+  (`GD GOC TRA GOP KY HAN 3/12 TAI CELLPHONES`, `2,500,000.00`), and an SMS fee
   (`9,900.00`). Debits reconcile against the statement's own total:
-  `5,581,667 + 9,900 = 5,591,567`.
+  `2,500,000 + 9,900 = 2,509,900`.
 
 ## Decisions
 
 | Decision | Choice | Why |
 |---|---|---|
 | Bank filter | "All banks" default + per-bank, in the URL as `?bank=` | Preserves today's combined view; consistent with "URL is the source of truth for period state" |
-| Storage key | Unchanged (`statements/{cardLast4}/…`) | `9674` and `4550` don't collide; avoids re-keying S3, the DynamoDB SK, and `statementId` parsing |
+| Storage key | Unchanged (`statements/{cardLast4}/…`) | `5678` and `8765` don't collide; avoids re-keying S3, the DynamoDB SK, and `statementId` parsing |
 | PDF password | JSON map in the **existing** secret | No Terraform, no new IAM grant, no new env var |
 | `bank` field values | `z.enum(['TPBank','VIB'])` + short-name label map | Existing stored statements keep validating; no data migration |
 | Statements list | Gains a Bank column | `bank` optional on the metadata record, defaults to `'TPBank'` on read — no backfill |
@@ -133,7 +133,7 @@ New `packages/domain/src/parsers/vib.ts`:
   - `Dư nợ kỳ trước` / `(Previous Balance)` → `totals.previousBalance`
   - `Dư nợ cuối kỳ` / `(End Balance)` → `totals.statementBalance`
   - `Thanh toán tối thiểu` / `(Minimum Payment Due)` → `totals.minimumPayment`
-  - `Số thẻ chính` / `(Primary Card Number)` → last 4 digits of `526887******4550`
+  - `Số thẻ chính` / `(Primary Card Number)` → last 4 digits of `555555******8765`
   - A missing required field throws with the field name, mirroring TPBank's
     `requireMatch`.
 - **`parseVibAmount(raw)`** — strips commas, parses the decimal, rounds to an
@@ -148,7 +148,7 @@ New `packages/domain/src/parsers/vib.ts`:
   are skipped. Scanning starts at `Chi tiết giao dịch` and continues across pages.
   The amount is the rightmost numeric cell; MCC is the cell near `x≈362` when
   present (parsed, currently unused).
-- **Signs** — VIB prints credits negative (`-5,591,567.00`), matching the schema's
+- **Signs** — VIB prints credits negative (`-2,509,900.00`), matching the schema's
   convention that `amountVnd` is negative for credits. `originalAmount` is the
   absolute value.
 - **Row classification → totals**
@@ -184,7 +184,7 @@ VIB description matches a PAN pattern, a long digit run, or the cardholder name.
 The Secrets Manager secret value becomes a JSON map:
 
 ```json
-{"TPB": "…", "VIB": "26034550"}
+{"TPB": "…", "VIB": "example-password"}
 ```
 
 New pure helper `parsePdfPasswords(secretString): string[]` accepts either shape —
@@ -263,15 +263,15 @@ VIB acceptance numbers for the July 2026 statement:
 | Field | Value |
 |---|---|
 | `bank` | `'VIB'` |
-| `cardLast4` | `'4550'` |
+| `cardLast4` | `'8765'` |
 | `statementDate` | `'2026-07-25'` |
 | `paymentDueDate` | `'2026-08-10'` |
-| `creditLimit` | `124000000` |
-| `totals.previousBalance` | `5591567` |
-| `totals.statementBalance` | `5591567` |
-| `totals.minimumPayment` | `5582360` |
+| `creditLimit` | `150000000` |
+| `totals.previousBalance` | `2509900` |
+| `totals.statementBalance` | `2509900` |
+| `totals.minimumPayment` | `2504500` |
 | `totals.totalSpend` | `0` |
-| `totals.totalInstallments` | `5581667` |
+| `totals.totalInstallments` | `2500000` |
 | `totals.totalFeesAndInterest` | `9900` |
 | `totals.totalCashback` | `0` |
 | `transactions.length` | `3` |
@@ -287,7 +287,7 @@ two supported banks, the JSON password-map format, and the VIB acceptance number
 ## Known risks
 
 - **One sample month, and it is degenerate.** Previous balance, end balance, total
-  debit and total credit are all `5,591,567.00`, so a label/value mix-up would not
+  debit and total credit are all `2,509,900.00`, so a label/value mix-up would not
   show up in the numbers. Mitigations: coordinate-based label→value pairing (not
   positional guessing) and the debit-total reconciliation check, which makes a
   mis-parse fail loudly instead of storing wrong data.

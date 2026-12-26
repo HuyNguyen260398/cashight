@@ -10,11 +10,11 @@ import {
 
 describe('parseVibAmount', () => {
   it('parses the comma-thousands, dot-decimal format to integer VND', () => {
-    expect(parseVibAmount('5,591,567.00')).toBe(5_591_567);
+    expect(parseVibAmount('2,509,900.00')).toBe(2_509_900);
   });
 
   it('preserves a negative sign (VIB prints credits negative)', () => {
-    expect(parseVibAmount('-5,591,567.00')).toBe(-5_591_567);
+    expect(parseVibAmount('-2,509,900.00')).toBe(-2_509_900);
   });
 
   it('rounds a fractional dong to the nearest integer', () => {
@@ -32,10 +32,10 @@ describe('parseVibAmount', () => {
 
 describe('isVibAmount', () => {
   it('accepts amounts and rejects dates and text', () => {
-    expect(isVibAmount('124,000,000.00')).toBe(true);
-    expect(isVibAmount('-5,591,567.00')).toBe(true);
+    expect(isVibAmount('150,000,000.00')).toBe(true);
+    expect(isVibAmount('-2,509,900.00')).toBe(true);
     expect(isVibAmount('25/07/2026')).toBe(false);
-    expect(isVibAmount('657704060067301')).toBe(false);
+    expect(isVibAmount('100000000000001')).toBe(false);
     expect(isVibAmount('3.38%/tháng')).toBe(false);
   });
 });
@@ -53,19 +53,19 @@ describe('scrubVibDescription', () => {
   it('reduces a card-repayment row to a plain payment label', () => {
     expect(
       scrubVibDescription(
-        '526887xxxxxx4550-000000000786286 - NGUYEN GIA HUY - Thanh toan sao ke the Master Card 06/2026',
+        '555555xxxxxx8765-000000000123456 - NGUYEN VAN A - Thanh toan sao ke the Master Card 06/2026',
       ),
     ).toBe('Thanh toan sao ke the');
   });
 
   it('removes an embedded masked PAN from a fee row', () => {
     expect(
-      scrubVibDescription('Phi dich vu SMS The 526887******4550 THANG 072026'),
+      scrubVibDescription('Phi dich vu SMS The 555555******8765 THANG 072026'),
     ).toBe('Phi dich vu SMS The THANG 072026');
   });
 
   it('removes a bare card-account number', () => {
-    expect(scrubVibDescription('GD TAI 000000000786286 SHOP')).toBe('GD TAI SHOP');
+    expect(scrubVibDescription('GD TAI 000000000123456 SHOP')).toBe('GD TAI SHOP');
   });
 
   it('leaves a clean merchant description untouched', () => {

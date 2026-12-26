@@ -25,9 +25,9 @@ const mockAggregatedView: AggregatedView = {
   label: '2026-05',
   statementCount: 1,
   totals: {
-    totalSpend: 26986712,
+    totalSpend: 18000000,
     totalInstallments: 0,
-    totalCashback: 519020,
+    totalCashback: 500000,
     totalFeesAndInterest: 0,
   },
   transactions: [
@@ -203,7 +203,7 @@ describe('prepareSummary', () => {
       }),
     );
     // totals should appear in the prompt
-    expect(capturedPrompt).toContain('26986712');
+    expect(capturedPrompt).toContain('18000000');
     // top categories
     expect(capturedPrompt).toContain('food');
   });

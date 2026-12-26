@@ -17,7 +17,7 @@ const TABLE = 'cashight-table';
 const BUCKET = 'cashight-statements';
 
 function makeStatementBytes(
-  cardLast4 = '9674',
+  cardLast4 = '5678',
   year = 2026,
   month = 5,
 ): Buffer {
@@ -57,13 +57,13 @@ function newKey(sub: string, cardLast4: string, year: number, month: number): st
 // ── Mock deps factory ─────────────────────────────────────────────────────────
 
 function makeDeps(overrides: Partial<MigrationDependencies> = {}): MigrationDependencies {
-  const bytes9674 = makeStatementBytes('9674', 2026, 5);
+  const bytes5678 = makeStatementBytes('5678', 2026, 5);
 
   return {
     listSourceObjects: vi.fn().mockResolvedValue([
-      { key: legacyKey('9674', 2026, 5), size: bytes9674.length },
+      { key: legacyKey('5678', 2026, 5), size: bytes5678.length },
     ]),
-    getObject: vi.fn().mockResolvedValue(bytes9674),
+    getObject: vi.fn().mockResolvedValue(bytes5678),
     headObject: vi.fn().mockRejectedValue(Object.assign(new Error('Not Found'), { name: 'NoSuchKey' })),
     copyObject: vi.fn().mockResolvedValue(undefined),
     getAuthzRecord: vi.fn().mockResolvedValue({
@@ -88,14 +88,14 @@ describe('buildMigrationPlan', () => {
       deps,
     );
     expect(plan).toHaveLength(1);
-    expect(plan[0].sourceKey).toBe(legacyKey('9674', 2026, 5));
-    expect(plan[0].destKey).toBe(newKey(SUB, '9674', 2026, 5));
+    expect(plan[0].sourceKey).toBe(legacyKey('5678', 2026, 5));
+    expect(plan[0].destKey).toBe(newKey(SUB, '5678', 2026, 5));
   });
 
   it('handles pagination over 1000 keys', async () => {
     // listSourceObjects handles S3 pagination internally and returns all items.
     const allObjects = Array.from({ length: 1001 }, (_, i) => ({
-      key: legacyKey('9674', 2024 + Math.floor(i / 12), (i % 12) + 1),
+      key: legacyKey('5678', 2024 + Math.floor(i / 12), (i % 12) + 1),
       size: 100,
     }));
 
@@ -137,7 +137,7 @@ describe('executeMigration — dry run', () => {
       { dryRun: true },
       deps,
     );
-    expect(report.entries[0].destKey).toBe(newKey(SUB, '9674', 2026, 5));
+    expect(report.entries[0].destKey).toBe(newKey(SUB, '5678', 2026, 5));
     expect(report.entries[0].outcome).toBe('would-copy');
   });
 });
@@ -194,7 +194,7 @@ describe('executeMigration — invalid source object', () => {
 
     expect(deps.copyObject).not.toHaveBeenCalled();
     expect(report.errors).toHaveLength(1);
-    expect(report.errors[0].key).toBe(legacyKey('9674', 2026, 5));
+    expect(report.errors[0].key).toBe(legacyKey('5678', 2026, 5));
     expect(report.errors[0].reason).toMatch(/invalid/i);
     expect(report.skipped).toBe(1);
   });
@@ -202,7 +202,7 @@ describe('executeMigration — invalid source object', () => {
 
 describe('executeMigration — idempotency', () => {
   it('skips an object whose destination already has the same SHA-256', async () => {
-    const bytes = makeStatementBytes('9674', 2026, 5);
+    const bytes = makeStatementBytes('5678', 2026, 5);
     const checksum = sha256(bytes);
     const deps = makeDeps({
       getObject: vi.fn().mockResolvedValue(bytes),
@@ -262,15 +262,15 @@ describe('executeMigration — apply mode', () => {
     const [, record] = (deps.putStatementMetadata as ReturnType<typeof vi.fn>).mock.calls[0] as [string, unknown];
     expect(record).toMatchObject({
       PK: `USER#${SUB}`,
-      SK: 'STATEMENT#2026-05#9674',
-      statementId: '2026-05-9674',
-      objectKey: newKey(SUB, '9674', 2026, 5),
-      cardLast4: '9674',
+      SK: 'STATEMENT#2026-05#5678',
+      statementId: '2026-05-5678',
+      objectKey: newKey(SUB, '5678', 2026, 5),
+      cardLast4: '5678',
     });
   });
 
   it('interrupted rerun is idempotent — already-copied objects are skipped', async () => {
-    const bytes = makeStatementBytes('9674', 2026, 5);
+    const bytes = makeStatementBytes('5678', 2026, 5);
     const checksum = sha256(bytes);
     const deps = makeDeps({
       getObject: vi.fn().mockResolvedValue(bytes),
@@ -316,7 +316,7 @@ describe('report redaction', () => {
   it('report entries do not contain transaction descriptions', async () => {
     const bytesWithTxn = Buffer.from(
       JSON.stringify({
-        cardLast4: '9674',
+        cardLast4: '5678',
         statementDate: '2026-05-01',
         transactions: [
           {
