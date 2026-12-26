@@ -11,6 +11,7 @@ locals {
 }
 
 resource "google_project_iam_member" "node_default" {
+  #checkov:skip=CKV_GCP_46:An existing Autopilot cluster cannot change its node service account, so a dedicated one means a new cluster. This role only writes logs and metrics, and it replaces Editor.
   project = var.project_id
   role    = "roles/container.defaultNodeServiceAccount"
   member  = local.node_service_account
