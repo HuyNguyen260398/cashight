@@ -44,6 +44,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | v2 persistent resources (deleted 2026-12-26; how to rebuild) | see [`docs/v2-resources.md`](./docs/v2-resources.md) |
 | v2 minimal (retired; workflow removed): apply / teardown | `bash scripts/v2-minimal/apply.sh` · `bash scripts/v2-minimal/teardown.sh "destroy cashight-v2-min"` — see [`docs/v2-minimal.md`](./docs/v2-minimal.md) |
 | Production (GKE): data root / apply / deploy | `terraform -chdir=terraform/v2-gke-data apply` · `bash scripts/v2-gke/apply.sh` (+ `terraform -chdir=terraform/v2-workers apply`) · `v2-gke-release.yaml` (every merge to `main`; v1's Application Deploy is dispatch-only) — see [`docs/v2-gke.md`](./docs/v2-gke.md) |
+| Production (GKE): Grafana dashboard | `terraform -chdir=terraform/v2-gke-grafana apply` — see [`docs/v2-gke.md` §16](./docs/v2-gke.md#16-monitoring) |
 | Production (GKE): connect `kubectl` from a workstation | see [`docs/runbooks/gke-local-access.md`](./docs/runbooks/gke-local-access.md) |
 | Production (GKE): go-live / off DNS / teardown | `bash scripts/v2-gke/go-live.sh [--check]` · `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then `bash scripts/v2-gke/apply.sh` · `bash scripts/v2-gke/teardown.sh "destroy cashight-v2-gke"` (data root never destroyed) |
 
