@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (gitignored, see ../.gitignore) and fill in from
+# docs/v2-gke.md section 16. Never commit the real file.
+grafana_url  = "https://<stack>.grafana.net"
+grafana_auth = "<service account token>"
