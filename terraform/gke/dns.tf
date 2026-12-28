@@ -8,15 +8,23 @@ data "aws_route53_zone" "nghuy_link" {
   private_zone = false
 }
 
+# The live cluster's static IP, by name: this folder reads no cluster state.
+# Only with dns_live, because the first cluster is built after this folder.
+data "google_compute_global_address" "live" {
+  count = var.dns_live ? 1 : 0
+
+  name = "${var.live_cluster}-api"
+}
+
 resource "aws_route53_record" "api" {
-  #checkov:skip=CKV2_AWS_23:The target is the Google static IP reserved in this root (edge.tf), not an AWS resource; teardown.sh refuses while dns_live is true, so the record never outlives the address.
+  #checkov:skip=CKV2_AWS_23:The target is the live cluster's Google static IP, not an AWS resource; the scripts that delete a cluster refuse the live one, so the record never outlives the address.
   count = var.dns_live ? 1 : 0
 
   zone_id = data.aws_route53_zone.nghuy_link.zone_id
   name    = local.api_hostname
   type    = "A"
   ttl     = 60
-  records = [google_compute_global_address.api.address]
+  records = [data.google_compute_global_address.live[0].address]
 }
 
 # CloudFront serves IPv6 (is_ipv6_enabled), so the web app gets both. The API

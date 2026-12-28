@@ -24,12 +24,12 @@ output "cluster_issuer_url" {
 }
 
 output "static_ip_address" {
-  description = "Global static IPv4 of the API Gateway."
-  value       = google_compute_global_address.api.address
+  description = "Static IPv4 the API's DNS record points at: the live cluster's. Null before go-live."
+  value       = var.dns_live ? data.google_compute_global_address.live[0].address : null
 }
 
 output "static_ip_name" {
-  description = "Name of the global static IP, referenced by the Gateway."
+  description = "Name of cashight-v2-gke's static IP, referenced by its Gateway."
   value       = google_compute_global_address.api.name
 }
 
@@ -106,7 +106,22 @@ output "cost_exports_bucket" {
 
 output "ci_service_account_email" {
   description = "Google service account the release workflow impersonates (repo variable GKE_CI_SERVICE_ACCOUNT)."
-  value       = google_service_account.ci.email
+  value       = google_service_account.release.email
+}
+
+output "live_cluster" {
+  description = "Cluster the API's DNS record points at."
+  value       = var.live_cluster
+}
+
+output "api_dns_authorization_id" {
+  description = "Certificate approval that every cluster's API certificate uses (terraform/cluster)."
+  value       = google_certificate_manager_dns_authorization.api.id
+}
+
+output "artifact_registry_name" {
+  description = "Image repository, for the read grant of a cluster's machines (terraform/cluster)."
+  value       = google_artifact_registry_repository.cashight.repository_id
 }
 
 output "wif_provider_name" {

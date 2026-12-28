@@ -13,10 +13,9 @@ resource "aws_s3_bucket" "frontend" {
   #checkov:skip=CKV2_AWS_61:Deploys overwrite the build in place and versioning keeps the previous one; no expiry rule is wanted for live assets.
   #checkov:skip=CKV2_AWS_62:Static assets have no event-driven downstream workflow.
   bucket = "cashight-gcp-frontend-${local.account_id}"
-  # Only build assets live here (redeployed from Git). Versioning keeps old
-  # objects, so the destroy needs force_destroy; it turns on only when
-  # scripts/gke/teardown.sh lifts deletion protection.
-  force_destroy = !var.deletion_protection
+  # Never emptied by Terraform: this bucket outlives any cluster, and lifting a
+  # cluster's deletion protection must not expose it.
+  force_destroy = false
 }
 
 resource "aws_s3_bucket_public_access_block" "frontend" {

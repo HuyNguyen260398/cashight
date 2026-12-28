@@ -2,6 +2,8 @@
 project_id = "cashight"
 # GitHub repository allowed to deploy via Workload Identity Federation.
 github_repository = "HuyNguyen260398/cashight"
+# Cluster the API's DNS record points at; changed by scripts/gke/switch-cluster.sh.
+live_cluster = "cashight-gke"
 # Keep false until the DNS records should point at the live stack.
 dns_live = false
 # Address the API-down alert emails (monitoring.tf); empty means no alert. Set it locally, never commit it.
