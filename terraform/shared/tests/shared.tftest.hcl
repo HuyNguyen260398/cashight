@@ -38,6 +38,11 @@ mock_provider "aws" {
   }
 }
 
+# budget.tf imports the live budget, and a mock provider cannot import.
+override_resource {
+  target = aws_budgets_budget.account_monthly
+}
+
 run "names_are_the_live_names" {
   command = plan
 
@@ -352,5 +357,39 @@ run "smoke_client_is_machine_only_and_scoped" {
   assert {
     condition     = aws_dynamodb_table_item.smoke_authorization.table_name == aws_dynamodb_table.cashight.name
     error_message = "Smoke authorization record must be written to the table the API reads"
+  }
+}
+# The account-wide AWS budget, moved here from the retired EKS roots. The whole
+# account, so the alert covers every stack and needs no cost allocation tag.
+run "account_budget_alerts_by_email" {
+  command = plan
+
+  variables {
+    allowed_email = "owner@example.test"
+  }
+
+  assert {
+    condition = (
+      aws_budgets_budget.account_monthly.name == "cashight-account-monthly"
+      && aws_budgets_budget.account_monthly.limit_amount == "50"
+      && aws_budgets_budget.account_monthly.limit_unit == "USD"
+      && aws_budgets_budget.account_monthly.time_unit == "MONTHLY"
+      && length(aws_budgets_budget.account_monthly.cost_filter) == 0
+    )
+    error_message = "The live budget: $50 a month over the whole account"
+  }
+
+  assert {
+    condition = toset([
+      for n in aws_budgets_budget.account_monthly.notification : "${n.notification_type} ${n.threshold}"
+    ]) == toset(["ACTUAL 50", "ACTUAL 80", "ACTUAL 100", "FORECASTED 100"])
+    error_message = "Alerts at 50, 80 and 100 % of actual spend and 100 % of the forecast"
+  }
+
+  assert {
+    condition = alltrue([
+      for n in aws_budgets_budget.account_monthly.notification : n.subscriber_email_addresses == toset(["owner@example.test"])
+    ])
+    error_message = "Every alert goes to the owner"
   }
 }
