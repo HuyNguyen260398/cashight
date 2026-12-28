@@ -113,8 +113,8 @@ envvar() { echo "($app.env // [] | map(select(.name == \"$1\")) | first)"; }
 check "exactly one Deployment, cashight-api" \
   "(map(select(.kind == \"Deployment\")) | length) == 1 and $deployment != null"
 check "Deployment has replicas: 2" "$deployment.spec.replicas == 2"
-check "pods prefer different zones (soft spread, never blocks scheduling)" \
-  "$pod.topologySpreadConstraints == [{\"maxSkew\": 1, \"topologyKey\": \"topology.kubernetes.io/zone\", \"whenUnsatisfiable\": \"ScheduleAnyway\", \"labelSelector\": {\"matchLabels\": {\"app.kubernetes.io/name\": \"cashight-api\"}}}]"
+check "pods require two nodes and prefer two zones" \
+  "$pod.topologySpreadConstraints == [{\"maxSkew\": 1, \"topologyKey\": \"topology.kubernetes.io/zone\", \"whenUnsatisfiable\": \"ScheduleAnyway\", \"labelSelector\": {\"matchLabels\": {\"app.kubernetes.io/name\": \"cashight-api\"}}}, {\"maxSkew\": 1, \"minDomains\": 2, \"topologyKey\": \"kubernetes.io/hostname\", \"whenUnsatisfiable\": \"DoNotSchedule\", \"labelSelector\": {\"matchLabels\": {\"app.kubernetes.io/name\": \"cashight-api\"}}, \"matchLabelKeys\": [\"pod-template-hash\"]}]"
 check "rolling update is maxSurge 1, maxUnavailable 0" \
   "$deployment.spec.strategy.type == \"RollingUpdate\" and $deployment.spec.strategy.rollingUpdate == {\"maxSurge\": 1, \"maxUnavailable\": 0}"
 check "revisionHistoryLimit is 3" "$deployment.spec.revisionHistoryLimit == 3"
