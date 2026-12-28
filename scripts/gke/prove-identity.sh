@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
-# Proves the cross-cloud identity of the GKE stack (plan Task 4, the gate
-# before any deploy):
+# Proves the cross-cloud identity of one cluster, before any deploy to it:
+#
+#   prove-identity.sh <cluster_name>
+#
 #   1. a Pod using ServiceAccount cashight/cashight-api, with the projected
 #      token (audience sts.amazonaws.com) and env of spec §4.3, assumes
-#      cashight-v2-gke-api;
+#      <cluster_name>-api;
 #   2. the same Pod using ServiceAccount `default` is refused (AccessDenied),
 #      because the role trusts exactly one subject.
 # Exits 0 only when both hold. Creates the namespace and the ServiceAccount
 # only if they are missing (before Task 5's Terraform owns them), labelled,
 # and deletes what it created, so Task 5's apply finds nothing in its way.
 #
-# Needs: kubectl pointed at the cluster (scripts/gke/apply.sh does that)
-# and AWS credentials for `terraform output` (or set API_ROLE_ARN).
+# Needs both clouds' credentials. It fetches the cluster's own kubectl
+# credentials, so your current context does not matter.
 set -euo pipefail
+
+[ "$#" -eq 1 ] || {
+  echo "usage: $0 <cluster_name>" >&2
+  exit 1
+}
+CLUSTER=$1
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -28,8 +36,12 @@ die() {
   exit 1
 }
 
-role_arn=${API_ROLE_ARN:-$(terraform -chdir=terraform/gke output -raw api_role_arn)}
-[[ $role_arn == arn:aws:iam::*:role/cashight-v2-gke-api ]] || die "unexpected role ARN: $role_arn"
+role_arn=$(bash scripts/gke/cluster-outputs.sh "$CLUSTER" | jq -r .api_role_arn.value)
+[[ $role_arn == arn:aws:iam::*:role/"$CLUSTER"-api ]] || die "unexpected role ARN: $role_arn"
+
+KUBECONFIG=$(mktemp)
+export KUBECONFIG
+bash scripts/gke/cluster-credentials.sh "$CLUSTER" "$KUBECONFIG"
 
 created_ns=false
 created_sa=false
@@ -46,7 +58,7 @@ cleanup() {
     kubectl delete namespace "$NS" --ignore-not-found --wait=false >/dev/null || true
   fi
 }
-trap cleanup EXIT
+trap 'cleanup; rm -f "$KUBECONFIG"' EXIT
 
 if ! kubectl get namespace "$NS" >/dev/null 2>&1; then
   log "Creating namespace $NS (temporary; Task 5's Terraform owns it)"
@@ -131,13 +143,13 @@ allowed_pod="prove-identity-allowed-$RANDOM"
 denied_pod="prove-identity-default-$RANDOM"
 pods=("$allowed_pod" "$denied_pod")
 
-log "As $NS/$SA: expect assumed-role/cashight-v2-gke-api"
+log "As $NS/$SA: expect assumed-role/$CLUSTER-api"
 if ! allowed=$(run_probe "$SA" "$allowed_pod" 2>&1); then
   die "the cashight-api pod could not assume the role:
 $allowed"
 fi
 echo "$allowed"
-[[ $allowed == arn:aws:sts::*:assumed-role/cashight-v2-gke-api/* ]] || die "unexpected identity: $allowed"
+[[ $allowed == arn:aws:sts::*:assumed-role/"$CLUSTER"-api/* ]] || die "unexpected identity: $allowed"
 
 log "As $NS/default: expect AccessDenied"
 if denied=$(run_probe default "$denied_pod" 2>&1); then

@@ -60,7 +60,7 @@ env:
   AWS_REGION: ap-southeast-1
   API_URL: https://api.cashight.nghuy.link
   APP_URL: https://cashight.nghuy.link
-  OVERLAY: deploy/gke
+  OVERLAY: deploy/gke/base
 
 jobs:
   image:
@@ -206,7 +206,7 @@ jobs:
           bash scripts/gke/version-release.sh "${OVERLAY}" "${SHA}"
 
       - name: Apply the overlay
-        run: kubectl apply -k "${OVERLAY}"
+        run: kubectl apply -k deploy/gke/clusters/cashight-v2-gke
 
       - name: Wait for the rollout
         run: kubectl rollout status deployment/cashight-api -n cashight --timeout=5m

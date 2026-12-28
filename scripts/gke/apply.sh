@@ -54,5 +54,5 @@ cat <<NEXT
   web app bucket     $(out frontend_bucket)
   sign-in client     $(out gcp_spa_client_id)
   dns_live           $(out dns_live)
-Prove the cross-cloud identity before deploying: bash scripts/gke/prove-identity.sh
+Prove the cross-cloud identity before deploying: bash scripts/gke/prove-identity.sh $cluster
 NEXT

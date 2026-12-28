@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -104,5 +104,122 @@ exit 0`,
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('google_compute_global_address.api');
     expect(terraform().some((l) => / apply /.test(l))).toBe(false);
+  });
+});
+
+// kustomize and yq are slow on a busy CI runner.
+describe('deploy/gke/clusters', { timeout: 30_000 }, () => {
+  const clusters = readdirSync(path.join(root, 'deploy/gke/clusters'));
+
+  it('names at least one cluster', () => {
+    expect(clusters.length).toBeGreaterThan(0);
+  });
+
+  it.each(clusters)('%s sets its own four values', (name) => {
+    const out = spawnSync(
+      'bash',
+      ['-c', `kubectl kustomize "deploy/gke/clusters/${name}" | yq -o=json -I=0 '.' | jq -s '.'`],
+      { cwd: root, encoding: 'utf8' },
+    );
+    expect(out.status, out.stderr).toBe(0);
+    expect(out.stdout).not.toContain('set-by-cluster');
+    const docs = JSON.parse(out.stdout);
+    const one = (kind: string) => docs.find((d: { kind: string }) => d.kind === kind);
+    expect(one('Gateway').metadata.annotations['networking.gke.io/certmap']).toBe(name);
+    expect(one('Gateway').spec.addresses).toEqual([{ type: 'NamedAddress', value: `${name}-api` }]);
+    expect(one('GCPGatewayPolicy').spec.default.sslPolicy).toBe(`${name}-api`);
+    const env: { name: string; value?: string }[] = one('Deployment').spec.template.spec.containers[0].env;
+    expect(env.filter((e) => e.name === 'AWS_ROLE_ARN').map((e) => e.value)).toEqual([
+      expect.stringMatching(new RegExp(`^arn:aws:iam::\\d{12}:role/${name}-api$`)),
+    ]);
+  });
+});
+
+describe('cluster-outputs.sh', () => {
+  beforeEach(() => {
+    stub('terraform', `echo "data-dir \${TF_DATA_DIR:-none}" >> "$CALLS"\ncase "$*" in *output*) echo '{}' ;; esac\nexit 0`);
+  });
+
+  it('reads the first cluster from terraform/gke', () => {
+    const result = run('cluster-outputs.sh', ['cashight-v2-gke']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe('{}\n');
+    expect(recorded()).toEqual(['terraform -chdir=terraform/gke output -json', 'data-dir none']);
+  });
+
+  it("reads any other cluster from that cluster's own state", () => {
+    const result = run('cluster-outputs.sh', ['cashight-gke']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe('{}\n');
+    const log = recorded();
+    expect(log[0]).toContain('-backend-config=key=cashight/cluster/cashight-gke/terraform.tfstate');
+    expect(log).toContain('terraform -chdir=terraform/cluster output -json');
+    expect(log.filter((l) => l.startsWith('data-dir ')).every((l) => l.endsWith('.terraform-clusters/cashight-gke'))).toBe(true);
+  });
+
+  it('refuses a name that is not a cluster', () => {
+    expect(run('cluster-outputs.sh', ['../gke']).status).toBe(1);
+    expect(recorded()).toEqual([]);
+  });
+});
+
+describe('check-overlay.sh', { timeout: 30_000 }, () => {
+  // Every value the committed manifests hold, as Terraform would report it.
+  function outputs(name: string, change: Record<string, string> = {}) {
+    const yq = (expression: string, file: string) =>
+      spawnSync('yq', ['-r', expression, path.join(root, 'deploy/gke/base', file)], { encoding: 'utf8' }).stdout.trim();
+    const env = (key: string) => yq(`.data.${key}`, 'env.yaml');
+    const wrap = (values: Record<string, string>) =>
+      JSON.stringify(Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }])));
+    const file = (label: string, values: Record<string, string>) => {
+      const target = path.join(dir, `${label}.json`);
+      writeFileSync(target, wrap(values));
+      return target;
+    };
+    return {
+      GKE_DATA_OUTPUTS_JSON: file('data', {
+        uploads_bucket_name: env('UPLOAD_BUCKET'),
+        cost_exports_bucket_name: env('EXPORT_BUCKET'),
+        billing_export_dataset_id: env('GCP_BILLING_DATASET'),
+      }),
+      GKE_OUTPUTS_JSON: file('gke', {
+        project_id: 'cashight',
+        shared_table_name: env('TABLE_NAME'),
+        shared_statements_bucket_name: env('STATEMENTS_BUCKET'),
+        cognito_user_pool_id: env('COGNITO_USER_POOL_ID'),
+        gcp_spa_client_id: env('COGNITO_CLIENT_IDS').split(',')[0],
+        app_hostname: 'cashight.nghuy.link',
+        api_hostname: 'api.cashight.nghuy.link',
+        artifact_repository: 'asia-southeast1-docker.pkg.dev/cashight/cashight',
+      }),
+      GKE_CLUSTER_OUTPUTS_JSON: file('cluster', {
+        api_role_arn: `arn:aws:iam::010382427026:role/${name}-api`,
+        certificate_map_name: name,
+        static_ip_name: `${name}-api`,
+        ssl_policy_name: `${name}-api`,
+        ...change,
+      }),
+    };
+  }
+
+  it("passes when the committed values are the named cluster's", () => {
+    const result = run('check-overlay.sh', ['cashight-v2-gke'], outputs('cashight-v2-gke'));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
+  it("fails on another cluster's address", () => {
+    const result = run(
+      'check-overlay.sh',
+      ['cashight-v2-gke'],
+      outputs('cashight-v2-gke', { static_ip_name: 'cashight-gke-api' }),
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Gateway NamedAddress');
+  });
+
+  it('needs a cluster that has a folder', () => {
+    expect(run('check-overlay.sh', []).status).toBe(1);
+    expect(run('check-overlay.sh', ['cashight-other-gke']).status).toBe(1);
   });
 });

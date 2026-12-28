@@ -231,7 +231,7 @@ Run against the live stack before DNS: the API through the static IP `34.120.79.
 
 Decided 2026-12-10 by the owner: the GKE app shows the same bank statements and AWS invoices as v1, in both directions.
 
-- **What is shared.** v1's DynamoDB table `cashight` and S3 bucket `cashight-statements`. The API (`deploy/gke/env.yaml`: `TABLE_NAME`, `STATEMENTS_BUCKET`) and both workers (`terraform/workers`, `local.shared_*`) use them, and their IAM grants point there (`terraform/gke/main.tf` and `terraform/workers/main.tf`, `local.shared_*`). `check-overlay.sh` compares the ConfigMap to the `shared_table_name` and `shared_statements_bucket_name` outputs of `terraform/gke`.
+- **What is shared.** v1's DynamoDB table `cashight` and S3 bucket `cashight-statements`. The API (`deploy/gke/base/env.yaml`: `TABLE_NAME`, `STATEMENTS_BUCKET`) and both workers (`terraform/workers`, `local.shared_*`) use them, and their IAM grants point there (`terraform/gke/main.tf` and `terraform/workers/main.tf`, `local.shared_*`). `check-overlay.sh` compares the ConfigMap to the `shared_table_name` and `shared_statements_bucket_name` outputs of `terraform/gke`.
 - **What stays this stack's own.** The uploads bucket and its notification, both parse queues, and the cost-exports bucket (`terraform/data`). An upload on GKE is parsed by GKE's workers and the result lands in v1's stores; an upload on v1 is parsed by v1's workers. The two pipelines never share a queue.
 - **No sync job.** There is one copy of the data, so there is nothing to keep in step.
 - **Cost Explorer cooldown is shared.** The `AWS_REFRESH#` cooldown records live in the shared table, so a refresh on either app starts the 5-minute cooldown for both. A release smoke within 5 minutes of a refresh on v1 gets `CACHE` and rolls back, as it already would after a refresh on GKE.
@@ -347,7 +347,7 @@ Done on 2026-12-26: all ten panels showed data, a second plan of the dashboard r
 | Policy | Fires when | Check first |
 |---|---|---|
 | `cashight-gcp-pod-restarting` | A pod restarts 3 or more times in 15 minutes | `kubectl -n cashight describe pod <pod>`, then `kubectl -n cashight logs <pod> --previous` |
-| `cashight-gcp-memory-high` | A pod is above 85% of its memory limit for 10 minutes | `kubectl -n cashight top pods`; the limit is in `deploy/gke/deployment.yaml` |
+| `cashight-gcp-memory-high` | A pod is above 85% of its memory limit for 10 minutes | `kubectl -n cashight top pods`; the limit is in `deploy/gke/base/deployment.yaml` |
 | `cashight-gcp-api-5xx` | The load balancer answers about 3 or more 5xx in 10 minutes (sampled) | The load balancer log (§8), then the API pods' logs |
 
 Google samples the load balancer metric, so small counts are estimates: in 14 days of 4xx, a burst of 1–5 requests read as 0 or 8. One 5xx may send an email and a few may be missed; a sustained failure still alerts. The load balancer log (§8) has every request.

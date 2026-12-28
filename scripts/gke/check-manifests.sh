@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Guards deploy/gke (the GKE Autopilot API,
+# Guards every cluster in deploy/gke/clusters (the GKE Autopilot API,
 # docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md) before it
 # reaches the cluster:
 #   - schema (kubeconform, with the Gateway API and GKE policy CRD
 #     schemas from the CRDs-catalog, pinned by commit);
 #   - exactly the kinds CI's namespace-scoped RBAC can apply
-#     (terraform/gke/kubernetes.tf), and nothing from EKS;
+#     (kubernetes.tf in terraform/gke and terraform/cluster), and nothing from
+#     EKS;
 #   - the Deployment's rollout shape, sizing, probes, revision env, Pod
 #     Security "restricted" settings and digest-pinned image;
 #   - two replicas spread across zones, kept by a PodDisruptionBudget, so a
@@ -20,12 +21,29 @@
 #     Task 8);
 #   - the Gateway, the HTTPS route, the HTTP->HTTPS redirect and the
 #     /readyz health check.
-# Exit 1 with one FAIL line per problem.
+#   - each cluster's own certificate map, IP address, TLS policy and API role,
+#     named after its folder.
+# Checks every folder, or only the one OVERLAY names. Exit 1 with one FAIL line
+# per problem.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-OVERLAY=${OVERLAY:-deploy/gke}
+if [ -z "${OVERLAY:-}" ]; then
+  result=0
+  found=false
+  for folder in deploy/gke/clusters/*/; do
+    [ -d "$folder" ] || continue
+    found=true
+    OVERLAY=${folder%/} bash scripts/gke/check-manifests.sh || result=1
+  done
+  $found || {
+    echo "FAIL: no cluster in deploy/gke/clusters" >&2
+    exit 1
+  }
+  exit "$result"
+fi
+CLUSTER=$(basename "$OVERLAY")
 
 # datreeio/CRDs-catalog, pinned so a catalog change cannot alter the check.
 CRD_CATALOG_COMMIT=a156431e79b70bc42c4a280a90abc1d5f1045e69
@@ -55,6 +73,9 @@ fi
 rendered=$(mktemp)
 trap 'rm -f "$rendered"' EXIT
 kubectl kustomize "$OVERLAY" >"$rendered"
+if grep -q set-by-cluster "$rendered"; then
+  fail "$OVERLAY leaves a value set-by-cluster"
+fi
 
 # Read from stdin: kubeconform skips a file argument without a .yaml suffix.
 kubeconform -strict -summary \
@@ -115,8 +136,8 @@ check "pod runs on amd64 (the image is built for linux/amd64)" \
 # AWS web identity: the SDK exchanges a projected token for the API role.
 check "service account is cashight-api" "$pod.serviceAccountName == \"cashight-api\""
 check "automountServiceAccountToken is false" "$pod.automountServiceAccountToken == false"
-check "AWS_ROLE_ARN is the cashight-v2-gke-api role" \
-  "($(envvar AWS_ROLE_ARN) | .value // \"\") | test(\"^arn:aws:iam::[0-9]{12}:role/cashight-v2-gke-api$\")"
+check "AWS_ROLE_ARN is the $CLUSTER-api role" \
+  "($(envvar AWS_ROLE_ARN) | .value // \"\") | test(\"^arn:aws:iam::[0-9]{12}:role/$CLUSTER-api$\")"
 check "AWS_WEB_IDENTITY_TOKEN_FILE is the projected token" \
   "($(envvar AWS_WEB_IDENTITY_TOKEN_FILE) | .value) == \"/var/run/secrets/aws-iam-token/serviceaccount/token\""
 check "AWS_REGION is ap-southeast-1" "($(envvar AWS_REGION) | .value) == \"ap-southeast-1\""
@@ -187,16 +208,16 @@ check "Service cashight-api is container-native (NEG) load balanced" \
 gateway='(map(select(.kind == "Gateway" and .metadata.name == "cashight")) | first)'
 check "Gateway class is gke-l7-global-external-managed" \
   "$gateway.spec.gatewayClassName == \"gke-l7-global-external-managed\""
-check "Gateway uses the cashight-v2-gke certificate map" \
-  "$gateway.metadata.annotations[\"networking.gke.io/certmap\"] == \"cashight-v2-gke\""
-check "Gateway uses the reserved address cashight-v2-gke-api" \
-  "$gateway.spec.addresses == [{\"type\": \"NamedAddress\", \"value\": \"cashight-v2-gke-api\"}]"
+check "Gateway uses the $CLUSTER certificate map" \
+  "$gateway.metadata.annotations[\"networking.gke.io/certmap\"] == \"$CLUSTER\""
+check "Gateway uses the reserved address $CLUSTER-api" \
+  "$gateway.spec.addresses == [{\"type\": \"NamedAddress\", \"value\": \"$CLUSTER-api\"}]"
 check "Gateway listens on http 80 and https 443 only" \
   "($gateway.spec.listeners | map({name, protocol, port}) | sort_by(.port)) == [{\"name\": \"http\", \"protocol\": \"HTTP\", \"port\": 80}, {\"name\": \"https\", \"protocol\": \"HTTPS\", \"port\": 443}]"
 
 gwp='(map(select(.kind == "GCPGatewayPolicy")) | first)'
-check "GCPGatewayPolicy puts the TLS 1.2+ policy cashight-v2-gke-api on the Gateway" \
-  "$gwp.spec == {\"default\": {\"sslPolicy\": \"cashight-v2-gke-api\"}, \"targetRef\": {\"group\": \"gateway.networking.k8s.io\", \"kind\": \"Gateway\", \"name\": \"cashight\"}}"
+check "GCPGatewayPolicy puts the TLS 1.2+ policy $CLUSTER-api on the Gateway" \
+  "$gwp.spec == {\"default\": {\"sslPolicy\": \"$CLUSTER-api\"}, \"targetRef\": {\"group\": \"gateway.networking.k8s.io\", \"kind\": \"Gateway\", \"name\": \"cashight\"}}"
 
 routes='map(select(.kind == "HTTPRoute"))'
 on_listener() { echo "($routes | map(select(.spec.parentRefs == [{\"name\": \"cashight\", \"sectionName\": \"$1\"}])))"; }

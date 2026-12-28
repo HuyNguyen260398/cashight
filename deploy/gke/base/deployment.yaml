@@ -77,7 +77,7 @@ spec:
             # OIDC provider (terraform/gke/aws_identity.tf).
             # terraform -chdir=terraform/gke output -raw api_role_arn
             - name: AWS_ROLE_ARN
-              value: arn:aws:iam::010382427026:role/cashight-v2-gke-api
+              value: set-by-cluster
             - name: AWS_WEB_IDENTITY_TOKEN_FILE
               value: /var/run/secrets/aws-iam-token/serviceaccount/token
             - name: AWS_REGION

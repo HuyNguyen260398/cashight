@@ -57,7 +57,7 @@ pnpm build:lambdas && pnpm build:servers
 ### 5) Environment and Config
 
 - **Web app:** `NEXT_PUBLIC_*` values are baked in at build time, from GitHub repository variables in the release.
-- **API:** `deploy/gke/env.yaml`. Every variable is described in [`docs/container-runtime.md`](../container-runtime.md).
+- **API:** `deploy/gke/base/env.yaml`. Every variable is described in [`docs/container-runtime.md`](../container-runtime.md).
 - **Workers:** environment set in `terraform/workers/workers.tf`.
 - **Secrets:** SSM Parameter Store, read at runtime.
 - **Local:** `.env.local`; see `.env.example`.

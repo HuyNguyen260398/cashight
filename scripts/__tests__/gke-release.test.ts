@@ -99,7 +99,7 @@ describe('gke-release workflow', () => {
     expect(workflow().env).toMatchObject({
       API_URL: 'https://api.cashight.nghuy.link',
       APP_URL: 'https://cashight.nghuy.link',
-      OVERLAY: 'deploy/gke',
+      OVERLAY: 'deploy/gke/base',
     });
   });
 

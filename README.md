@@ -204,7 +204,7 @@ The `NEXT_PUBLIC_*` values are **baked into the static export at build time**, s
 | `NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER`, `NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE`, `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER` | Turn on the cloud cost dashboards |
 | `NEXT_PUBLIC_DEV_AUTH_BYPASS` | Skips Cognito sign-in for `pnpm dev:local`. Inert in production builds |
 
-Backend values are read at runtime. In production the PDF password lives in **SSM Parameter Store** (`/cashight/prod/pdf-password`), the API's settings in [`deploy/gke/env.yaml`](./deploy/gke/env.yaml), and the workers' in `terraform/workers`. [`docs/container-runtime.md`](./docs/container-runtime.md) lists every variable. The main ones:
+Backend values are read at runtime. In production the PDF password lives in **SSM Parameter Store** (`/cashight/prod/pdf-password`), the API's settings in [`deploy/gke/base/env.yaml`](./deploy/gke/base/env.yaml), and the workers' in `terraform/workers`. [`docs/container-runtime.md`](./docs/container-runtime.md) lists every variable. The main ones:
 
 | Variable | Purpose |
 | --- | --- |
