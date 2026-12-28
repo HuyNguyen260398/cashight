@@ -23,7 +23,7 @@ resource "google_certificate_manager_certificate_map_entry" "api" {
 
 # TLS for the API: 1.2 or newer with forward-secret AEAD ciphers, like the web
 # app's TLSv1.2_2021. The Gateway uses it through
-# deploy/gke/gcpgatewaypolicy.yaml.
+# deploy/gke/base/gcpgatewaypolicy.yaml.
 resource "google_compute_ssl_policy" "api" {
   name            = "cashight-v2-gke-api"
   profile         = "RESTRICTED"

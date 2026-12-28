@@ -1384,8 +1384,8 @@ run "gke_alerts" {
       one(p.conditions[0].condition_prometheus_query_language).query,
       one(p.conditions[0].condition_prometheus_query_language).duration,
       ]) } == {
-      "pod-restarting" = "max by (pod_name) (increase(kubernetes_io:container_restart_count{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\"}[15m])) > 2.5 | 0s"
-      "memory-high"    = "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\",memory_type=\"non-evictable\"}) > 0.85 | 600s"
+      "pod-restarting" = "max by (pod_name) (increase(kubernetes_io:container_restart_count{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\"}[15m])) > 2.5 | 0s"
+      "memory-high"    = "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\",memory_type=\"non-evictable\"}) > 0.85 | 600s"
       "api-5xx"        = "sum(increase(loadbalancing_googleapis_com:https_request_count{response_code_class=\"500\"}[10m])) > 2.5 | 0s"
     }
     error_message = "3 restarts in 15 minutes, 85% memory for 10 minutes, about 3 5xx in 10 minutes"
@@ -1393,21 +1393,21 @@ run "gke_alerts" {
 }
 
 
-run "alerts_cover_every_monitored_cluster" {
+run "alerts_match_one_cluster_by_name" {
   command = plan
 
   variables {
     dns_live           = true
     alert_email        = "owner@example.com"
-    monitored_clusters = ["cashight-v2-gke", "cashight-gke"]
+    monitored_clusters = ["cashight-gke"]
   }
 
   assert {
     condition = alltrue([
       for k in ["pod-restarting", "memory-high"] :
-      strcontains(one(google_monitoring_alert_policy.gke[k].conditions[0].condition_prometheus_query_language).query, "cluster_name=~\"cashight-gke|cashight-v2-gke\"")
+      strcontains(one(google_monitoring_alert_policy.gke[k].conditions[0].condition_prometheus_query_language).query, "{cluster_name=\"cashight-gke\",")
     ])
-    error_message = "the pod alerts watch both clusters while both run"
+    error_message = "one cluster needs no pattern"
   }
 }
 

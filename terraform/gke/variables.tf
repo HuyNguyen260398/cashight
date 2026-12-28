@@ -51,7 +51,7 @@ variable "live_cluster" {
 variable "monitored_clusters" {
   description = "Clusters the pod alerts watch: two while a migration is under way."
   type        = list(string)
-  default     = ["cashight-v2-gke"]
+  default     = ["cashight-gke", "cashight-v2-gke"]
 }
 
 variable "github_repository" {

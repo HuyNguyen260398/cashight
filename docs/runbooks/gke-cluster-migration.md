@@ -71,7 +71,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
      --location global --project cashight --format 'value(managed.state)'
    ```
 
-   If it stays `PROVISIONING`, check that the approval's record still exists: `terraform -chdir=terraform/gke plan` must show no changes.
+   This can take from 5 to 40 minutes, with no error shown meanwhile. If it stays `PROVISIONING` for longer than an hour, check that the approval's record still exists: `terraform -chdir=terraform/gke plan` must show no changes.
 
 4. **Prove the identities.** The API's account can assume its AWS role, and no other account can:
 
@@ -221,3 +221,5 @@ If `<new>` caused a failure: switch back, fix it, and start the 7 days again.
 
 | Step | Start | Duration | Result | Surprise |
 |---|---|---|---|---|
+| Certificate test (plan, Task 1) | 2026-12-28 13:25 | 40 min | Passed: two certificates shared one approval | One was `ACTIVE` after 5 minutes, the other after 40 |
+| New release account (plan, Task 9) | 2026-12-28 14:27 | 8 min | 6 added, 2 changed; a release passed with it | None |

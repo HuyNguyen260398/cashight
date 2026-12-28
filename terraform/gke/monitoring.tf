@@ -123,7 +123,7 @@ locals {
       condition = "A cashight pod is above 85% of its memory limit for 10 minutes"
       query     = "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{${local.gke_pods},memory_type=\"non-evictable\"}) > 0.85"
       duration  = "600s"
-      first     = "Run `kubectl -n cashight top pods`. The limit is in deploy/gke/deployment.yaml; a pod that reaches it is killed and restarted."
+      first     = "Run `kubectl -n cashight top pods`. The limit is in deploy/gke/base/deployment.yaml; a pod that reaches it is killed and restarted."
     }
     # A count, not a ratio: the uptime probes would dilute a ratio. Google
     # samples this metric, and a small burst reads as 0 or 8 (measured on 4xx,
