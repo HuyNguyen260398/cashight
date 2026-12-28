@@ -91,8 +91,8 @@ describe('gke-release workflow', () => {
   it('targets only the GKE stack: no retired hostname, resource or variable', () => {
     const body = text();
     expect(body).not.toContain('cashight-v2.nghuy.link');
-    const v2Names = body.match(/cashight-v2[-a-z0-9.]*/g) ?? [];
-    expect(v2Names.filter((n) => !n.startsWith('cashight-v2-gke'))).toEqual([]);
+    const v2Names = body.replace(/docs\/superpowers\/[\w./-]+/g, '').match(/cashight-v2[-a-z0-9.]*/g) ?? [];
+    expect(v2Names).toEqual([]);
     // v1's sign-in client does not allow these origins.
     expect(body).not.toContain('vars.COGNITO_SPA_CLIENT_ID');
     expect(body).not.toMatch(/vars\.V2/);

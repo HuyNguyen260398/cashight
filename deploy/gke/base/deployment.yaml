@@ -87,8 +87,8 @@ spec:
                   fieldPath: metadata.labels['pod-template-hash']
             # The AWS SDK's web identity provider: it exchanges the projected
             # token below for the API role through the cluster issuer's IAM
-            # OIDC provider (terraform/gke/aws_identity.tf).
-            # terraform -chdir=terraform/gke output -raw api_role_arn
+            # OIDC provider (terraform/cluster/identity.tf).
+            # bash scripts/gke/cluster-outputs.sh <name> | jq -r .api_role_arn.value
             - name: AWS_ROLE_ARN
               value: set-by-cluster
             - name: AWS_WEB_IDENTITY_TOKEN_FILE

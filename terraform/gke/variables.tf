@@ -15,23 +15,6 @@ variable "aws_region" {
   default     = "ap-southeast-1"
 }
 
-variable "release_channel" {
-  description = "GKE release channel. EXTENDED is refused: it adds a per-cluster fee."
-  type        = string
-  default     = "REGULAR"
-
-  validation {
-    condition     = contains(["RAPID", "REGULAR", "STABLE"], var.release_channel)
-    error_message = "release_channel must be RAPID, REGULAR or STABLE; EXTENDED costs extra."
-  }
-}
-
-variable "deletion_protection" {
-  description = "Deletion protection of the cluster in this folder. Lifted by an apply of its own before the cluster is deleted."
-  type        = bool
-  default     = true
-}
-
 variable "dns_live" {
   description = "Whether cashight.nghuy.link and api.cashight.nghuy.link point at this stack (go-live; main names since the main-domain cutover)."
   type        = bool
@@ -51,7 +34,7 @@ variable "live_cluster" {
 variable "monitored_clusters" {
   description = "Clusters the pod alerts watch: two while a migration is under way."
   type        = list(string)
-  default     = ["cashight-gke", "cashight-v2-gke"]
+  default     = ["cashight-gke"]
 }
 
 variable "github_repository" {

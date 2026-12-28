@@ -3,54 +3,14 @@ output "project_id" {
   value       = var.project_id
 }
 
-output "cluster_name" {
-  description = "Autopilot cluster name."
-  value       = google_container_cluster.this.name
-}
-
-output "cluster_location" {
-  description = "Autopilot cluster region."
-  value       = google_container_cluster.this.location
-}
-
-output "cluster_dns_endpoint" {
-  description = "DNS-based control-plane endpoint (the only one; the IP endpoint is off)."
-  value       = local.cluster_dns_endpoint
-}
-
-output "cluster_issuer_url" {
-  description = "OIDC issuer of the cluster's service account tokens, trusted by the AWS API role."
-  value       = local.cluster_issuer_url
-}
-
 output "static_ip_address" {
   description = "Static IPv4 the API's DNS record points at: the live cluster's. Null before go-live."
   value       = var.dns_live ? data.google_compute_global_address.live[0].address : null
 }
 
-output "static_ip_name" {
-  description = "Name of cashight-v2-gke's static IP, referenced by its Gateway."
-  value       = google_compute_global_address.api.name
-}
-
-output "certificate_map_name" {
-  description = "Certificate map referenced by the Gateway."
-  value       = google_certificate_manager_certificate_map.api.name
-}
-
-output "ssl_policy_name" {
-  description = "TLS policy the Gateway uses (GCPGatewayPolicy)."
-  value       = google_compute_ssl_policy.api.name
-}
-
 output "artifact_repository" {
   description = "Docker repository path for the backend image."
   value       = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.cashight.repository_id}"
-}
-
-output "api_role_arn" {
-  description = "AWS role the API pod assumes with its service account token."
-  value       = aws_iam_role.api.arn
 }
 
 output "app_hostname" {

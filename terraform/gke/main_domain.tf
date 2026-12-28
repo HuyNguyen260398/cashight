@@ -1,7 +1,6 @@
-# Certificates for the main names, local.app_hostname (cashight.nghuy.link)
-# and local.api_hostname (api.cashight.nghuy.link). Issued ahead of the
-# cutover (main-domain plan Task 8, PR C) and served by CloudFront
-# (frontend.tf) and the certificate map (edge.tf) since it.
+# The web app's certificate for local.app_hostname (cashight.nghuy.link), served
+# by CloudFront (frontend.tf), and the approval behind the API's certificates
+# for local.api_hostname, one per cluster (terraform/cluster).
 #
 # The ACM validation CNAME for cashight.nghuy.link is the same record v1's
 # old CloudFront certificate validated with (ACM uses one record per domain
@@ -44,37 +43,11 @@ resource "aws_acm_certificate_validation" "frontend_main" {
   validation_record_fqdns = [for record in aws_route53_record.frontend_main_cert_validation : record.fqdn]
 }
 
-# ── API: Certificate Manager, DNS-authorized ─────────────────────────────────
-
-resource "google_certificate_manager_dns_authorization" "api_main" {
-  name   = "cashight-v2-gke-api-main"
-  domain = local.api_hostname
-
-  depends_on = [google_project_service.this]
-}
-
-resource "google_certificate_manager_certificate" "api_main" {
-  name = "cashight-v2-gke-api-main"
-
-  managed {
-    domains            = [local.api_hostname]
-    dns_authorizations = [google_certificate_manager_dns_authorization.api_main.id]
-  }
-}
-
-resource "aws_route53_record" "cert_authorization_main" {
-  zone_id = data.aws_route53_zone.nghuy_link.zone_id
-  name    = google_certificate_manager_dns_authorization.api_main.dns_resource_record[0].name
-  type    = google_certificate_manager_dns_authorization.api_main.dns_resource_record[0].type
-  ttl     = 300
-  records = [google_certificate_manager_dns_authorization.api_main.dns_resource_record[0].data]
-}
-
 # ── API: the approval every cluster's certificate uses ───────────────────────
 
 # It outlives clusters, so deleting one never breaks the live certificate's
-# renewal. PER_PROJECT_RECORD has its own record name; the default type's one
-# name per domain is taken by api_main above until the old cluster goes.
+# renewal. PER_PROJECT_RECORD has its own record name, so a second approval for
+# the domain never clashes with it.
 resource "google_certificate_manager_dns_authorization" "api" {
   name   = "cashight-gke-api"
   domain = local.api_hostname

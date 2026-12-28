@@ -28,7 +28,7 @@ Terraform roots:
 | Root | What it holds | In use |
 |------|---------------|--------|
 | `terraform/shared` | Statements data, Cognito, auth guard, secrets, state bucket, AWS account budget | Yes |
-| `terraform/gke` | Web app hosting, DNS, CI identities, alerts, and the first cluster | Yes |
+| `terraform/gke` | Web app hosting, DNS, CI identities and alerts | Yes |
 | `terraform/cluster` | One GKE cluster with its network, load balancer address and API role | Not yet: built in the move to `cashight-gke` |
 | `terraform/data` | Upload and export buckets, queues, billing dataset | Yes |
 | `terraform/workers` | Parser Lambdas | Yes |
