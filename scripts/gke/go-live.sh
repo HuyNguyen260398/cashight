@@ -54,7 +54,7 @@ ZONE=nghuy.link
 APP_HOST=cashight.nghuy.link
 API_HOST=api.cashight.nghuy.link
 APP_ORIGIN=https://$APP_HOST
-CERTIFICATE=cashight-v2-gke-api
+CERTIFICATE=cashight-v2-gke-api-main
 UPTIME_CHECK=cashight-gcp-api-health
 # What the plan may do: create these, nothing else.
 ALLOWED_CHANGES='create aws_route53_record.api[0]

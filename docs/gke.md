@@ -28,6 +28,8 @@ gcloud auth application-default login
 gcloud auth application-default set-quota-project cashight
 ```
 
+**In a checkout from before the 2026-12-28 rename,** `terraform init` stops with "Backend configuration changed". Run `terraform -chdir=terraform/<root> init -reconfigure` once for each root. Never use `-migrate-state`: it could write an old copy of the state over the current one.
+
 ## 1. Overview and architecture
 
 ```
@@ -120,7 +122,7 @@ bash scripts/gke/go-live.sh --check   # every precondition and the plan; changes
 bash scripts/gke/go-live.sh
 ```
 
-It refuses unless the API certificate is `ACTIVE`, `/health` answers `ok` through the static IP, the latest release on `main` is green, `index.html` is in the web app bucket, `cashight-gcp-spa` has exactly the two `cashight.nghuy.link` URLs, no record for either hostname exists outside this stack, the plan (`dns_live=true`, saved) only creates the API record, the two web app aliases and the uptime check, and both `cashight-gcp` buckets allow exactly `https://cashight.nghuy.link`. Then it writes `dns_live = true` to `terraform.tfvars`, applies the saved plan, waits for both hostnames at the zone's nameserver and at the local resolver (a resolver may hold a cached negative answer for up to 15 minutes), runs the smoke suite through DNS (unauthenticated) and checks the web app and the uptime check. It never touches the data root or the workers, never calls `gh variable` and never uses `V2_TARGET`. Re-running it when already live changes nothing. To take the stack off DNS, see §5.
+It refuses unless the API certificate is `ACTIVE`, `/health` answers `ok` through the static IP, the latest release on `main` is green, `index.html` is in the web app bucket, `cashight-gcp-spa` has exactly the two `cashight.nghuy.link` URLs, no record for either hostname exists outside this stack, the plan (`dns_live=true`, saved) only creates the API record, the two web app aliases and the uptime check, and both `cashight-gcp` buckets allow exactly `https://cashight.nghuy.link`. Then it writes `dns_live = true` to `terraform.tfvars`, applies the saved plan, waits for both hostnames at the zone's nameserver and at the local resolver (a resolver may hold a cached negative answer for up to 15 minutes), runs the smoke suite through DNS (unauthenticated) and checks the web app and the uptime check. It never touches the data root or the workers, and never calls `gh variable`. Re-running it when already live changes nothing. To take the stack off DNS, see §5.
 
 ## 7. Teardown
 
@@ -169,7 +171,7 @@ Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-
 | Certificate Manager | Certificate Manager `7766-403C-6D6E`, "Certificates usage" (global) | $0 for the first 100 certificates, then $0.20 each | 1 certificate = 0 | 0 | 0 | 0 |
 | Artifact Registry storage | Artifact Registry `149C-F9EC-3994`, "Artifact Registry Storage" | $0 for the first 0.5 GiB, then $0.10/GiB-month | 0 to 5 GiB = 0 to 0.45 | 0-0.45 | 0-0.5 | 0 (0.02 GiB) |
 | Cloud Logging | Spec §8 (50 GiB/project/month free); not re-checked in the catalog | $0 inside the free allotment | well under 50 GiB | 0 | 0 | 0 (2.3 GiB in 3 days) |
-| Managed Service for Prometheus (Cloud Monitoring) | Cloud Monitoring `A4E4-DF03-CDB6`, "Prometheus Samples Ingested" | about $0.06 per million samples | Not in the original estimate. Autopilot's default kube-state, cAdvisor, kubelet and Dataplane V2 metrics packages ingested 62.8M samples in the first 129.8 cluster-hours (≈ 11.6M a day). Trimmed to `SYSTEM_COMPONENTS` (free) on 2026-12-11, so the expected figure is now 0 | 0 (was ≈ 21) | not listed | ₫97,383 (≈ $3.77) for Dec 1–10, before the trim; 0 since (no Prometheus SKU on Dec 12–14) |
+| Managed Service for Prometheus (Cloud Monitoring) | Cloud Monitoring `A4E4-DF03-CDB6`, "Prometheus Samples Ingested" | about $0.06 per million samples | Not in the original estimate. Autopilot's default kube-state, cAdvisor and kubelet metrics packages ingested 62.8M samples in the first 129.8 cluster-hours (≈ 11.6M a day). Trimmed to `SYSTEM_COMPONENTS` (free) on 2026-12-11, so the expected figure is now 0 | 0 (was ≈ 21) | not listed | ₫97,383 (≈ $3.77) for Dec 1–10, before the trim; 0 since (no Prometheus SKU on Dec 12–14) |
 | Private Service Connect endpoint | Networking `6882-BFB0-B7E5`, "Networking Private Service Connect Partner Select End Point" | ≈ ₫258/h | Not in the original estimate. 1 endpoint x 730 h ≈ $7.30 gross, fully offset by a non-promotional (free-tier) credit. Probably the cluster's control-plane endpoint; not confirmed | 0 (7.30 gross) | not listed | 0 (₫188,579 ≈ $7.30 gross, offset) |
 | Network Intelligence Center (3 resource-hour SKUs) | Networking `9BF8-CD36-F9B8`, `BDBA-22FA-3925`, `D9AD-28F8-05D8` | per resource-hour | Not in the original estimate. ≈ $10.95/month gross, fully offset by a non-promotional (free-tier) credit | 0 (10.95 gross) | not listed | 0 (₫282,885 ≈ $10.95 gross, offset) |
 | Internet egress (premium tier, Singapore to Asia) | Compute Engine, "Network Internet Data Transfer Out from Singapore to Apac(Excluding Korea and Indonesia)" | $0.12/GiB (first 1 TiB) | 0 to 10 GiB x $0.12 = 0 to 1.20; the catalog has no free tier. Worst case uses the Asia-Pacific rate because traffic is one user in Vietnam; Indonesia ($0.19/GiB) and India ($0.14/GiB) rates are noted but not applied | 0-1.20 | < 1 | ≈ 0 |
@@ -257,7 +259,7 @@ Plan: [`docs/superpowers/plans/2026-12-15-cashight-gke-main-domain.md`](./superp
 
 **Uploads verified 2026-12-19:** the owner replaced the November TPBank and VIB statements at `cashight.nghuy.link`. The first try timed out, because recording a month that already exists failed on a DynamoDB reserved word; #235 fixed it.
 
-**Rollback.** v1 is retired, so first bring it back ([`v1-bring-back.md`](./v1-bring-back.md)). Then revert #230, #229 and #228 in that order; apply `terraform/gke` and `terraform/data` locally and `terraform/` with Infrastructure Deploy; then dispatch Application Deploy with the latest green CI run. Expect the same order of outages as the move.
+**Rollback.** v1 is retired, so first bring it back ([`v1-bring-back.md`](./v1-bring-back.md)). Then revert #230, #229 and #228 in that order; apply `terraform/gke` and `terraform/data` locally and `terraform/legacy` with Infrastructure Deploy; then dispatch Application Deploy with the latest green CI run. Expect the same order of outages as the move.
 
 **v1 retired 2026-12-19**, on the owner's go and before the planned soak ended. See [`v1-bring-back.md`](./v1-bring-back.md) to bring it back.
 

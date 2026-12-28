@@ -161,4 +161,9 @@ describe('the name v2', () => {
       });
     expect([...new Set(found)]).toEqual([]);
   });
+
+  it('is in no Terraform reference to the deleted EKS stack', () => {
+    const files = tracked('terraform/*.tf').filter((f) => !f.startsWith('terraform/legacy/'));
+    expect(files.filter((f) => /cashight-v2(?!-gke)|cashight\/v2/i.test(read(f)))).toEqual([]);
+  });
 });

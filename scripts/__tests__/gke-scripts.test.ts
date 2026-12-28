@@ -415,7 +415,7 @@ exit 0`,
     const log = recorded();
     const at = (predicate: (l: string) => boolean) => log.findIndex(predicate);
     const steps = [
-      at((l) => l.includes('certificate-manager certificates describe cashight-v2-gke-api')),
+      at((l) => l.includes('certificate-manager certificates describe cashight-v2-gke-api-main ')),
       at((l) => l.startsWith('curl') && l.includes(`api.cashight.nghuy.link:443:${STATIC_IP}:443`) && l.includes('/health')),
       at((l) => l.startsWith('gh run list') && l.includes('--branch main')),
       at((l) => l.includes('s3api head-object') && l.includes('--key index.html')),
