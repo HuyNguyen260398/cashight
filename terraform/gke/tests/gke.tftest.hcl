@@ -12,7 +12,6 @@ mock_provider "google" {}
 mock_provider "google" {
   alias = "billing"
 }
-mock_provider "kubernetes" {}
 
 provider "aws" {
   region                      = "ap-southeast-1"
@@ -37,7 +36,7 @@ provider "aws" {
 # change what the runs below test; runs override them where they need to.
 variables {
   project_id      = "cashight"
-  live_cluster    = "cashight-v2-gke"
+  live_cluster    = "cashight-gke"
   dns_live        = false
   enable_budget   = false
   billing_account = ""
@@ -98,14 +97,6 @@ override_data {
 
 override_resource {
   override_during = plan
-  target          = aws_iam_openid_connect_provider.gke
-  values = {
-    arn = "arn:aws:iam::111122223333:oidc-provider/container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke"
-  }
-}
-
-override_resource {
-  override_during = plan
   target          = aws_s3_bucket.frontend
   values = {
     arn                         = "arn:aws:s3:::cashight-gcp-frontend-111122223333"
@@ -144,19 +135,6 @@ override_resource {
 
 override_resource {
   override_during = plan
-  target          = google_certificate_manager_dns_authorization.api_main
-  values = {
-    id = "projects/cashight/locations/global/dnsAuthorizations/cashight-v2-gke-api-main"
-    dns_resource_record = [{
-      name = "_acme-challenge.api.cashight.nghuy.link."
-      type = "CNAME"
-      data = "main.authorize.certificatemanager.goog."
-    }]
-  }
-}
-
-override_resource {
-  override_during = plan
   target          = google_certificate_manager_dns_authorization.api
   values = {
     id = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-api"
@@ -181,15 +159,6 @@ override_resource {
 
 override_resource {
   override_during = plan
-  target          = google_service_account.ci
-  values = {
-    email = "cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
-    name  = "projects/cashight/serviceAccounts/cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
-  }
-}
-
-override_resource {
-  override_during = plan
   target          = google_service_account.release
   values = {
     email = "cashight-gke-ci@cashight.iam.gserviceaccount.com"
@@ -203,112 +172,14 @@ override_resource {
   values          = { name = "projects/cashight/locations/asia-southeast1/repositories/cashight" }
 }
 
-# ── Cluster ──────────────────────────────────────────────────────────────────
+# ── Lasting parts ────────────────────────────────────────────────────────────
 
-run "autopilot_cluster" {
-  command = plan
-
-  assert {
-    condition     = google_container_cluster.this.name == "cashight-v2-gke" && google_container_cluster.this.location == "asia-southeast1"
-    error_message = "one regional cluster cashight-v2-gke in asia-southeast1"
-  }
-
-  assert {
-    condition     = google_container_cluster.this.enable_autopilot == true
-    error_message = "the cluster is Autopilot"
-  }
-
-  assert {
-    condition     = google_container_cluster.this.release_channel[0].channel == "REGULAR"
-    error_message = "release channel REGULAR"
-  }
-
-  assert {
-    condition     = google_container_cluster.this.gateway_api_config[0].channel == "CHANNEL_STANDARD"
-    error_message = "the Gateway API is set explicitly"
-  }
-
-  assert {
-    condition     = google_container_cluster.this.deletion_protection == true
-    error_message = "deletion protection is on by default"
-  }
-
-  assert {
-    condition     = google_container_cluster.this.resource_labels == tomap({ environment = "v2-gke", project = "cashight", managed-by = "terraform" })
-    error_message = "the cluster carries the stack's labels"
-  }
-
-  assert {
-    condition = (
-      jsonencode(google_container_cluster.this.monitoring_config[0].enable_components) == jsonencode(["SYSTEM_COMPONENTS"]) &&
-      google_container_cluster.this.monitoring_config[0].advanced_datapath_observability_config[0].enable_metrics == true
-    )
-    error_message = "only the free system metrics are collected (Prometheus samples are billed)"
-  }
-}
-
-# Lifting the cluster's protection must never expose the live web app.
 run "web_bucket_is_never_force_destroyed" {
   command = plan
-
-  variables {
-    deletion_protection = false
-  }
-
-  assert {
-    condition     = google_container_cluster.this.deletion_protection == false
-    error_message = "the variable unprotects the cluster"
-  }
 
   assert {
     condition     = aws_s3_bucket.frontend.force_destroy == false
     error_message = "Terraform can never empty the web app bucket"
-  }
-}
-
-run "dns_endpoint_only" {
-  command = plan
-
-  assert {
-    condition     = google_container_cluster.this.control_plane_endpoints_config[0].ip_endpoints_config[0].enabled == false
-    error_message = "the IP-based control-plane endpoint is disabled (spec §4.2)"
-  }
-
-  assert {
-    condition     = google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic == true
-    error_message = "the DNS-based control-plane endpoint accepts external traffic"
-  }
-}
-
-run "extended_channel_is_refused" {
-  command = plan
-
-  variables {
-    release_channel = "EXTENDED"
-  }
-
-  expect_failures = [var.release_channel]
-}
-
-run "network" {
-  command = plan
-
-  assert {
-    condition     = google_compute_network.this.name == "cashight-v2-gke" && google_compute_network.this.auto_create_subnetworks == false
-    error_message = "a dedicated custom-mode VPC"
-  }
-
-  assert {
-    condition     = google_compute_subnetwork.this.ip_cidr_range == "10.20.0.0/20"
-    error_message = "node range 10.20.0.0/20"
-  }
-
-  assert {
-    condition = { for r in google_compute_subnetwork.this.secondary_ip_range : r.range_name => r.ip_cidr_range } == {
-      pods     = "10.24.0.0/14"
-      services = "10.28.0.0/20"
-    }
-    error_message = "secondary ranges pods 10.24.0.0/14 and services 10.28.0.0/20"
   }
 }
 
@@ -357,147 +228,7 @@ run "registry" {
 
 # ── API edge ─────────────────────────────────────────────────────────────────
 
-run "api_certificate" {
-  command = plan
-
-  assert {
-    condition     = google_certificate_manager_dns_authorization.api_main.domain == "api.cashight.nghuy.link"
-    error_message = "the DNS authorization is for the API hostname"
-  }
-
-  assert {
-    condition     = google_certificate_manager_certificate.api_main.managed[0].domains == tolist(["api.cashight.nghuy.link"])
-    error_message = "the managed certificate covers only the API hostname"
-  }
-
-  assert {
-    condition     = google_certificate_manager_certificate_map_entry.api.hostname == "api.cashight.nghuy.link" && google_certificate_manager_certificate_map.api.name == "cashight-v2-gke"
-    error_message = "the certificate map serves the API hostname"
-  }
-
-  assert {
-    condition = (
-      aws_route53_record.cert_authorization_main.name == "_acme-challenge.api.cashight.nghuy.link" &&
-      aws_route53_record.cert_authorization_main.type == "CNAME" &&
-      aws_route53_record.cert_authorization_main.records == toset(["main.authorize.certificatemanager.goog."])
-    )
-    error_message = "the authorization CNAME comes from the DNS authorization"
-  }
-
-  assert {
-    condition     = google_compute_global_address.api.name == "cashight-v2-gke-api"
-    error_message = "the Gateway's static IP"
-  }
-
-  assert {
-    condition = (
-      google_compute_ssl_policy.api.name == "cashight-v2-gke-api" &&
-      google_compute_ssl_policy.api.min_tls_version == "TLS_1_2" &&
-      google_compute_ssl_policy.api.profile == "RESTRICTED"
-    )
-    error_message = "the API accepts TLS 1.2 or newer only"
-  }
-}
-
 # ── Cross-cloud API role ─────────────────────────────────────────────────────
-
-run "api_role_trusts_one_subject" {
-  command = plan
-
-  assert {
-    condition     = aws_iam_openid_connect_provider.gke.url == "https://container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke"
-    error_message = "the OIDC provider is the cluster's issuer"
-  }
-
-  assert {
-    condition     = aws_iam_openid_connect_provider.gke.client_id_list == toset(["sts.amazonaws.com"])
-    error_message = "the OIDC provider's only audience is STS"
-  }
-
-  # The trust document is read at apply (it depends on the new OIDC provider),
-  # but a deferred data source keeps its configured blocks, so the test reads
-  # those. Exact equality: one statement, one principal, two StringEquals
-  # conditions. A StringLike, a wildcard or an extra condition all fail it
-  # (Review Focus 1).
-  assert {
-    condition     = length(data.aws_iam_policy_document.api_assume_role.statement) == 1
-    error_message = "one trust statement"
-  }
-
-  assert {
-    condition = (
-      data.aws_iam_policy_document.api_assume_role.statement[0].effect == "Allow" &&
-      data.aws_iam_policy_document.api_assume_role.statement[0].actions == toset(["sts:AssumeRoleWithWebIdentity"])
-    )
-    error_message = "the statement allows only AssumeRoleWithWebIdentity"
-  }
-
-  assert {
-    condition = [
-      for p in data.aws_iam_policy_document.api_assume_role.statement[0].principals : { type = p.type, identifiers = p.identifiers }
-      ] == [{
-        type        = "Federated"
-        identifiers = toset(["arn:aws:iam::111122223333:oidc-provider/container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke"])
-    }]
-    error_message = "the only principal is the cluster's OIDC provider"
-  }
-
-  assert {
-    condition = toset([
-      for c in data.aws_iam_policy_document.api_assume_role.statement[0].condition : { test = c.test, variable = c.variable, values = c.values }
-      ]) == toset([
-      {
-        test     = "StringEquals"
-        variable = "container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke:sub"
-        values   = tolist(["system:serviceaccount:cashight:cashight-api"])
-      },
-      {
-        test     = "StringEquals"
-        variable = "container.googleapis.com/v1/projects/cashight/locations/asia-southeast1/clusters/cashight-v2-gke:aud"
-        values   = tolist(["sts.amazonaws.com"])
-      },
-    ])
-    error_message = "the role trusts exactly sub = cashight:cashight-api and aud = sts.amazonaws.com"
-  }
-
-  assert {
-    condition     = aws_iam_role.api.name == "cashight-v2-gke-api"
-    error_message = "role name"
-  }
-}
-
-run "api_role_grants_this_stacks_data_only" {
-  command = plan
-
-  assert {
-    condition     = jsondecode(aws_iam_role_policy.api.policy) == jsondecode(module.api_access.policy_json)
-    error_message = "the role's policy is the shared module's document"
-  }
-
-  # Every resource is a wildcard (Cost Explorer, billing list), the account's
-  # billing views, or one of the overridden cashight-gcp ARNs.
-  assert {
-    condition = alltrue([
-      for r in flatten([
-        for s in jsondecode(aws_iam_role_policy.api.policy).Statement :
-        try(tolist(s.Resource), [s.Resource])
-        ]) : (
-        r == "*" ||
-        r == "arn:aws:billing::111122223333:billingview/*" ||
-        r == "arn:aws:dynamodb:ap-southeast-1:111122223333:table/cashight" ||
-        startswith(r, "arn:aws:s3:::cashight-gcp-uploads-111122223333/") ||
-        startswith(r, "arn:aws:s3:::cashight-statements/") ||
-        startswith(r, "arn:aws:s3:::cashight-gcp-cost-exports-111122223333/")
-      )
-    ])
-    error_message = "the API role reaches only v1's shared table and statements bucket and this stack's uploads and exports"
-  }
-
-  assert {
-    condition     = !strcontains(aws_iam_role_policy.api.policy, "cashight-v2")
-    error_message = "no v2 resource in the API role's policy"
-  }
-}
 
 # ── Web app hosting ──────────────────────────────────────────────────────────
 
@@ -818,42 +549,18 @@ run "wif_accepts_only_the_release_branches" {
   }
 }
 
-run "ci_service_account_bindings" {
+run "default_account_has_no_editor" {
   command = plan
 
   assert {
-    condition     = google_service_account.ci.account_id == "cashight-v2-gke-ci"
-    error_message = "CI service account name"
-  }
-
-  assert {
     condition = (
-      google_service_account_iam_member.ci_workload_identity.role == "roles/iam.workloadIdentityUser" &&
-      google_service_account_iam_member.ci_workload_identity.member == "principalSet://iam.googleapis.com/projects/407242879910/locations/global/workloadIdentityPools/github/attribute.repository/HuyNguyen260398/cashight"
+      google_project_iam_member_remove.node_editor.role == "roles/editor" &&
+      google_project_iam_member_remove.node_editor.member == "serviceAccount:407242879910-compute@developer.gserviceaccount.com"
     )
-    error_message = "only this repository's principal set may impersonate the CI account (not *)"
-  }
-
-  assert {
-    condition = (
-      google_artifact_registry_repository_iam_member.ci_writer.role == "roles/artifactregistry.writer" &&
-      google_artifact_registry_repository_iam_member.ci_writer.repository == "projects/cashight/locations/asia-southeast1/repositories/cashight" &&
-      google_artifact_registry_repository_iam_member.ci_writer.member == "serviceAccount:cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
-    )
-    error_message = "Artifact Registry writer on the repository, not the project"
-  }
-
-  assert {
-    condition = (
-      google_project_iam_member.ci_cluster_viewer.role == "roles/container.clusterViewer" &&
-      google_project_iam_member.ci_cluster_viewer.member == "serviceAccount:cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
-    )
-    error_message = "the CI account's only project-level role is container.clusterViewer, non-authoritative"
+    error_message = "the default Compute Engine service account does not keep Editor"
   }
 }
 
-# The account that replaces cashight-v2-gke-ci; both work until the old
-# cluster is deleted.
 run "release_account_bindings" {
   command = plan
 
@@ -881,91 +588,7 @@ run "release_account_bindings" {
   }
 }
 
-run "nodes_have_least_privilege" {
-  command = plan
-
-  assert {
-    condition = (
-      google_project_iam_member.node_default.role == "roles/container.defaultNodeServiceAccount" &&
-      google_artifact_registry_repository_iam_member.node_reader.role == "roles/artifactregistry.reader" &&
-      google_artifact_registry_repository_iam_member.node_reader.repository == "projects/cashight/locations/asia-southeast1/repositories/cashight"
-    )
-    error_message = "nodes write logs and metrics and read this stack's image repository, nothing else"
-  }
-
-  assert {
-    condition     = google_project_iam_member_remove.node_editor.role == "roles/editor"
-    error_message = "the default Compute Engine service account does not keep Editor"
-  }
-
-  assert {
-    condition = alltrue([
-      for m in [google_project_iam_member.node_default.member, google_artifact_registry_repository_iam_member.node_reader.member, google_project_iam_member_remove.node_editor.member] :
-      m == "serviceAccount:407242879910-compute@developer.gserviceaccount.com"
-    ])
-    error_message = "all three name the default Compute Engine service account"
-  }
-}
-
 # ── CI identity: Kubernetes (Task 5) ─────────────────────────────────────────
-
-run "namespace_and_defaults" {
-  command = plan
-
-  assert {
-    condition     = kubernetes_namespace_v1.cashight.metadata[0].name == "cashight"
-    error_message = "namespace cashight"
-  }
-
-  assert {
-    condition = (
-      kubernetes_limit_range_v1.defaults.spec[0].limit[0].type == "Container" &&
-      kubernetes_limit_range_v1.defaults.spec[0].limit[0].default_request == tomap({ cpu = "250m", memory = "256Mi" }) &&
-      kubernetes_limit_range_v1.defaults.spec[0].limit[0].default == tomap({ cpu = "250m", memory = "256Mi" })
-    )
-    error_message = "LimitRange defaults are 250m / 256Mi"
-  }
-}
-
-run "ci_rbac" {
-  command = plan
-
-  assert {
-    condition = (
-      kubernetes_role_binding_v1.ci_edit.metadata[0].namespace == "cashight" &&
-      kubernetes_role_binding_v1.ci_edit.role_ref[0].kind == "ClusterRole" &&
-      kubernetes_role_binding_v1.ci_edit.role_ref[0].name == "edit" &&
-      [for s in kubernetes_role_binding_v1.ci_edit.subject : { kind = s.kind, name = s.name }] == [for a in ["cashight-v2-gke-ci", "cashight-gke-ci"] : { kind = "User", name = "${a}@cashight.iam.gserviceaccount.com" }]
-    )
-    error_message = "ClusterRole edit, in cashight only, for the CI service account"
-  }
-
-  assert {
-    condition = [for r in kubernetes_role_v1.ci_gateway.rule : { groups = toset(r.api_groups), resources = toset(r.resources), verbs = toset(r.verbs) }] == [
-      {
-        groups    = toset(["gateway.networking.k8s.io"])
-        resources = toset(["gateways", "httproutes"])
-        verbs     = toset(["get", "list", "watch", "create", "update", "patch", "delete"])
-      },
-      {
-        groups    = toset(["networking.gke.io"])
-        resources = toset(["gcpgatewaypolicies", "healthcheckpolicies"])
-        verbs     = toset(["get", "list", "watch", "create", "update", "patch", "delete"])
-      },
-    ]
-    error_message = "the Gateway Role has exactly the two rules of Task 5"
-  }
-
-  assert {
-    condition = (
-      kubernetes_role_binding_v1.ci_gateway.metadata[0].namespace == "cashight" &&
-      kubernetes_role_binding_v1.ci_gateway.role_ref[0].kind == "Role" &&
-      kubernetes_role_binding_v1.ci_gateway.role_ref[0].name == "cashight-ci-gateway" &&
-      [for s in kubernetes_role_binding_v1.ci_gateway.subject : { kind = s.kind, name = s.name }] == [for a in ["cashight-v2-gke-ci", "cashight-gke-ci"] : { kind = "User", name = "${a}@cashight.iam.gserviceaccount.com" }]
-    )
-    error_message = "the Gateway Role is bound to the CI service account"
-  }
-}
 
 # ── CI identity: AWS (Task 5) ────────────────────────────────────────────────
 
@@ -1102,7 +725,7 @@ run "dns_live_records_and_uptime_check" {
   }
 
   assert {
-    condition     = data.google_compute_global_address.live[0].name == "cashight-v2-gke-api"
+    condition     = data.google_compute_global_address.live[0].name == "cashight-gke-api"
     error_message = "the address is the live cluster's, by name"
   }
 
@@ -1384,8 +1007,8 @@ run "gke_alerts" {
       one(p.conditions[0].condition_prometheus_query_language).query,
       one(p.conditions[0].condition_prometheus_query_language).duration,
       ]) } == {
-      "pod-restarting" = "max by (pod_name) (increase(kubernetes_io:container_restart_count{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\"}[15m])) > 2.5 | 0s"
-      "memory-high"    = "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\",memory_type=\"non-evictable\"}) > 0.85 | 600s"
+      "pod-restarting" = "max by (pod_name) (increase(kubernetes_io:container_restart_count{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"}[15m])) > 2.5 | 0s"
+      "memory-high"    = "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{cluster_name=\"cashight-gke\",namespace_name=\"cashight\",memory_type=\"non-evictable\"}) > 0.85 | 600s"
       "api-5xx"        = "sum(increase(loadbalancing_googleapis_com:https_request_count{response_code_class=\"500\"}[10m])) > 2.5 | 0s"
     }
     error_message = "3 restarts in 15 minutes, 85% memory for 10 minutes, about 3 5xx in 10 minutes"
@@ -1393,21 +1016,21 @@ run "gke_alerts" {
 }
 
 
-run "alerts_match_one_cluster_by_name" {
+run "alerts_cover_every_monitored_cluster" {
   command = plan
 
   variables {
     dns_live           = true
     alert_email        = "owner@example.com"
-    monitored_clusters = ["cashight-gke"]
+    monitored_clusters = ["cashight-gke-2", "cashight-gke"]
   }
 
   assert {
     condition = alltrue([
       for k in ["pod-restarting", "memory-high"] :
-      strcontains(one(google_monitoring_alert_policy.gke[k].conditions[0].condition_prometheus_query_language).query, "{cluster_name=\"cashight-gke\",")
+      strcontains(one(google_monitoring_alert_policy.gke[k].conditions[0].condition_prometheus_query_language).query, "cluster_name=~\"cashight-gke|cashight-gke-2\"")
     ])
-    error_message = "one cluster needs no pattern"
+    error_message = "the pod alerts watch both clusters during a migration"
   }
 }
 
@@ -1423,22 +1046,8 @@ run "main_domain_certificates_served" {
   }
 
   assert {
-    condition     = google_certificate_manager_dns_authorization.api_main.domain == "api.cashight.nghuy.link" && google_certificate_manager_certificate.api_main.managed[0].domains == tolist(["api.cashight.nghuy.link"])
-    error_message = "a Certificate Manager DNS authorization and certificate for api.cashight.nghuy.link"
-  }
-
-  assert {
-    condition = (
-      aws_route53_record.cert_authorization_main.name == "_acme-challenge.api.cashight.nghuy.link" &&
-      aws_route53_record.cert_authorization_main.type == "CNAME" &&
-      aws_route53_record.cert_authorization_main.records == toset(["main.authorize.certificatemanager.goog."])
-    )
-    error_message = "the main API name's authorization CNAME comes from its DNS authorization"
-  }
-
-  assert {
-    condition     = google_certificate_manager_certificate_map_entry.api.hostname == "api.cashight.nghuy.link" && aws_cloudfront_distribution.frontend.aliases == toset(["cashight.nghuy.link"])
-    error_message = "attached (PR E): the map and CloudFront serve the main names"
+    condition     = aws_cloudfront_distribution.frontend.aliases == toset(["cashight.nghuy.link"])
+    error_message = "CloudFront serves the main name"
   }
 }
 

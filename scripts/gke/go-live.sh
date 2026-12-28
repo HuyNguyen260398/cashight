@@ -84,9 +84,7 @@ live=$(out live_cluster)
 # By name: the static_ip_address output is empty until dns_live is true.
 address=$(gcloud compute addresses describe "$live-api" --global --project "$project" --format 'value(address)')
 [ -n "$address" ] || die "the live cluster $live has no address $live-api"
-# The first cluster's certificate has a name of its own.
 CERTIFICATE=$live-api
-[ "$live" != cashight-v2-gke ] || CERTIFICATE=cashight-v2-gke-api-main
 frontend_bucket=$(out frontend_bucket)
 pool_id=$(out cognito_user_pool_id)
 client_id=$(out gcp_spa_client_id)

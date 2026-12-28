@@ -5,7 +5,7 @@
 #   - schema (kubeconform, with the Gateway API and GKE policy CRD
 #     schemas from the CRDs-catalog, pinned by commit);
 #   - exactly the kinds CI's namespace-scoped RBAC can apply
-#     (kubernetes.tf in terraform/gke and terraform/cluster), and nothing from
+#     (terraform/cluster/kubernetes.tf), and nothing from
 #     EKS;
 #   - the Deployment's rollout shape, sizing, probes, revision env, Pod
 #     Security "restricted" settings and digest-pinned image;
@@ -99,9 +99,8 @@ check "every object is in namespace cashight" \
 check "no EKS IRSA annotation anywhere" \
   'all(.[]; (.metadata.annotations // {}) | has("eks.amazonaws.com/role-arn") | not)'
 
-# No cashight-v2 resource (table, bucket, origin, role): the only allowed
-# cashight-v2… tokens are this stack's own cashight-v2-gke* names.
-if leaked=$(grep -oE 'cashight-v2[-a-z0-9.]*' "$rendered" | grep -v '^cashight-v2-gke' | sort -u) && [ -n "$leaked" ]; then
+# No cashight-v2 resource (table, bucket, origin, role).
+if leaked=$(grep -oE 'cashight-v2[-a-z0-9.]*' "$rendered" | sort -u) && [ -n "$leaked" ]; then
   fail "rendered output names cashight-v2 resources: $(tr '\n' ' ' <<<"$leaked")"
 fi
 

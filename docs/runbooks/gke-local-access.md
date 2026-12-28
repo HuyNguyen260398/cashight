@@ -4,11 +4,11 @@ Gives `kubectl` on your machine access to the production cluster.
 
 | | |
 |---|---|
-| Cluster | `cashight-v2-gke` (GKE Autopilot). To see the live one: `terraform -chdir=terraform/gke output live_cluster` |
+| Cluster | `cashight-gke` (GKE Autopilot). To see the live one: `terraform -chdir=terraform/gke output live_cluster` |
 | Project | `cashight` |
 | Location | `asia-southeast1` |
 | Namespace | `cashight` |
-| Context name | `gke_cashight_asia-southeast1_cashight-v2-gke` |
+| Context name | `gke_cashight_asia-southeast1_cashight-gke` |
 
 **This is production, and there is no staging cluster.** With an owner account
 every `kubectl` command that writes takes effect at once. See
@@ -22,7 +22,7 @@ IAM decides who gets in, so no VPN, bastion or IP allowlist is involved.
 If the tools are installed and you are signed in:
 
 ```bash
-gcloud container clusters get-credentials cashight-v2-gke \
+gcloud container clusters get-credentials cashight-gke \
   --location asia-southeast1 --project cashight --dns-endpoint
 kubectl -n cashight get pods
 ```
@@ -68,7 +68,7 @@ has full access. For anyone else, grant the smallest role that fits:
 ## 3. Get credentials
 
 ```bash
-gcloud container clusters get-credentials cashight-v2-gke \
+gcloud container clusters get-credentials cashight-gke \
   --location asia-southeast1 --project cashight --dns-endpoint
 ```
 
@@ -93,7 +93,7 @@ export KUBECONFIG="$HOME/.kube/cashight-gke"   # set this before get-credentials
 ## 4. Check the connection
 
 ```bash
-kubectl config current-context      # gke_cashight_asia-southeast1_cashight-v2-gke
+kubectl config current-context      # gke_cashight_asia-southeast1_cashight-gke
 kubectl -n cashight get deploy,pods,svc,gateway,httproute
 kubectl auth can-i list pods -n cashight
 ```
@@ -131,7 +131,7 @@ kubectl -n cashight exec deploy/cashight-api -- /nodejs/bin/node -e 'console.log
 ## Stay safe
 
 - **Check the context first:** `kubectl config current-context`. In scripts,
-  pass `--context gke_cashight_asia-southeast1_cashight-v2-gke` instead of
+  pass `--context gke_cashight_asia-southeast1_cashight-gke` instead of
   relying on the current one.
 - **Do not change the cluster by hand.** The release workflow applies
   `deploy/gke` on every release, and Terraform
@@ -149,7 +149,7 @@ kubectl -n cashight exec deploy/cashight-api -- /nodejs/bin/node -e 'console.log
 | `gke-gcloud-auth-plugin not found` | The plugin is missing or not on `PATH`. Repeat step 1, then open a new terminal |
 | `The connection to the server localhost:8080 was refused` | No context is set, or `KUBECONFIG` points at an empty file. Check `echo $KUBECONFIG`, then repeat step 3 |
 | `context was not found for specified context` | Credentials were never fetched into this kubeconfig. Repeat step 3 |
-| `Could not find [cashight-v2-gke] in [...]` | Wrong `--location`. It is `asia-southeast1` |
+| `Could not find [cashight-gke] in [...]` | Wrong `--location`. It is `asia-southeast1` |
 | Asked to sign in again, or `Reauthentication` errors | The Google session expired. Run `gcloud auth login` |
 | `Forbidden`, or a missing `container.*` permission | Wrong account (`gcloud auth list`) or a missing role (step 2) |
 | Timeout, or an old IP address in the server field | Stale credentials from before a rebuild. Repeat step 3 |
@@ -163,9 +163,9 @@ app is fine and the problem is on your side.
 Remove the cluster from your kubeconfig. This does not affect the cluster:
 
 ```bash
-kubectl config delete-context gke_cashight_asia-southeast1_cashight-v2-gke
-kubectl config delete-cluster gke_cashight_asia-southeast1_cashight-v2-gke
-kubectl config delete-user gke_cashight_asia-southeast1_cashight-v2-gke
+kubectl config delete-context gke_cashight_asia-southeast1_cashight-gke
+kubectl config delete-cluster gke_cashight_asia-southeast1_cashight-gke
+kubectl config delete-user gke_cashight_asia-southeast1_cashight-gke
 ```
 
 On a machine you no longer use, also run `gcloud auth revoke`.

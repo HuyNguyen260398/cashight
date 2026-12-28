@@ -151,14 +151,7 @@ describe('cluster-outputs.sh', () => {
     stub('terraform', `echo "data-dir \${TF_DATA_DIR:-none}" >> "$CALLS"\ncase "$*" in *output*) echo '{}' ;; esac\nexit 0`);
   });
 
-  it('reads the first cluster from terraform/gke', () => {
-    const result = run('cluster-outputs.sh', ['cashight-v2-gke']);
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe('{}\n');
-    expect(recorded()).toEqual(['terraform -chdir=terraform/gke output -json', 'data-dir none']);
-  });
-
-  it("reads any other cluster from that cluster's own state", () => {
+  it("reads a cluster from that cluster's own state", () => {
     const result = run('cluster-outputs.sh', ['cashight-gke']);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe('{}\n');
@@ -239,7 +232,7 @@ describe('check-overlay.sh', { timeout: 30_000 }, () => {
 });
 
 describe('release-clusters.sh', { timeout: 30_000 }, () => {
-  const ADDRESS: Record<string, string> = { 'cashight-gke': '192.0.2.2', 'cashight-v2-gke': '192.0.2.1' };
+  const ADDRESS: Record<string, string> = { 'cashight-gke': '192.0.2.2', 'cashight-old-gke': '192.0.2.1' };
   let work: string;
 
   interface Setup {
@@ -254,7 +247,7 @@ describe('release-clusters.sh', { timeout: 30_000 }, () => {
     fresh?: string;
   }
 
-  function setup({ clusters = Object.keys(ADDRESS), live = 'cashight-v2-gke', ...rest }: Setup = {}) {
+  function setup({ clusters = Object.keys(ADDRESS), live = 'cashight-old-gke', ...rest }: Setup = {}) {
     work = path.join(dir, 'work');
     mkdirSync(work);
     mkdirSync(path.join(dir, 'clusters'));
@@ -323,7 +316,7 @@ if [ "$target" = "${old}" ]; then echo '{"revision":"old1234"}'; else echo '{"re
     const result = release('deploy');
     expect(result.status, result.stderr).toBe(0);
     // Not the folder order: cashight-gke sorts first.
-    expect(applies()).toEqual(['cashight-v2-gke', 'cashight-gke']);
+    expect(applies()).toEqual(['cashight-old-gke', 'cashight-gke']);
     expect(smokes()).toEqual(['smoke scope=api to=dns cached=no', 'smoke scope=api to=192.0.2.2 cached=true']);
     for (const name of Object.keys(ADDRESS)) {
       expect(on(name, `apply -k ${path.join(dir, 'clusters', name)}`)).toHaveLength(1);
@@ -337,7 +330,7 @@ if [ "$target" = "${old}" ]; then echo '{"revision":"old1234"}'; else echo '{"re
     expect(readFileSync(path.join(work, 'cashight-gke.state'), 'utf8')).toBe('');
     const result = release('deploy');
     expect(result.status, result.stderr).toBe(0);
-    expect(applies()).toEqual(['cashight-v2-gke', 'cashight-gke']);
+    expect(applies()).toEqual(['cashight-old-gke', 'cashight-gke']);
   });
 
   it('checks every cluster by address while DNS points at none', () => {
@@ -349,21 +342,21 @@ if [ "$target" = "${old}" ]; then echo '{"revision":"old1234"}'; else echo '{"re
   });
 
   it('leaves the other clusters alone when the live one fails', () => {
-    setup({ unhealthy: 'cashight-v2-gke' });
+    setup({ unhealthy: 'cashight-old-gke' });
     release('record');
     expect(release('deploy', { HEALTH_TIMEOUT: '1' }).status).toBe(1);
-    expect(applies()).toEqual(['cashight-v2-gke']);
+    expect(applies()).toEqual(['cashight-old-gke']);
     expect(smokes()).toEqual([]);
     expect(release('rollback').status).toBe(1);
-    expect(on('cashight-v2-gke', 'rollout undo')).toHaveLength(1);
+    expect(on('cashight-old-gke', 'rollout undo')).toHaveLength(1);
     expect(on('cashight-gke', 'rollout undo')).toEqual([]);
   });
 
   it('rolls back every cluster when the second one fails, even if one undo errors', () => {
-    setup({ unhealthy: 'cashight-gke', undoFails: 'cashight-v2-gke' });
+    setup({ unhealthy: 'cashight-gke', undoFails: 'cashight-old-gke' });
     release('record');
     expect(release('deploy', { HEALTH_TIMEOUT: '5' }).status).toBe(1);
-    expect(applies()).toEqual(['cashight-v2-gke', 'cashight-gke']);
+    expect(applies()).toEqual(['cashight-old-gke', 'cashight-gke']);
     const result = release('rollback');
     expect(result.status).toBe(1);
     for (const name of Object.keys(ADDRESS)) {
@@ -402,7 +395,7 @@ if [ "$target" = "${old}" ]; then echo '{"revision":"old1234"}'; else echo '{"re
 });
 
 describe('switch-cluster.sh', () => {
-  const OLD = 'cashight-v2-gke';
+  const OLD = 'cashight-old-gke';
   const NEW = 'cashight-gke';
   const ADDRESS: Record<string, string> = { [OLD]: '192.0.2.1', [NEW]: '192.0.2.2' };
   const SWITCHED = { address: 'aws_route53_record.api[0]', change: { actions: ['update'], after: { records: [ADDRESS[NEW]] } } };
@@ -514,7 +507,7 @@ exit 0`,
     setup({ live: NEW, changes: [back], resolvesTo: ADDRESS[OLD] });
     const result = go([OLD]);
     expect(result.status, result.stderr).toBe(0);
-    expect(recorded().some((l) => l.includes('certificates describe cashight-v2-gke-api-main '))).toBe(true);
+    expect(recorded().some((l) => l.includes('certificates describe cashight-old-gke-api '))).toBe(true);
     expect(saved()).toContain(`live_cluster = "${OLD}"`);
   });
 
@@ -667,7 +660,7 @@ describe('apply.sh', () => {
 });
 
 describe('deleting one cluster', () => {
-  const OTHER = 'cashight-v2-gke';
+  const OTHER = 'cashight-old-gke';
   const NAME = 'cashight-gke';
   const NEG = 'k8s1-0123abcd-cashight-cashight-api-8080-0123abcd';
 

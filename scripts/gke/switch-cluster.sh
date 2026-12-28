@@ -85,9 +85,7 @@ trap 'rm -rf "$work"' EXIT
 
 # ── 1. Preconditions ────────────────────────────────────────────────────────
 
-# The first cluster's certificate has a name of its own.
 certificate=$name-api
-[ "$name" != cashight-v2-gke ] || certificate=cashight-v2-gke-api-main
 
 log "API certificate $certificate"
 state=$(gcloud certificate-manager certificates describe "$certificate" --location global \

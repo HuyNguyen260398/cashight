@@ -157,7 +157,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "count(count by (pod_name) (kubernetes_io:container_uptime{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\"})) or vector(0)",
+            "expr": "count(count by (pod_name) (kubernetes_io:container_uptime{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})) or vector(0)",
             "step": "$__interval"
           }
         }
@@ -225,7 +225,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "sum(increase(kubernetes_io:container_restart_count{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\"}[1d]))",
+            "expr": "sum(increase(kubernetes_io:container_restart_count{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"}[1d]))",
             "step": "$__interval"
           }
         }
@@ -345,7 +345,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "max by (pod_name) (kubernetes_io:container_cpu_limit_utilization{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\"})",
+            "expr": "max by (pod_name) (kubernetes_io:container_cpu_limit_utilization{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
             "step": "$__interval"
           }
         }
@@ -415,7 +415,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\",memory_type=\"non-evictable\"})",
+            "expr": "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{cluster_name=\"cashight-gke\",namespace_name=\"cashight\",memory_type=\"non-evictable\"})",
             "step": "$__interval"
           }
         }
@@ -593,7 +593,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "kubernetes_io:node_cpu_allocatable_utilization{cluster_name=~\"cashight-gke|cashight-v2-gke\"}",
+            "expr": "kubernetes_io:node_cpu_allocatable_utilization{cluster_name=\"cashight-gke\"}",
             "step": "$__interval"
           }
         },
@@ -606,7 +606,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "kubernetes_io:node_memory_allocatable_utilization{cluster_name=~\"cashight-gke|cashight-v2-gke\",memory_type=\"non-evictable\"}",
+            "expr": "kubernetes_io:node_memory_allocatable_utilization{cluster_name=\"cashight-gke\",memory_type=\"non-evictable\"}",
             "step": "$__interval"
           }
         }
@@ -682,7 +682,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "sum by (pod_name) (rate(kubernetes_io:pod_network_received_bytes_count{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\"}[5m]))",
+            "expr": "sum by (pod_name) (rate(kubernetes_io:pod_network_received_bytes_count{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"}[5m]))",
             "step": "$__interval"
           }
         },
@@ -695,7 +695,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "sum by (pod_name) (rate(kubernetes_io:pod_network_sent_bytes_count{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\"}[5m]))",
+            "expr": "sum by (pod_name) (rate(kubernetes_io:pod_network_sent_bytes_count{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"}[5m]))",
             "step": "$__interval"
           }
         }

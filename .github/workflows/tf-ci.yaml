@@ -318,7 +318,7 @@ jobs:
           pip install --disable-pip-version-check checkov==3.2.471
           checkov -d . --config-file .checkov.yml
 
-  # terraform/gke/ is the GKE stack's cluster/edge root (Google + AWS).
+  # terraform/gke/ is the GKE stack's lasting root (Google + AWS).
   # Google is mocked in the tests; AWS runs offline with dummy keys.
   gke:
     name: gke root - Format, Validate, Test & Lint
@@ -350,15 +350,14 @@ jobs:
         run: terraform test -no-color
 
       # Things this root must never declare or reference (plan Global
-      # Constraints): node pools, Cloud Router/NAT, service account keys,
+      # Constraints): clusters (terraform/cluster has them), node pools, Cloud Router/NAT, service account keys,
       # authoritative project IAM.
       - name: Forbidden resources and references
         run: |
           set -euo pipefail
-          if grep -rnE 'resource "(google_container_node_pool|google_compute_router|google_compute_router_nat|google_service_account_key|google_project_iam_policy|google_project_iam_binding)"' --include='*.tf' .; then
+          if grep -rnE 'resource "(google_container_cluster|google_container_node_pool|google_compute_router|google_compute_router_nat|google_service_account_key|google_project_iam_policy|google_project_iam_binding)"' --include='*.tf' .; then
             echo "::error::forbidden resource type in terraform/gke"; exit 1
           fi
-          test "$(grep -rcE '^resource "google_container_cluster"' --include='*.tf' . | awk -F: '{s+=$2} END {print s}')" = 1
 
       - name: Setup TFLint
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2

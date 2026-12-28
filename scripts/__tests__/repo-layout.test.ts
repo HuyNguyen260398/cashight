@@ -149,9 +149,8 @@ describe('the Terraform roots', () => {
   });
 });
 
-// Names of things that exist in Google Cloud or AWS. The next project replaces
-// the cluster and drops them.
-const LIVE = ['cashight-v2-gke', 'cashight-v2-gke-api', 'cashight-v2-gke-api-main', 'cashight-v2-gke-ci'];
+// Names of things that exist in Google Cloud or AWS: the budget.
+const LIVE = ['cashight-v2-gke'];
 const LIVE_LABELS = ['v2-gke', 'v2-gke-data', 'v2-workers'];
 
 describe('the name v2', () => {

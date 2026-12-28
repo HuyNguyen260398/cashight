@@ -10,8 +10,7 @@
 # (its folder in deploy/gke/clusters). A lookup that fails also stops it.
 # Changes no Terraform state and no other cluster. Safe to run again.
 #
-# delete-cluster.sh runs this and then destroys the cluster. Run it by itself
-# only for cashight-v2-gke, which is part of terraform/gke.
+# delete-cluster.sh runs this and then destroys the cluster.
 #
 # Needs the same credentials as scripts/gke/apply.sh.
 # Test seams (scripts/__tests__/gke-cluster-scripts.test.ts): CLUSTERS_DIR,

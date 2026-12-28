@@ -38,9 +38,7 @@ locals {
   # this stack's own (terraform/data). Both come from terraform/shared.
   # docs/gke.md §13.
   shared_table_name             = data.terraform_remote_state.shared.outputs.table_name
-  shared_table_arn              = data.terraform_remote_state.shared.outputs.table_arn
   shared_statements_bucket_name = data.terraform_remote_state.shared.outputs.statements_bucket_name
-  shared_statements_bucket_arn  = "arn:aws:s3:::${local.shared_statements_bucket_name}"
 
   # The main names since the main-domain cutover (plan Task 8); v1 serves
   # cashight-old.nghuy.link. The certificates are in main_domain.tf.

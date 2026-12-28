@@ -8,8 +8,7 @@
 #
 #   delete-cluster.sh "destroy <cluster_name>"
 #
-# Not for cashight-v2-gke, which is part of terraform/gke. Safe to run again
-# after a destroy that stopped halfway, and works on a half-built cluster.
+# Safe to run again after a destroy that stopped halfway, and works on a half-built cluster.
 #
 # Needs the same credentials as scripts/gke/apply.sh. Test seams: those of
 # delete-load-balancer.sh.
