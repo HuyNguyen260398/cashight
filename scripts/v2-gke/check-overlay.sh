@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compares the account values committed in deploy/cashight/overlays/v2-gke
-# with the live Terraform outputs of terraform/v2-gke-data and
-# terraform/v2-gke. A re-created resource (new bucket suffix, new client, new
+# with the live Terraform outputs of terraform/data and
+# terraform/gke. A re-created resource (new bucket suffix, new client, new
 # role, new IP or certificate map) would otherwise break requests silently.
 #
 # Inputs: `terraform output -json` of both roots, read live unless
@@ -18,12 +18,12 @@ OVERLAY=deploy/cashight/overlays/v2-gke
 if [ -n "${GKE_DATA_OUTPUTS_JSON:-}" ]; then
   data=$(cat "$GKE_DATA_OUTPUTS_JSON")
 else
-  data=$(terraform -chdir=terraform/v2-gke-data output -json)
+  data=$(terraform -chdir=terraform/data output -json)
 fi
 if [ -n "${GKE_OUTPUTS_JSON:-}" ]; then
   gke=$(cat "$GKE_OUTPUTS_JSON")
 else
-  gke=$(terraform -chdir=terraform/v2-gke output -json)
+  gke=$(terraform -chdir=terraform/gke output -json)
 fi
 
 failures=0
@@ -49,7 +49,7 @@ container_env() {
     "$OVERLAY/deployment.yaml"
 }
 
-# Shared with v1: terraform/v2-gke/main.tf, shared_*.
+# Shared with v1: terraform/gke/main.tf, shared_*.
 expect TABLE_NAME "$(env_value TABLE_NAME)" "$(out "$gke" shared_table_name)"
 expect STATEMENTS_BUCKET "$(env_value STATEMENTS_BUCKET)" "$(out "$gke" shared_statements_bucket_name)"
 expect UPLOAD_BUCKET "$(env_value UPLOAD_BUCKET)" "$(out "$data" uploads_bucket_name)"

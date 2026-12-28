@@ -20,7 +20,7 @@ gcloud auth application-default set-quota-project cashight
 ## 1. Overview and architecture
 
 ```
-Browser ── cashight.nghuy.link ── CloudFront (S3 origin, terraform/v2-gke)
+Browser ── cashight.nghuy.link ── CloudFront (S3 origin, terraform/gke)
    │
    └── api.cashight.nghuy.link (A, TTL 60) ── global static IP 34.120.79.4
                 │  Certificate Manager certificate (DNS-authorized in Route 53)
@@ -40,9 +40,9 @@ uploads bucket ─(S3→SQS)─► cashight-gcp-parse ─► Lambda cashight-gcp
 
 | Piece | Where | Notes |
 |---|---|---|
-| Data plane, state `cashight/v2-gke-data/terraform.tfstate` | `terraform/v2-gke-data` | DynamoDB `cashight-gcp` (deletion protection, point-in-time recovery), the three `cashight-gcp-*` buckets (statements versioned; CORS for `https://cashight.nghuy.link` only), the two parse queues with DLQs and the uploads notification. Persistent: no script destroys it. Since 2026-12-10 only its uploads and cost-exports buckets and the queues are in use; its table and statements bucket are idle (they hold a 2026-12-09 snapshot of v1's data) and are the rollback target for the shared-data change (§13). |
-| Cluster and edge, state `cashight/v2-gke/terraform.tfstate` | `terraform/v2-gke` | Google: project services, VPC-native network, the Autopilot cluster (`REGULAR` channel), Artifact Registry `cashight`, the static IP, the API certificate and certificate map, GitHub Workload Identity Federation and the CI service account, the `cashight` namespace and CI RBAC, the uptime check and the optional budget. AWS: the cluster's IAM OIDC provider, the API role, the CI role `cashight-gke-github-ci`, the web app bucket, distribution and `us-east-1` certificate, the dedicated Cognito client `cashight-gcp-spa`, and the Route 53 records. Reads `terraform/v2-gke-data` and v1's state. |
-| Workers, state `cashight/v2-workers/terraform.tfstate` | `terraform/v2-workers` | `cashight-gcp-parser-worker` and `cashight-gcp-invoice-parser-worker` on the `cashight-gcp` queues, through a `live` alias the release moves. Reads `terraform/v2-gke-data`. |
+| Data plane, state `cashight/data/terraform.tfstate` | `terraform/data` | DynamoDB `cashight-gcp` (deletion protection, point-in-time recovery), the three `cashight-gcp-*` buckets (statements versioned; CORS for `https://cashight.nghuy.link` only), the two parse queues with DLQs and the uploads notification. Persistent: no script destroys it. Since 2026-12-10 only its uploads and cost-exports buckets and the queues are in use; its table and statements bucket are idle (they hold a 2026-12-09 snapshot of v1's data) and are the rollback target for the shared-data change (§13). |
+| Cluster and edge, state `cashight/gke/terraform.tfstate` | `terraform/gke` | Google: project services, VPC-native network, the Autopilot cluster (`REGULAR` channel), Artifact Registry `cashight`, the static IP, the API certificate and certificate map, GitHub Workload Identity Federation and the CI service account, the `cashight` namespace and CI RBAC, the uptime check and the optional budget. AWS: the cluster's IAM OIDC provider, the API role, the CI role `cashight-gke-github-ci`, the web app bucket, distribution and `us-east-1` certificate, the dedicated Cognito client `cashight-gcp-spa`, and the Route 53 records. Reads `terraform/data` and v1's state. |
+| Workers, state `cashight/workers/terraform.tfstate` | `terraform/workers` | `cashight-gcp-parser-worker` and `cashight-gcp-invoice-parser-worker` on the `cashight-gcp` queues, through a `live` alias the release moves. Reads `terraform/data`. |
 | Manifests | `deploy/cashight/overlays/v2-gke` | ServiceAccount, ConfigMap, Deployment (2 replicas, soft zone spread, 45 s drain), PodDisruptionBudget, Service (NEG), Gateway, two HTTPRoutes (HTTPS, and HTTP 301 to HTTPS), HealthCheckPolicy (`/readyz`). Checked by `scripts/gke/check-manifests.sh` and `scripts/v2-gke/check-overlay.sh`. |
 | Release | `.github/workflows/v2-gke-release.yaml` | Image → workers → `kubectl apply` → gates → web app (§4). |
 
@@ -51,17 +51,17 @@ uploads bucket ─(S3→SQS)─► cashight-gcp-parse ─► Lambda cashight-gcp
 ## 2. One-time setup
 
 1. **Google project.** `bash scripts/v2-gke/bootstrap-project.sh cashight <billing-account>` creates the project if needed, links billing if it is not enabled, and enables the two APIs Terraform needs first. Idempotent. Then set up Application Default Credentials with quota project `cashight` (above).
-2. **Data plane.** Check the names are free (`aws dynamodb describe-table --table-name cashight-gcp` → `ResourceNotFoundException`, and the same for the queues and buckets), then `terraform -chdir=terraform/v2-gke-data init` and `apply`.
+2. **Data plane.** Check the names are free (`aws dynamodb describe-table --table-name cashight-gcp` → `ResourceNotFoundException`, and the same for the queues and buckets), then `terraform -chdir=terraform/data init` and `apply`.
 3. **Authorization seed.** Not needed since 2026-12-10: the API reads the authorization records from v1's shared table, where v1's auth-guard writes them. (Before, `scripts/v2/seed-authz.ts --source cashight --target cashight-gcp` copied them.)
-4. **Local variables.** Create `terraform/v2-gke/terraform.tfvars` (gitignored) from `terraform.tfvars.example`: `project_id`, `dns_live = false` until go-live, `alert_email` for the API-down alert (§9), and for the budget `enable_budget` and `billing_account` (§11).
-5. **Repository variables** for the release, from `terraform -chdir=terraform/v2-gke output`: `GKE_WIF_PROVIDER` (`wif_provider_name`), `GKE_CI_SERVICE_ACCOUNT`, `GKE_ARTIFACT_REPOSITORY`, `GKE_AWS_CI_ROLE_ARN`, `GKE_FRONTEND_BUCKET`, `GKE_CLOUDFRONT_DISTRIBUTION_ID`, `GKE_CLOUDFRONT_DOMAIN` and `GKE_COGNITO_SPA_CLIENT_ID`. The shared ones (`COGNITO_AUTHORITY`, `COGNITO_USER_POOL_ID`, `COGNITO_SMOKE_CLIENT_ID`, `COGNITO_HOSTED_UI_DOMAIN`, the two `NEXT_PUBLIC_ENABLE_AWS_*` flags) already exist for v1 and v2. The release also reads the `cashight-smoke` client's secret from the SSM parameter `/cashight/prod/smoke-client-secret`, set out of band: Cognito does not return a secret that was rotated in place, so save it there when rotating, and keep it out of Terraform.
+4. **Local variables.** Create `terraform/gke/terraform.tfvars` (gitignored) from `terraform.tfvars.example`: `project_id`, `dns_live = false` until go-live, `alert_email` for the API-down alert (§9), and for the budget `enable_budget` and `billing_account` (§11).
+5. **Repository variables** for the release, from `terraform -chdir=terraform/gke output`: `GKE_WIF_PROVIDER` (`wif_provider_name`), `GKE_CI_SERVICE_ACCOUNT`, `GKE_ARTIFACT_REPOSITORY`, `GKE_AWS_CI_ROLE_ARN`, `GKE_FRONTEND_BUCKET`, `GKE_CLOUDFRONT_DISTRIBUTION_ID`, `GKE_CLOUDFRONT_DOMAIN` and `GKE_COGNITO_SPA_CLIENT_ID`. The shared ones (`COGNITO_AUTHORITY`, `COGNITO_USER_POOL_ID`, `COGNITO_SMOKE_CLIENT_ID`, `COGNITO_HOSTED_UI_DOMAIN`, the two `NEXT_PUBLIC_ENABLE_AWS_*` flags) already exist for v1 and v2. The release also reads the `cashight-smoke` client's secret from the SSM parameter `/cashight/prod/smoke-client-secret`, set out of band: Cognito does not return a secret that was rotated in place, so save it there when rotating, and keep it out of Terraform.
 
 ## 3. Apply
 
 ```bash
-bash scripts/v2-gke/apply.sh                        # terraform/v2-gke: plan to a file, apply it, fetch kubectl credentials
+bash scripts/v2-gke/apply.sh                        # terraform/gke: plan to a file, apply it, fetch kubectl credentials
 bash scripts/v2-gke/prove-identity.sh               # the gate before any deploy
-terraform -chdir=terraform/v2-workers init && terraform -chdir=terraform/v2-workers apply
+terraform -chdir=terraform/workers init && terraform -chdir=terraform/workers apply
 ```
 
 `apply.sh` never touches the data root or the workers. It fetches credentials over the DNS-based control-plane endpoint (`gcloud container clusters get-credentials cashight-v2-gke --location asia-southeast1 --project cashight --dns-endpoint`); the IP endpoint is disabled. To connect without applying anything, see [`runbooks/gke-local-access.md`](./runbooks/gke-local-access.md). `prove-identity.sh` runs a Pod as `cashight/cashight-api` with the projected token and expects it to assume `cashight-v2-gke-api`, then the same Pod as `default` and expects `AccessDenied`; it exits 0 only when both hold. Re-running any of these is safe. After go-live `terraform.tfvars` holds `dns_live = true`, and `apply.sh` keeps the records.
@@ -87,7 +87,7 @@ Do not run the full smoke suite by hand within 5 minutes before or during a rele
 
 Not run in production. Two kinds, both from the workstation with the credentials of `scripts/v2-gke/apply.sh`.
 
-**Take the stack off DNS.** Set `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then run `bash scripts/v2-gke/apply.sh`. The plan removes `aws_route53_record.api[0]` (`api.cashight.nghuy.link`), `aws_route53_record.app["A"]` and `["AAAA"]` (`cashight.nghuy.link`) and the uptime check `cashight-gcp-api-health`, and nothing else: read it before it applies. The API keeps serving through the static IP, and the web app through the CloudFront domain, so `go-live.sh` can put it back. Resolvers that cached the records keep them for up to the TTL (60 s for the API; the aliases follow CloudFront's). `dns_live` must stay in `terraform.tfvars`: `go-live.sh` writes it there because a plan without it would remove the records. `teardown.sh` refuses while `dns_live` is true.
+**Take the stack off DNS.** Set `dns_live = false` in `terraform/gke/terraform.tfvars`, then run `bash scripts/v2-gke/apply.sh`. The plan removes `aws_route53_record.api[0]` (`api.cashight.nghuy.link`), `aws_route53_record.app["A"]` and `["AAAA"]` (`cashight.nghuy.link`) and the uptime check `cashight-gcp-api-health`, and nothing else: read it before it applies. The API keeps serving through the static IP, and the web app through the CloudFront domain, so `go-live.sh` can put it back. Resolvers that cached the records keep them for up to the TTL (60 s for the API; the aliases follow CloudFront's). `dns_live` must stay in `terraform.tfvars`: `go-live.sh` writes it there because a plan without it would remove the records. `teardown.sh` refuses while `dns_live` is true.
 
 **A bad release.** The release workflow rolls a failed release back itself (`scripts/gke/rollback.sh`: the Deployment's previous revision and the `live` aliases of both workers and the auth guard; drilled 2026-12-06, run 47644260089). For a bad release that passed its checks, revert the commit on `main` through a PR; merging it starts a release. Dispatching the workflow from any other ref fails, because the CI identities trust only `main`. Do not hand-run the full smoke suite within 5 minutes of a release: a Cost Explorer refresh has a 5-minute cooldown per query, and the release's smoke check then fails.
 
@@ -117,7 +117,7 @@ It refuses unless the API certificate is `ACTIVE`, `/health` answers `ok` throug
 bash scripts/v2-gke/teardown.sh "destroy cashight-v2-gke"
 ```
 
-It refuses while `dns_live` is true: take the stack off DNS first (§5). Then it deletes the Gateway, routes and Service while the cluster still runs (GKE deletes the load balancer and NEGs), waits until the static IP is no longer in use and no `cashight-api` NEG remains, lifts deletion protection (which also lets the web app bucket be emptied) and destroys `terraform/v2-gke`. It never runs Terraform in `terraform/v2-gke-data` or `terraform/v2-workers`, and never deletes the shared project. On a rebuild, the deleted WIF pool and provider must be undeleted (Google keeps them for 30 days): the script prints the commands.
+It refuses while `dns_live` is true: take the stack off DNS first (§5). Then it deletes the Gateway, routes and Service while the cluster still runs (GKE deletes the load balancer and NEGs), waits until the static IP is no longer in use and no `cashight-api` NEG remains, lifts deletion protection (which also lets the web app bucket be emptied) and destroys `terraform/gke`. It never runs Terraform in `terraform/data` or `terraform/workers`, and never deletes the shared project. On a rebuild, the deleted WIF pool and provider must be undeleted (Google keeps them for 30 days): the script prints the commands.
 
 ## 8. Logs
 
@@ -131,15 +131,15 @@ It refuses while `dns_live` is true: take the stack off DNS first (§5). Then it
 
 - **Cross-cloud trust.** The API role `cashight-v2-gke-api` trusts one issuer (the cluster's OIDC issuer, registered as an IAM OIDC provider), one subject (`system:serviceaccount:cashight:cashight-api`) and one audience (`sts.amazonaws.com`). Its permissions come from `terraform/modules/cashight_api_access` on v1's shared table and statements bucket and this stack's own uploads and cost-exports buckets. The pod mounts only the projected token (`automountServiceAccountToken: false`).
 - **CI identity.** The WIF provider accepts only `assertion.repository == 'HuyNguyen260398/cashight' && assertion.ref == 'refs/heads/main'`. The CI service account can push to the `cashight` repository and view the cluster; in-cluster rights are Kubernetes RBAC in the `cashight` namespace only. The AWS CI role trusts the same repository and branch, and reaches only this stack's bucket, distribution, workers and the smoke client's secret.
-- **Node identity.** The nodes run as the project's default Compute Engine service account, limited to `roles/container.defaultNodeServiceAccount` and read access to the `cashight` image repository (`terraform/v2-gke/node_identity.tf`). Google creates that account with Editor; Terraform removes it. On a new project, apply the two grants before the removal. If pods stay in `ImagePullBackOff` with a 403, check the repository grant first.
+- **Node identity.** The nodes run as the project's default Compute Engine service account, limited to `roles/container.defaultNodeServiceAccount` and read access to the `cashight` image repository (`terraform/gke/node_identity.tf`). Google creates that account with Editor; Terraform removes it. On a new project, apply the two grants before the removal. If pods stay in `ImagePullBackOff` with a 403, check the repository grant first.
 - **Control plane.** Only the DNS-based endpoint is enabled; access is IAM-authenticated. The IP endpoint is off.
 - **Public node IPs.** Autopilot nodes have external IPs so they reach AWS without Cloud NAT. Autopilot's default firewall admits only the load balancer's health checks and proxies to Pod ports; nodes expose no SSH. Private nodes plus Cloud NAT (≈ $5–8/month more) is the fallback if this is ever rejected.
 - **Shared project.** `cashight` is not dedicated to this stack. Terraform enables services with `disable_on_destroy = false`, manages no project-level IAM beyond the CI service account's own bindings, and the teardown never deletes the project.
 - **Shared data (since 2026-12-10).** Statements, AWS invoices, upload jobs, authorization records and Cost Explorer caches live in v1's table `cashight` and bucket `cashight-statements`, which the API role and the two worker roles can read and write (§13). Teardown removes only those grants, never v1's data. Also shared with v1 or the account: v1's Cognito user pool (this stack adds its own client `cashight-gcp-spa` and uses the smoke client; no v1 client is edited), v1's SSM parameter `/cashight/prod/pdf-password` (read-only, parser worker), the Route 53 zone `nghuy.link.` (distinct records), the account's GitHub OIDC provider, and the AWS account.
-- **Domains and origins (since 2026-12-17).** `cashight.nghuy.link`: CloudFront alias (A and AAAA) to the web app distribution, with the `us-east-1` ACM certificate `aws_acm_certificate.frontend_main`. `api.cashight.nghuy.link`: A record (TTL 60) to the static IP, Google-managed certificate `cashight-v2-gke-api-main`. The ACM validation CNAME for `cashight.nghuy.link` is the same record v1's old certificate used; `terraform/v2-gke` manages it and v1 only forgot it. The hostnames are `local.app_hostname` / `local.api_hostname` in `terraform/v2-gke/main.tf`. The origin `https://cashight.nghuy.link` is configured in four places, plus the release build (`NEXT_PUBLIC_APP_ORIGIN`, `NEXT_PUBLIC_API_BASE_URL`); `scripts/gke/check-manifests.sh` fails unless the overlay, the route and the build agree: the API's `ALLOWED_ORIGIN` (overlay ConfigMap), the CORS rules of the uploads and cost-exports buckets (data root), and the callback and sign-out URLs of `cashight-gcp-spa`. The API accepts tokens only from `cashight-gcp-spa` and the smoke client (`COGNITO_CLIENT_IDS`); a v1 token is answered 401.
+- **Domains and origins (since 2026-12-17).** `cashight.nghuy.link`: CloudFront alias (A and AAAA) to the web app distribution, with the `us-east-1` ACM certificate `aws_acm_certificate.frontend_main`. `api.cashight.nghuy.link`: A record (TTL 60) to the static IP, Google-managed certificate `cashight-v2-gke-api-main`. The ACM validation CNAME for `cashight.nghuy.link` is the same record v1's old certificate used; `terraform/gke` manages it and v1 only forgot it. The hostnames are `local.app_hostname` / `local.api_hostname` in `terraform/gke/main.tf`. The origin `https://cashight.nghuy.link` is configured in four places, plus the release build (`NEXT_PUBLIC_APP_ORIGIN`, `NEXT_PUBLIC_API_BASE_URL`); `scripts/gke/check-manifests.sh` fails unless the overlay, the route and the build agree: the API's `ALLOWED_ORIGIN` (overlay ConfigMap), the CORS rules of the uploads and cost-exports buckets (data root), and the callback and sign-out URLs of `cashight-gcp-spa`. The API accepts tokens only from `cashight-gcp-spa` and the smoke client (`COGNITO_CLIENT_IDS`); a v1 token is answered 401.
 - **API-down alert (added 2026-12-07).** `cashight-gcp-api-health` runs every 60 s from six regions. The alert policy `cashight-gcp-api-down` emails `alert_email` (set in the gitignored `terraform.tfvars`) when more than one region fails for a minute, so one region's blip does not page, and closes itself 30 minutes after recovery. Its email names the runbook sections to start from. It exists only with `dns_live` and a non-empty `alert_email`, and costs nothing: alerting is not billed before September 2027, and policies on uptime metrics are exempt from the announced charges (Google Cloud Observability pricing, checked 2026-12-07).
 - **TLS.** The API accepts TLS 1.2 and newer only: `google_compute_ssl_policy.api` (`RESTRICTED` profile), put on the Gateway by `gcpgatewaypolicy.yaml`. The web app has the same minimum through CloudFront's `TLSv1.2_2021`.
-- **Content-Security-Policy.** CloudFront sends v1's policy with this stack's hosts (`local.csp` in `terraform/v2-gke/frontend.tf`). The page may connect only to the API, Cognito and this stack's uploads and cost-exports buckets, so **a new host the browser calls must be added there first**. Inline scripts stay allowed because the static export's change every build. One `eval` violation per signed-in page is expected in the browser's Issues panel: Zod probes for `eval` and falls back when it is blocked.
+- **Content-Security-Policy.** CloudFront sends v1's policy with this stack's hosts (`local.csp` in `terraform/gke/frontend.tf`). The page may connect only to the API, Cognito and this stack's uploads and cost-exports buckets, so **a new host the browser calls must be added there first**. Inline scripts stay allowed because the static export's change every build. One `eval` violation per signed-in page is expected in the browser's Issues panel: Zod probes for `eval` and falls back when it is blocked.
 
 ## 10. Cost
 
@@ -171,7 +171,7 @@ Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-
 
 **Free-tier credit.** The $74.40/month credit covers the management fee of exactly one zonal or Autopilot cluster per billing account. If any other cluster runs on the same billing account, the cluster fee for `cashight-v2-gke` is billed in full (+$73/month). Confirm in Billing, Reports that the credit is applied to `cashight-v2-gke` before relying on the $0 line. Confirmed 2026-12-15: with only promotional credits switched off, the "Autopilot Kubernetes Clusters" SKU nets to ₫0.
 
-**Prometheus metrics (found 2026-12-11).** The Dec 1–10 Billing Report showed Cloud Monitoring at ₫97,383 (≈ $3.77), almost all of it "Prometheus Samples Ingested". The source is GKE Autopilot's default monitoring packages, which Managed Service for Prometheus bills per sample. The run rate was about $0.70 a day (≈ $21/month), which is about 40 % of the $55 budget. `terraform/v2-gke/cluster.tf` now sets `monitoring_config` to `SYSTEM_COMPONENTS` only and turns off the Dataplane V2 observability metrics. The trade-off is that the paid kube-state, kubelet and cAdvisor packages are gone. The free `kubernetes.io/*` system metrics (pod CPU, memory, restarts and network, and node usage) are still collected, and the Grafana dashboard reads them ([§16](#16-monitoring)). Neither the uptime check nor the API-down alert depends on them. The same report also showed Network Intelligence Center resource-hour SKUs at ₫59,701 (≈ $2.30) for Dec 1–10; the run-rate review (2026-12-15) found them, and the Private Service Connect endpoint, fully offset by non-promotional credits, so they cost nothing.
+**Prometheus metrics (found 2026-12-11).** The Dec 1–10 Billing Report showed Cloud Monitoring at ₫97,383 (≈ $3.77), almost all of it "Prometheus Samples Ingested". The source is GKE Autopilot's default monitoring packages, which Managed Service for Prometheus bills per sample. The run rate was about $0.70 a day (≈ $21/month), which is about 40 % of the $55 budget. `terraform/gke/cluster.tf` now sets `monitoring_config` to `SYSTEM_COMPONENTS` only and turns off the Dataplane V2 observability metrics. The trade-off is that the paid kube-state, kubelet and cAdvisor packages are gone. The free `kubernetes.io/*` system metrics (pod CPU, memory, restarts and network, and node usage) are still collected, and the Grafana dashboard reads them ([§16](#16-monitoring)). Neither the uptime check nor the API-down alert depends on them. The same report also showed Network Intelligence Center resource-hour SKUs at ₫59,701 (≈ $2.30) for Dec 1–10; the run-rate review (2026-12-15) found them, and the Private Service Connect endpoint, fully offset by non-promotional credits, so they cost nothing.
 
 **Run-rate review (2026-12-15).** Billing Reports for project `cashight`, Dec 12–14 (the first full days after the Prometheus trim), grouped by SKU, with promotional credits (the welcome credit) switched off so the figures are what is paid once that credit is gone. Billing data lagged by a few hours (about 70 of 72 hours present), so each line is projected per hour x 730 h. The Google run rate is **≈ $40.77/month**, under the $45 stop line: **two API replicas stay**. Both formerly unverified IP lines are 0 (neither SKU appears on the bill). The uptime check is not billed (25,918 checks, ₫0). Gross of every credit the stack would cost about $132/month; the free-tier credits on the cluster fee, the Private Service Connect endpoint and Network Intelligence Center make up the difference, so a second cluster on the billing account would add the $73 cluster fee back. AWS (Cost Explorer, tag `Environment` = `v2-gke`, `v2-gke-data` or `v2-workers`, same days) is about $0.0001 for the three days.
 
@@ -179,11 +179,11 @@ Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-
 
 The AWS side has its own budget, `cashight-account-monthly` ($50 a month over the whole account), in `terraform/shared/budget.tf`.
 
-`terraform/v2-gke/budget.tf`, off unless `enable_budget = true`: a monthly budget `cashight-v2-gke` on the billing account, with alerts at 50, 90 and 100 % of actual spend, emailed to the billing account's administrators and users (no notification channel).
+`terraform/gke/budget.tf`, off unless `enable_budget = true`: a monthly budget `cashight-v2-gke` on the billing account, with alerts at 50, 90 and 100 % of actual spend, emailed to the billing account's administrators and users (no notification channel).
 
 - **Filter: the whole project `cashight`,** net of credits (the free-tier credit offsets the cluster fee as on the bill). Not the `environment = v2-gke` label: the load balancer the Gateway controller creates carries no such label, so a label filter would leave out about half the bill. The project holds nothing else (checked 2026-12-06); if anything is ever added to it, the budget counts that too.
 - **Amount: 1,421,000 VND.** The billing account bills in VND and a budget's currency must match it. That is $55 at Google's rate of 25,834.5 VND per USD (2026-12-06), the two-pod worst case of §10; its dollar value moves with the rate. Review it with the first bill. Reviewed 2026-12-15: kept, about 35 % above the actual run rate of $40.77. Because the budget counts all credits, the welcome credit (about ₫7.5M left, expires 2027-03-02) keeps measured spend at ₫0 and no alert fires until that credit is used up or expires.
-- **To enable:** set `enable_budget = true` and `billing_account = "XXXXXX-XXXXXX-XXXXXX"` in `terraform/v2-gke/terraform.tfvars` (never committed), then `bash scripts/v2-gke/apply.sh`. Whoever applies needs Billing Account Costs Manager (or Administrator) on the billing account. The Budget API's quota is billed to `cashight` (provider alias `google.billing`, `user_project_override`).
+- **To enable:** set `enable_budget = true` and `billing_account = "XXXXXX-XXXXXX-XXXXXX"` in `terraform/gke/terraform.tfvars` (never committed), then `bash scripts/v2-gke/apply.sh`. Whoever applies needs Billing Account Costs Manager (or Administrator) on the billing account. The Budget API's quota is billed to `cashight` (provider alias `google.billing`, `user_project_override`).
 
 ## 12. Acceptance record
 
@@ -218,19 +218,19 @@ Run against the live stack before DNS: the API through the static IP `34.120.79.
 
 Decided 2026-12-10 by the owner: the GKE app shows the same bank statements and AWS invoices as v1, in both directions.
 
-- **What is shared.** v1's DynamoDB table `cashight` and S3 bucket `cashight-statements`. The API (`deploy/cashight/overlays/v2-gke/env.yaml`: `TABLE_NAME`, `STATEMENTS_BUCKET`) and both workers (`terraform/v2-workers`, `local.shared_*`) use them, and their IAM grants point there (`terraform/v2-gke/main.tf` and `terraform/v2-workers/main.tf`, `local.shared_*`). `check-overlay.sh` compares the ConfigMap to the `shared_table_name` and `shared_statements_bucket_name` outputs of `terraform/v2-gke`.
-- **What stays this stack's own.** The uploads bucket and its notification, both parse queues, and the cost-exports bucket (`terraform/v2-gke-data`). An upload on GKE is parsed by GKE's workers and the result lands in v1's stores; an upload on v1 is parsed by v1's workers. The two pipelines never share a queue.
+- **What is shared.** v1's DynamoDB table `cashight` and S3 bucket `cashight-statements`. The API (`deploy/cashight/overlays/v2-gke/env.yaml`: `TABLE_NAME`, `STATEMENTS_BUCKET`) and both workers (`terraform/workers`, `local.shared_*`) use them, and their IAM grants point there (`terraform/gke/main.tf` and `terraform/workers/main.tf`, `local.shared_*`). `check-overlay.sh` compares the ConfigMap to the `shared_table_name` and `shared_statements_bucket_name` outputs of `terraform/gke`.
+- **What stays this stack's own.** The uploads bucket and its notification, both parse queues, and the cost-exports bucket (`terraform/data`). An upload on GKE is parsed by GKE's workers and the result lands in v1's stores; an upload on v1 is parsed by v1's workers. The two pipelines never share a queue.
 - **No sync job.** There is one copy of the data, so there is nothing to keep in step.
 - **Cost Explorer cooldown is shared.** The `AWS_REFRESH#` cooldown records live in the shared table, so a refresh on either app starts the 5-minute cooldown for both. A release smoke within 5 minutes of a refresh on v1 gets `CACHE` and rolls back, as it already would after a refresh on GKE.
 - **Never run the AWS invoice smoke against this stack.** `scripts/smoke-serverless.mjs` with `AWS_INVOICE_FIXTURE` set uploads a fixture invoice with `force: true` and then deletes that month, which would overwrite and delete a real invoice in the shared data. No workflow sets it.
-- **Rollback.** Revert the change (env.yaml, both roots, `scripts/gke/check-manifests.sh`), apply `terraform/v2-workers` and `terraform/v2-gke`, and release. GKE then reads its own idle table and bucket again, which hold the 2026-12-09 snapshot.
+- **Rollback.** Revert the change (env.yaml, both roots, `scripts/gke/check-manifests.sh`), apply `terraform/workers` and `terraform/gke`, and release. GKE then reads its own idle table and bucket again, which hold the 2026-12-09 snapshot.
 
 ## 14. Main domain (2026-12-17)
 
 Plan: [`docs/superpowers/plans/2026-12-15-cashight-gke-main-domain.md`](./superpowers/plans/2026-12-15-cashight-gke-main-domain.md). The move was three PRs, applied in order:
 
 1. **#228:** v1 (now `terraform/legacy/`, Infrastructure Deploy) drops `cashight.nghuy.link` and `api.cashight.nghuy.link` and keeps `cashight-old` and `next.cashight`.
-2. **#229 (+ #231):** `terraform/v2-gke-data`, then `terraform/v2-gke` locally, take the main names on the certificates issued in advance (#227) and delete the `cashight-gcp` names. #231 makes the uptime check replacement create-before-destroy, because Google refuses to delete a check an alert policy still uses.
+2. **#229 (+ #231):** `terraform/data`, then `terraform/gke` locally, take the main names on the certificates issued in advance (#227) and delete the `cashight-gcp` names. #231 makes the uptime check replacement create-before-destroy, because Google refuses to delete a check an alert policy still uses.
 3. **#230 (+ #232):** the overlay, release workflow and scripts move to the main names; merging releases. The first release failed and rolled back: `/health` answered the new revision once, then 404, while the new route hostname reached Google's front ends one by one. Re-running the release passed. #232 makes the release wait for 12 answers in a row (one minute, up to 10) before the smoke tests.
 
 **What a reader should know.** Between the first and second applies the main names did not resolve. Until the release, `cashight.nghuy.link` served the previous web app build, which called the deleted `api.cashight-gcp` name. `cashight-old` worked throughout.
@@ -246,7 +246,7 @@ Plan: [`docs/superpowers/plans/2026-12-15-cashight-gke-main-domain.md`](./superp
 
 **Uploads verified 2026-12-19:** the owner replaced the November TPBank and VIB statements at `cashight.nghuy.link`. The first try timed out, because recording a month that already exists failed on a DynamoDB reserved word; #235 fixed it.
 
-**Rollback.** v1 is retired, so first bring it back ([`v1-bring-back.md`](./v1-bring-back.md)). Then revert #230, #229 and #228 in that order; apply `terraform/v2-gke` and `terraform/v2-gke-data` locally and `terraform/` with Infrastructure Deploy; then dispatch Application Deploy with the latest green CI run. Expect the same order of outages as the move.
+**Rollback.** v1 is retired, so first bring it back ([`v1-bring-back.md`](./v1-bring-back.md)). Then revert #230, #229 and #228 in that order; apply `terraform/gke` and `terraform/data` locally and `terraform/` with Infrastructure Deploy; then dispatch Application Deploy with the latest green CI run. Expect the same order of outages as the move.
 
 **v1 retired 2026-12-19**, on the owner's go and before the planned soak ended. See [`v1-bring-back.md`](./v1-bring-back.md) to bring it back.
 
@@ -256,7 +256,7 @@ The data root now needs Google Application Default Credentials as well as AWS cr
 
 The dataset uses [Google-managed encryption](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-setup) to avoid a separate Cloud KMS key and grants. The Checkov exception for CKV_GCP_81 applies only to this dataset. Confirm that organization policy permits Google-managed keys for BigQuery before applying. A policy requiring customer-managed keys can block table creation even if dataset creation succeeds.
 
-1. Confirm the BigQuery API is enabled in `cashight` before creating the dataset. The GKE root tracks API enablement but runs second. Review and apply `terraform/v2-gke-data` first, then review `terraform -chdir=terraform/v2-gke plan` before running `bash scripts/v2-gke/apply.sh`. The script regenerates and applies its plan without prompting. Expect one dataset, then the BigQuery service, project-level `roles/bigquery.jobUser` and dataset-level `READER` for the API workload. Keep the [dataset access resource](../terraform/v2-gke/billing_access.tf) introduced in #243. The dataset IAM member resource rejected the Workload Identity principal.
+1. Confirm the BigQuery API is enabled in `cashight` before creating the dataset. The GKE root tracks API enablement but runs second. Review and apply `terraform/data` first, then review `terraform -chdir=terraform/gke plan` before running `bash scripts/v2-gke/apply.sh`. The script regenerates and applies its plan without prompting. Expect one dataset, then the BigQuery service, project-level `roles/bigquery.jobUser` and dataset-level `READER` for the API workload. Keep the [dataset access resource](../terraform/gke/billing_access.tf) introduced in #243. The dataset IAM member resource rejected the Workload Identity principal.
 2. With Billing Account Costs Manager or Billing Account Administrator access, open **Billing → Billing export → Standard usage cost → Edit settings**. Select project `cashight` and dataset `cashight_billing_export`, then save.
 3. Allow up to five days for the first load. Check privately that the standard export table has rows. Its name contains the billing account ID, so keep it out of logs and public reports. Keep the Cloud Billing export service account as a dataset owner. Removing it stops delivery.
 
@@ -291,9 +291,9 @@ Design: [`2026-12-26-gke-grafana-dashboard-design.md`](./superpowers/specs/2026-
 
 | Part | Where | Notes |
 |---|---|---|
-| Dashboard "Cashight GKE" | `terraform/v2-gke-grafana` | Ten panels. Edit `dashboards/cashight-gke.json` through a PR; the next apply overwrites changes saved in the browser |
-| Google access | `terraform/v2-gke/grafana_reader.tf` | Service account `cashight-grafana-reader`, Monitoring Viewer only. Its key exists only in the Grafana data source |
-| Alerts | `terraform/v2-gke/monitoring.tf` | Google alert policies, emailed to `alert_email` like the API-down alert (§9), so they work without Grafana |
+| Dashboard "Cashight GKE" | `terraform/monitoring` | Ten panels. Edit `dashboards/cashight-gke.json` through a PR; the next apply overwrites changes saved in the browser |
+| Google access | `terraform/gke/grafana_reader.tf` | Service account `cashight-grafana-reader`, Monitoring Viewer only. Its key exists only in the Grafana data source |
+| Alerts | `terraform/gke/monitoring.tf` | Google alert policies, emailed to `alert_email` like the API-down alert (§9), so they work without Grafana |
 
 Request and latency figures cover everything the load balancer answers: the API, the uptime probes, and internet scanners hitting the redirect or unknown hosts, which can far outnumber API requests. The AWS parse workers are not covered.
 
@@ -301,14 +301,14 @@ Request and latency figures cover everything the load balancer answers: the API,
 
 After the PR is merged, with both clouds' credentials (top of this guide):
 
-1. Preview the Google side: `terraform -chdir=terraform/v2-gke plan`. Expect five creates: the service account, its role and three alert policies. An in-place cluster change on `enable_metrics` may also appear, because Autopilot keeps that setting on; the monitoring update of 2026-12-11 took over 10 minutes and restarted both API pods, with `/health` answering throughout. Stop on anything else. Then run `bash scripts/v2-gke/apply.sh`, which plans again and applies **without asking**.
-2. Open the Grafana Cloud stack, or create a free one in Singapore. Under *Administration → Users and access → Service accounts*, create an account with role Admin and a token. Copy `terraform/v2-gke-grafana/terraform.tfvars.example` to `terraform.tfvars` (gitignored) and fill in the URL and token.
+1. Preview the Google side: `terraform -chdir=terraform/gke plan`. Expect five creates: the service account, its role and three alert policies. An in-place cluster change on `enable_metrics` may also appear, because Autopilot keeps that setting on; the monitoring update of 2026-12-11 took over 10 minutes and restarted both API pods, with `/health` answering throughout. Stop on anything else. Then run `bash scripts/v2-gke/apply.sh`, which plans again and applies **without asking**.
+2. Open the Grafana Cloud stack, or create a free one in Singapore. Under *Administration → Users and access → Service accounts*, create an account with role Admin and a token. Copy `terraform/monitoring/terraform.tfvars.example` to `terraform.tfvars` (gitignored) and fill in the URL and token.
 3. Create the Google key:
 
    ```bash
    KEY_DIR=$(mktemp -d)
    gcloud iam service-accounts keys create "$KEY_DIR/key.json" --project cashight \
-     --iam-account "$(terraform -chdir=terraform/v2-gke output -raw grafana_reader_email)"
+     --iam-account "$(terraform -chdir=terraform/gke output -raw grafana_reader_email)"
    echo "$KEY_DIR/key.json"
    ```
 
@@ -316,8 +316,8 @@ After the PR is merged, with both clouds' credentials (top of this guide):
 5. Apply the dashboard:
 
    ```bash
-   terraform -chdir=terraform/v2-gke-grafana init
-   terraform -chdir=terraform/v2-gke-grafana apply
+   terraform -chdir=terraform/monitoring init
+   terraform -chdir=terraform/monitoring apply
    ```
 
    Expect two creates. Every panel shows data; "5xx, 24 h" shows 0 when there were none.
@@ -325,7 +325,7 @@ After the PR is merged, with both clouds' credentials (top of this guide):
    - Change the end of the query from `> 0.85` to `> 0.05`.
    - Click **Next**. **Retest window** is on this page, after the query; set it to the shortest option. Leave **Evaluation interval** at 1 minute, then save.
    - When the email arrives, set the query back to `> 0.85` and **Retest window** back to **10 min** by hand. `apply.sh` would restore them too, but it also retries the `enable_metrics` cluster change (step 1).
-   - Check that `terraform -chdir=terraform/v2-gke plan` no longer lists the alert policy.
+   - Check that `terraform -chdir=terraform/gke plan` no longer lists the alert policy.
 
 Done on 2026-12-26: all ten panels showed data, a second plan of the dashboard root showed no changes, and the test email arrived. The policy was restored and checked against the plan.
 

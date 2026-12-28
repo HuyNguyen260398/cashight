@@ -1,4 +1,4 @@
-# Run with: terraform test (from terraform/v2-workers/). Mock providers: no AWS
+# Run with: terraform test (from terraform/workers/). Mock providers: no AWS
 # credentials or data-root state needed.
 
 # Computed strings default to random text, which the AWS provider rejects
@@ -44,7 +44,7 @@ override_data {
   }
 }
 
-# terraform/v2-gke-data's outputs.
+# terraform/data's outputs.
 override_data {
   target = data.terraform_remote_state.data
   values = {
@@ -204,7 +204,7 @@ run "environment" {
 }
 
 # lifecycle.ignore_changes (code and alias version, which CI owns) cannot be
-# read from a plan; the v2-workers job in .github/workflows/tf-ci.yaml greps
+# read from a plan; the workers job in .github/workflows/tf-ci.yaml greps
 # for it.
 
 run "grants" {

@@ -143,7 +143,7 @@ For queue backlog or DLQ messages, first fix the worker/configuration cause.
 Resolve the exact queue URLs:
 
 ```bash
-terraform -chdir=terraform/v2-gke-data output -raw invoice_parse_queue_url
+terraform -chdir=terraform/data output -raw invoice_parse_queue_url
 aws sqs get-queue-url --queue-name cashight-gcp-invoice-parse-dlq --query QueueUrl --output text
 ```
 
@@ -187,8 +187,8 @@ pnpm build
 pnpm exec playwright test tests/e2e/aws-billing-invoice.spec.ts
 pnpm security:scan-logs
 terraform fmt -check -recursive terraform
-terraform -chdir=terraform/v2-gke validate
-terraform -chdir=terraform/v2-gke test
+terraform -chdir=terraform/gke validate
+terraform -chdir=terraform/gke test
 ```
 
 Run the production smoke with a short-lived native Cognito token and a

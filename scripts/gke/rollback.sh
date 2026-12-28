@@ -40,7 +40,7 @@ fi
 aliases=0
 while IFS='=' read -r function version; do
   case "$function" in
-    # The parse workers (terraform/v2-workers) and the shared auth guard.
+    # The parse workers (terraform/workers) and the shared auth guard.
     cashight-gcp-* | cashight-auth-guard) ;;
     *) continue ;;
   esac

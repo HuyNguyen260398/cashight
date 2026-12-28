@@ -1,13 +1,13 @@
 # The GKE stack's parse workers as SQS-triggered Lambdas,
 # pointed at v1's table and statements bucket (shared data, main.tf) and the
-# cashight-gcp uploads and queues of terraform/v2-gke-data. CI deploys the
+# cashight-gcp uploads and queues of terraform/data. CI deploys the
 # code (scripts/v2-workers/deploy-workers.sh): it publishes a version and moves
 # the `live` alias, so Terraform ignores the code and the alias version and
 # never fights it.
 #
 # Queue visibility: Lambda requires the visibility timeout to be at least the
 # function timeout. The cashight-gcp queues use 360 s
-# (terraform/v2-gke-data/data.tf) and the longest timeout here is 300 s.
+# (terraform/data/data.tf) and the longest timeout here is 300 s.
 
 data "archive_file" "worker_placeholder" {
   type        = "zip"
@@ -123,7 +123,7 @@ resource "aws_iam_role_policy" "parser_worker" {
 resource "aws_lambda_function" "parser_worker" {
   #checkov:skip=CKV_AWS_50:X-Ray off; no tracing backend for the GKE stack.
   #checkov:skip=CKV_AWS_272:Code signing is not used for this repo's Lambdas.
-  #checkov:skip=CKV_AWS_116:The DLQ is on the source queue (terraform/v2-gke-data), as SQS event sources require.
+  #checkov:skip=CKV_AWS_116:The DLQ is on the source queue (terraform/data), as SQS event sources require.
   #checkov:skip=CKV_AWS_117:The worker needs only public AWS endpoints; a VPC would need a NAT path.
   #checkov:skip=CKV_AWS_173:Environment holds names only; secrets stay in SSM.
   function_name                  = local.workers.parser_worker.name
@@ -206,7 +206,7 @@ resource "aws_iam_role_policy" "invoice_parser_worker" {
 resource "aws_lambda_function" "invoice_parser_worker" {
   #checkov:skip=CKV_AWS_50:X-Ray off; no tracing backend for the GKE stack.
   #checkov:skip=CKV_AWS_272:Code signing is not used for this repo's Lambdas.
-  #checkov:skip=CKV_AWS_116:The DLQ is on the source queue (terraform/v2-gke-data), as SQS event sources require.
+  #checkov:skip=CKV_AWS_116:The DLQ is on the source queue (terraform/data), as SQS event sources require.
   #checkov:skip=CKV_AWS_117:The worker needs only public AWS endpoints; a VPC would need a NAT path.
   #checkov:skip=CKV_AWS_173:Environment holds names only; secrets stay in SSM.
   function_name                  = local.workers.invoice_parser_worker.name

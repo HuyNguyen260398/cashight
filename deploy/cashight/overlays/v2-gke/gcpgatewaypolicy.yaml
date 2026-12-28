@@ -6,7 +6,7 @@ metadata:
   name: cashight
 spec:
   default:
-    # terraform -chdir=terraform/v2-gke output -raw ssl_policy_name
+    # terraform -chdir=terraform/gke output -raw ssl_policy_name
     sslPolicy: cashight-v2-gke-api
   targetRef:
     group: gateway.networking.k8s.io

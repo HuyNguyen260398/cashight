@@ -6,7 +6,7 @@
 #      main is green, index.html is in the web app bucket, the
 #      cashight-gcp-spa client has exactly the two cashight-gcp URLs, and no
 #      record for either hostname exists that this stack does not own;
-#   2. plan terraform/v2-gke with dns_live=true and refuse unless the plan only
+#   2. plan terraform/gke with dns_live=true and refuse unless the plan only
 #      creates the two hostname records and the uptime check, and the
 #      cashight-gcp uploads and cost-exports buckets allow exactly the web
 #      app's origin (CORS);
@@ -18,7 +18,7 @@
 #      authenticated checks ran in the release, and a second Cost Explorer
 #      refresh within 5 minutes would get CACHE); GET the web app; list the
 #      uptime check.
-# It never runs Terraform in terraform/v2-gke-data or terraform/v2-workers,
+# It never runs Terraform in terraform/data or terraform/workers,
 # never reads or sets V2_TARGET, and never calls `gh variable`.
 # Rollback: dns_live = false in terraform.tfvars, then scripts/v2-gke/apply.sh.
 #
@@ -42,7 +42,7 @@ esac
 cd "$(git rev-parse --show-toplevel)"
 
 export AWS_REGION=${AWS_REGION:-ap-southeast-1}
-ROOT=terraform/v2-gke
+ROOT=terraform/gke
 TFVARS=${TFVARS:-$ROOT/terraform.tfvars}
 POLL_SECONDS=${POLL_SECONDS:-10}
 AUTHORITATIVE_TIMEOUT_SECONDS=${AUTHORITATIVE_TIMEOUT_SECONDS:-180}

@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 jobs:
-  # The API's AWS grants (used by terraform/v2-gke). The test renders the real
+  # The API's AWS grants (used by terraform/gke). The test renders the real
   # policy JSON offline, with dummy keys.
   module:
     name: Terraform module (cashight_api_access)
@@ -58,7 +58,7 @@ jobs:
       - name: TFLint
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CONFIG: ${{ github.workspace }}/terraform/v2-workers/.tflint.hcl
+          CONFIG: ${{ github.workspace }}/terraform/workers/.tflint.hcl
         run: |
           tflint --init --config "$CONFIG"
           tflint --config "$CONFIG"
@@ -66,7 +66,7 @@ jobs:
       - name: Checkov
         run: |
           pip install --disable-pip-version-check checkov==3.2.471
-          checkov -d . --config-file ../../v2-workers/.checkov.yml
+          checkov -d . --config-file ../../workers/.checkov.yml
 
   yaml:
     name: YAML and Kubernetes manifests

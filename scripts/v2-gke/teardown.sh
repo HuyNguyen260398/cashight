@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tears the GKE stack's cluster/edge root (terraform/v2-gke) down:
+# Tears the GKE stack's cluster/edge root (terraform/gke) down:
 #   1. refuse while dns_live is true: the cashight-gcp hostnames would be left
 #      pointing at nothing (run the go-live rollback first);
 #   2. delete the Gateway, its routes and the Service while the cluster still
@@ -7,10 +7,10 @@
 #   3. wait until the static IP is no longer in use and no cashight-api NEG
 #      remains (leftovers block the IP and network destroy);
 #   4. lift deletion protection (which also lets the web app bucket be
-#      emptied), then destroy terraform/v2-gke.
-# It never runs Terraform in terraform/v2-gke-data (the data survives any
-# rebuild) or terraform/v2-workers, and never touches the shared Google project
-# beyond what terraform/v2-gke created.
+#      emptied), then destroy terraform/gke.
+# It never runs Terraform in terraform/data (the data survives any
+# rebuild) or terraform/workers, and never touches the shared Google project
+# beyond what terraform/gke created.
 #
 # Needs the same credentials as scripts/v2-gke/apply.sh.
 # Test seams (scripts/__tests__/v2-gke-scripts.test.ts): POLL_SECONDS,
@@ -27,7 +27,7 @@ cd "$(git rev-parse --show-toplevel)"
 export AWS_REGION=${AWS_REGION:-ap-southeast-1}
 POLL_SECONDS=${POLL_SECONDS:-15}
 LB_TIMEOUT_SECONDS=${LB_TIMEOUT_SECONDS:-900}
-ROOT=terraform/v2-gke
+ROOT=terraform/gke
 
 log() { echo "==> $*"; }
 die() {
@@ -94,7 +94,7 @@ terraform -chdir="$ROOT" plan -destroy -input=false -var deletion_protection=fal
 terraform -chdir="$ROOT" apply -input=false "$plan_dir/destroy.tfplan"
 
 cat <<DONE
-==> Torn down. terraform/v2-gke-data (table, buckets, queues), terraform/v2-workers
+==> Torn down. terraform/data (table, buckets, queues), terraform/workers
     and the Google project $project remain.
     Google keeps a deleted workload identity pool for 30 days, so re-applying
     before then needs it restored and imported first:

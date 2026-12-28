@@ -214,7 +214,7 @@ exit 0`,
     expect(recorded().some((l) => l.startsWith('kubectl') && l.includes('delete'))).toBe(false);
   });
 
-  it('removes the load balancer, waits for its leftovers, lifts protection, then destroys terraform/v2-gke only', () => {
+  it('removes the load balancer, waits for its leftovers, lifts protection, then destroys terraform/gke only', () => {
     stubTeardown();
     const result = run(teardown, [PHRASE], { POLL_SECONDS: '0' });
     expect(result.stderr).toBe('');
@@ -233,9 +233,9 @@ exit 0`,
     expect([...steps].sort((a, b) => a - b)).toEqual(steps);
     // Both plans are applied from their files.
     expect(terraformCalls().filter((l) => / apply /.test(l))).toHaveLength(2);
-    // Only terraform/v2-gke: the data root and the workers are never touched.
-    expect(terraformCalls().every((l) => /-chdir=terraform\/v2-gke( |$)/.test(l))).toBe(true);
-    expect(log.some((l) => l.includes('v2-gke-data') || l.includes('v2-workers'))).toBe(false);
+    // Only terraform/gke: the data root and the workers are never touched.
+    expect(terraformCalls().every((l) => /-chdir=terraform\/gke( |$)/.test(l))).toBe(true);
+    expect(log.some((l) => /terraform\/(data|workers|shared|monitoring)/.test(l))).toBe(false);
     // The shared project stays.
     expect(log.some((l) => l.startsWith('gcloud') && l.includes('projects delete'))).toBe(false);
   });
@@ -435,10 +435,10 @@ exit 0`,
     expect(log.find((l) => l.startsWith('terraform') && / apply /.test(l))).not.toContain('-var');
     // A later apply.sh keeps the records.
     expect(tfvarsText()).toBe('project_id = "cashight"\ndns_live   = true\n');
-    // Only terraform/v2-gke; no repository variables, no V2_TARGET.
-    expect(log.filter((l) => l.startsWith('terraform')).every((l) => /-chdir=terraform\/v2-gke( |$)/.test(l))).toBe(true);
+    // Only terraform/gke; no repository variables, no V2_TARGET.
+    expect(log.filter((l) => l.startsWith('terraform')).every((l) => /-chdir=terraform\/gke( |$)/.test(l))).toBe(true);
     expect(log.some((l) => l.startsWith('gh variable'))).toBe(false);
-    expect(log.some((l) => l.includes('V2_TARGET') || l.includes('v2-gke-data') || l.includes('v2-workers'))).toBe(false);
+    expect(log.some((l) => l.includes('V2_TARGET') || /terraform\/(data|workers|shared|monitoring)/.test(l))).toBe(false);
     expect(readFileSync(goLive, 'utf8')).not.toMatch(/V2_TARGET=|\$V2_TARGET|\$\{V2_TARGET/);
   });
 

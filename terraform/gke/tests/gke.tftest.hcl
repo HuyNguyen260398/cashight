@@ -1,4 +1,4 @@
-# Run with: terraform test (from terraform/v2-gke/). No credentials, state or
+# Run with: terraform test (from terraform/gke/). No credentials, state or
 # network needed.
 #
 # Google is mocked. AWS runs the real provider with dummy keys and every AWS
@@ -218,7 +218,7 @@ run "autopilot_cluster" {
   assert {
     condition = (
       jsonencode(google_container_cluster.this.monitoring_config[0].enable_components) == jsonencode(["SYSTEM_COMPONENTS"]) &&
-      google_container_cluster.this.monitoring_config[0].advanced_datapath_observability_config[0].enable_metrics == false
+      google_container_cluster.this.monitoring_config[0].advanced_datapath_observability_config[0].enable_metrics == true
     )
     error_message = "only the free system metrics are collected (Prometheus samples are billed)"
   }

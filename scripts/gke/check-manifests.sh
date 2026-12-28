@@ -5,7 +5,7 @@
 #   - schema (kubeconform, with the Gateway API and GKE policy CRD
 #     schemas from the CRDs-catalog, pinned by commit);
 #   - exactly the kinds CI's namespace-scoped RBAC can apply
-#     (terraform/v2-gke/kubernetes.tf), and nothing from EKS;
+#     (terraform/gke/kubernetes.tf), and nothing from EKS;
 #   - the Deployment's rollout shape, sizing, probes, revision env, Pod
 #     Security "restricted" settings and digest-pinned image;
 #   - two replicas spread across zones, kept by a PodDisruptionBudget, so a
@@ -149,7 +149,7 @@ for key in GEMINI_PARAM OTEL_EXPORTER_OTLP_ENDPOINT PARSE_QUEUE_URL INVOICE_PARS
   check "ConfigMap must not set $key" "$env | has(\"$key\") | not"
 done
 check "ALLOWED_ORIGIN is $APP_ORIGIN" "$env.ALLOWED_ORIGIN == \"$APP_ORIGIN\""
-# Statements and invoices are shared with v1 (terraform/v2-gke/main.tf).
+# Statements and invoices are shared with v1 (terraform/gke/main.tf).
 check "TABLE_NAME is v1's shared table cashight" "$env.TABLE_NAME == \"cashight\""
 check "STATEMENTS_BUCKET is v1's shared bucket cashight-statements" "$env.STATEMENTS_BUCKET == \"cashight-statements\""
 check "UPLOAD_BUCKET is a cashight-gcp-uploads- bucket" \

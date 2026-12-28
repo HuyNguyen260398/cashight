@@ -124,3 +124,22 @@ describe('Markdown links', () => {
     expect(broken).toEqual([]);
   });
 });
+
+describe('the Terraform roots', () => {
+  it('are one plainly named folder per stack', () => {
+    const folders = new Set(tracked('terraform').filter((f) => f.split('/').length > 2).map((f) => f.split('/')[1]));
+    expect([...folders].sort()).toEqual(['data', 'gke', 'legacy', 'modules', 'monitoring', 'shared', 'workers']);
+  });
+
+  // A key without its state would plan to create production a second time.
+  it.each(['data', 'gke', 'monitoring', 'shared', 'workers'])('%s keeps its state under its own name', (folder) => {
+    const [, key] = read(`terraform/${folder}/backend.tf`).match(/^\s*key\s*=\s*"([^"]+)"$/m) ?? [];
+    expect(key).toBe(`cashight/${folder}/terraform.tfstate`);
+  });
+
+  it('read each other only through keys a root owns', () => {
+    const owned = ['data', 'gke', 'monitoring', 'shared', 'workers'].map((f) => `cashight/${f}/terraform.tfstate`);
+    const used = tracked('terraform/*.tf').flatMap((f) => read(f).match(/cashight\/[\w-]+\/terraform\.tfstate/g) ?? []);
+    expect(used.filter((key) => !owned.includes(key))).toEqual([]);
+  });
+});

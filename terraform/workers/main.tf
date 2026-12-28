@@ -6,7 +6,7 @@ data "terraform_remote_state" "data" {
 
   config = {
     bucket     = "cashight-tfstate"
-    key        = "cashight/v2-gke-data/terraform.tfstate"
+    key        = "cashight/data/terraform.tfstate"
     region     = "ap-southeast-1"
     encrypt    = true
     kms_key_id = "alias/cashight-tfstate"
@@ -31,7 +31,7 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
 
   # Statements and AWS invoices are shared with v1 (owner's choice,
-  # 2026-12-10), as in terraform/v2-gke/main.tf: the workers write parsed
+  # 2026-12-10), as in terraform/gke/main.tf: the workers write parsed
   # results to v1's table and statements bucket. Uploads and queues stay this
   # stack's own. docs/v2-gke.md §13.
   shared_table_name             = data.terraform_remote_state.shared.outputs.table_name

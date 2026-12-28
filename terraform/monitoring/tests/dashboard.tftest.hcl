@@ -1,4 +1,4 @@
-# Run with: terraform test (from terraform/v2-gke-grafana/). The provider is
+# Run with: terraform test (from terraform/monitoring/). The provider is
 # mocked: no Grafana stack, credentials or state needed.
 
 mock_provider "grafana" {}

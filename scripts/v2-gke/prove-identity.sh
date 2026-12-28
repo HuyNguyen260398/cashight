@@ -28,7 +28,7 @@ die() {
   exit 1
 }
 
-role_arn=${API_ROLE_ARN:-$(terraform -chdir=terraform/v2-gke output -raw api_role_arn)}
+role_arn=${API_ROLE_ARN:-$(terraform -chdir=terraform/gke output -raw api_role_arn)}
 [[ $role_arn == arn:aws:iam::*:role/cashight-v2-gke-api ]] || die "unexpected role ARN: $role_arn"
 
 created_ns=false

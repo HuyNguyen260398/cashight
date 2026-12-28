@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the GKE stack's two worker Lambdas (terraform/v2-workers) and the
+# Deploys the GKE stack's two worker Lambdas (terraform/workers) and the
 # shared auth guard (terraform/shared; the Cognito pool's sign-up and token
 # trigger, whose releases moved here from v1's Application Deploy) from
 # `pnpm build:lambdas` output:
@@ -20,7 +20,7 @@ set -euo pipefail
 }
 dist=$1 state=$2
 
-# bundle directory -> function name (terraform/v2-workers/workers.tf,
+# bundle directory -> function name (terraform/workers/workers.tf,
 # terraform/shared/auth_guard.tf)
 workers=(
   "parser-worker:cashight-gcp-parser-worker"

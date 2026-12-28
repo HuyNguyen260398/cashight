@@ -1,4 +1,4 @@
-# The merged Cashight API's IAM grants, used by terraform/v2-gke. The root
+# The merged Cashight API's IAM grants, used by terraform/gke. The root
 # attaches policy_json to its own role and passes its own data stores.
 
 locals {

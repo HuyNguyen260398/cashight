@@ -131,7 +131,7 @@ kubectl -n cashight exec deploy/cashight-api -- /nodejs/bin/node -e 'console.log
   relying on the current one.
 - **Do not change the cluster by hand.** The release workflow applies
   `deploy/cashight/overlays/v2-gke` on every release, and Terraform
-  (`terraform/v2-gke`) owns the namespace and access rules. Manual edits are
+  (`terraform/gke`) owns the namespace and access rules. Manual edits are
   overwritten or cause drift. Change the files and open a PR.
 - **The exception is a rollback.** Follow
   [`v2-gke.md` §5](../v2-gke.md#5-rollback).

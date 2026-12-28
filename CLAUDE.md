@@ -39,10 +39,10 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | Run a single vitest file | `pnpm test lib/__tests__/aggregations.test.ts` |
 | Terraform, v1 (from `terraform/legacy/`; retired, so an apply by Infrastructure Deploy creates it again) | `terraform init` / `terraform plan` / `terraform apply` — retire / bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md) |
 | Manifest and release-trigger checks | `bash scripts/gke/check-manifests.sh && bash scripts/gke/check-release-triggers.sh` |
-| Production (GKE): data root / apply / deploy | `terraform -chdir=terraform/v2-gke-data apply` · `bash scripts/v2-gke/apply.sh` (+ `terraform -chdir=terraform/v2-workers apply`) · `v2-gke-release.yaml` (every merge to `main`; v1's Application Deploy is dispatch-only) — see [`docs/v2-gke.md`](./docs/v2-gke.md) |
-| Production (GKE): Grafana dashboard | `terraform -chdir=terraform/v2-gke-grafana apply` — see [`docs/v2-gke.md` §16](./docs/v2-gke.md#16-monitoring) |
+| Production (GKE): data root / apply / deploy | `terraform -chdir=terraform/data apply` · `bash scripts/v2-gke/apply.sh` (+ `terraform -chdir=terraform/workers apply`) · `v2-gke-release.yaml` (every merge to `main`; v1's Application Deploy is dispatch-only) — see [`docs/v2-gke.md`](./docs/v2-gke.md) |
+| Production (GKE): Grafana dashboard | `terraform -chdir=terraform/monitoring apply` — see [`docs/v2-gke.md` §16](./docs/v2-gke.md#16-monitoring) |
 | Production (GKE): connect `kubectl` from a workstation | see [`docs/runbooks/gke-local-access.md`](./docs/runbooks/gke-local-access.md) |
-| Production (GKE): go-live / off DNS / teardown | `bash scripts/v2-gke/go-live.sh [--check]` · `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then `bash scripts/v2-gke/apply.sh` · `bash scripts/v2-gke/teardown.sh "destroy cashight-v2-gke"` (data root never destroyed) |
+| Production (GKE): go-live / off DNS / teardown | `bash scripts/v2-gke/go-live.sh [--check]` · `dns_live = false` in `terraform/gke/terraform.tfvars`, then `bash scripts/v2-gke/apply.sh` · `bash scripts/v2-gke/teardown.sh "destroy cashight-v2-gke"` (data root never destroyed) |
 
 `pnpm` is pinned to `11.2.2` via `packageManager` in `package.json` so Amplify uses the same version — keep it in sync.
 

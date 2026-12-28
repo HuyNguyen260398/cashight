@@ -6,7 +6,7 @@ data "terraform_remote_state" "data" {
 
   config = {
     bucket     = "cashight-tfstate"
-    key        = "cashight/v2-gke-data/terraform.tfstate"
+    key        = "cashight/data/terraform.tfstate"
     region     = "ap-southeast-1"
     encrypt    = true
     kms_key_id = "alias/cashight-tfstate"
@@ -35,7 +35,7 @@ locals {
   # Statements and AWS invoices are shared with v1 (owner's choice,
   # 2026-12-10): the API reads and writes v1's table and statements bucket, so
   # both apps show the same data. Uploads, parse queues and cost exports stay
-  # this stack's own (terraform/v2-gke-data). Both come from terraform/shared.
+  # this stack's own (terraform/data). Both come from terraform/shared.
   # docs/v2-gke.md §13.
   shared_table_name             = data.terraform_remote_state.shared.outputs.table_name
   shared_table_arn              = data.terraform_remote_state.shared.outputs.table_arn
