@@ -11,14 +11,14 @@ describe('allowedOriginFromEnv', () => {
   );
 
   it('accepts the hostname the new stack runs on during the rollout', () => {
-    expect(allowedOriginFromEnv({ ALLOWED_ORIGIN: 'https://cashight-v2.nghuy.link' })).toBe(
-      'https://cashight-v2.nghuy.link',
+    expect(allowedOriginFromEnv({ ALLOWED_ORIGIN: 'https://cashight-test.nghuy.link' })).toBe(
+      'https://cashight-test.nghuy.link',
     );
   });
 
   it('ignores surrounding whitespace', () => {
-    expect(allowedOriginFromEnv({ ALLOWED_ORIGIN: ' https://cashight-v2.nghuy.link\n' })).toBe(
-      'https://cashight-v2.nghuy.link',
+    expect(allowedOriginFromEnv({ ALLOWED_ORIGIN: ' https://cashight-test.nghuy.link\n' })).toBe(
+      'https://cashight-test.nghuy.link',
     );
   });
 
@@ -26,14 +26,14 @@ describe('allowedOriginFromEnv', () => {
     '*',
     'null',
     'https://*.nghuy.link',
-    'http://cashight-v2.nghuy.link',
-    'cashight-v2.nghuy.link',
-    'https://cashight-v2.nghuy.link/',
-    'https://cashight-v2.nghuy.link/signin',
-    'https://cashight-v2.nghuy.link:443',
+    'http://cashight-test.nghuy.link',
+    'cashight-test.nghuy.link',
+    'https://cashight-test.nghuy.link/',
+    'https://cashight-test.nghuy.link/signin',
+    'https://cashight-test.nghuy.link:443',
     'https://CASHIGHT-V2.nghuy.link',
-    'https://cashight.nghuy.link,https://cashight-v2.nghuy.link',
-    'https://cashight.nghuy.link https://cashight-v2.nghuy.link',
+    'https://cashight.nghuy.link,https://cashight-test.nghuy.link',
+    'https://cashight.nghuy.link https://cashight-test.nghuy.link',
   ])('refuses %j', (value) => {
     expect(() => allowedOriginFromEnv({ ALLOWED_ORIGIN: value })).toThrow(
       'Invalid configuration: ALLOWED_ORIGIN',

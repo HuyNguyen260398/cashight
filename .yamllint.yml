@@ -1,7 +1,6 @@
 extends: default
 
 ignore: |
-  deploy/platform/charts/namespace-config/templates/
   .terraform/
 
 rules:

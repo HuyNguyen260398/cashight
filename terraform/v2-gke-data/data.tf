@@ -1,4 +1,4 @@
-# GKE stack data stores. Settings mirror terraform/v2/data.tf and v1 (terraform/legacy/data.tf,
+# GKE stack data stores. Settings mirror v1 (terraform/legacy/data.tf,
 # terraform/s3.tf) so the roots diff cleanly. Data survives every cluster teardown.
 
 # ── DynamoDB ─────────────────────────────────────────────────────────────────

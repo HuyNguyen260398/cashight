@@ -1,5 +1,5 @@
-# The Cashight API's IAM grants, shared by terraform/v2-minimal and
-# terraform/v2-gke. aws_iam_policy_document renders locally, so the real
+# The Cashight API's IAM grants, used by terraform/v2-gke.
+# aws_iam_policy_document renders locally, so the real
 # provider runs with dummy keys and every AWS lookup skipped: no credentials,
 # no network. (A mock_provider would replace the rendered JSON with a random
 # string, and these assertions read the JSON.)

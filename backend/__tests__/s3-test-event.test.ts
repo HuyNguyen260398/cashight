@@ -9,7 +9,7 @@ const TEST_EVENT = JSON.stringify({
   Service: 'Amazon S3',
   Event: 's3:TestEvent',
   Time: '2026-11-08T03:20:00.000Z',
-  Bucket: 'cashight-v2-uploads-010382427026',
+  Bucket: 'cashight-test-uploads-123456789012',
   RequestId: 'R1',
   HostId: 'H1',
 });

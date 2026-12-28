@@ -40,8 +40,8 @@ fi
 aliases=0
 while IFS='=' read -r function version; do
   case "$function" in
-    # The v2-minimal workers and the GKE stack's (terraform/v2-workers).
-    cashight-v2-* | cashight-gcp-* | cashight-auth-guard) ;;
+    # The parse workers (terraform/v2-workers) and the shared auth guard.
+    cashight-gcp-* | cashight-auth-guard) ;;
     *) continue ;;
   esac
   aliases=$((aliases + 1))

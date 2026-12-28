@@ -1,5 +1,4 @@
-# The GKE stack's parse workers as SQS-triggered Lambdas, copied from
-# terraform/v2-minimal/workers.tf (same addresses, arguments and grants) and
+# The GKE stack's parse workers as SQS-triggered Lambdas,
 # pointed at v1's table and statements bucket (shared data, main.tf) and the
 # cashight-gcp uploads and queues of terraform/v2-gke-data. CI deploys the
 # code (scripts/v2-workers/deploy-workers.sh): it publishes a version and moves
@@ -48,9 +47,7 @@ locals {
     }
   }
 
-  # Copied from terraform/platform/workloads.tf (local.workloads["parser-worker"]
-  # and ["invoice-parser-worker"]), plus Logs on the function's own log group.
-  # Keep in sync.
+  # What each worker needs, plus Logs on the function's own log group.
   worker_statements = {
     parser_worker = [
       { sid = "S3ReadDeleteUploads", actions = ["s3:GetObject", "s3:DeleteObject"], resources = ["${local.data.uploads_bucket_arn}/uploads/*"] },

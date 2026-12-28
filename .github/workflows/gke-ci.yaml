@@ -1,0 +1,139 @@
+name: GKE CI
+
+# Checks the production manifests, the scripts that release and operate the GKE
+# stack, and the Terraform module of the API's AWS grants. The Terraform roots
+# have their own workflow (tf-ci.yaml). No cloud credentials are needed.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'terraform/modules/**'
+      - 'deploy/**'
+      - 'scripts/gke/**'
+      - 'scripts/v2-gke/**'
+      - 'scripts/v2-workers/**'
+      - 'scripts/shared/**'
+      - '.yamllint.yml'
+      - '.github/workflows/**'
+
+concurrency:
+  group: gke-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The API's AWS grants (used by terraform/v2-gke). The test renders the real
+  # policy JSON offline, with dummy keys.
+  module:
+    name: Terraform module (cashight_api_access)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform/modules/cashight_api_access
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.15.2"
+          terraform_wrapper: false
+
+      - name: Terraform test
+        run: |
+          terraform init -backend=false -input=false
+          terraform test -no-color
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.59.1
+
+      # Authenticated plugin download: the anonymous GitHub API limit is
+      # shared by every job on the runner's IP.
+      - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CONFIG: ${{ github.workspace }}/terraform/v2-workers/.tflint.hcl
+        run: |
+          tflint --init --config "$CONFIG"
+          tflint --config "$CONFIG"
+
+      - name: Checkov
+        run: |
+          pip install --disable-pip-version-check checkov==3.2.471
+          checkov -d . --config-file ../../v2-workers/.checkov.yml
+
+  yaml:
+    name: YAML and Kubernetes manifests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        with:
+          version: v1.35.0
+
+      - name: Install yamllint, kubeconform and yq
+        run: |
+          set -euo pipefail
+          pip install --disable-pip-version-check yamllint==1.37.1
+          curl --fail --location --silent --show-error \
+            https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz \
+            --output /tmp/kubeconform.tar.gz
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
+          sudo install /tmp/kubeconform /usr/local/bin/kubeconform
+          curl --fail --location --silent --show-error \
+            https://github.com/mikefarah/yq/releases/download/v4.54.1/yq_linux_amd64 \
+            --output /tmp/yq
+          sudo install /tmp/yq /usr/local/bin/yq
+
+      # The GKE overlay: kinds CI's RBAC covers, AWS web-identity token,
+      # cashight-gcp data plane, Gateway, routes and health check, with the
+      # Gateway API and HealthCheckPolicy schemas (pinned CRDs-catalog).
+      - name: Manifests
+        run: bash scripts/gke/check-manifests.sh
+
+      # Only the GKE release runs on a push to main; v1 deploys by dispatch
+      # (docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md).
+      - name: Release triggers
+        run: bash scripts/gke/check-release-triggers.sh
+
+      - name: yamllint
+        run: yamllint -c .yamllint.yml deploy
+
+      - name: kubeconform (kustomizations)
+        run: |
+          set -euo pipefail
+          find deploy -name kustomization.yaml -print0 |
+            while IFS= read -r -d '' file; do
+              kubectl kustomize "$(dirname "$file")" |
+                kubeconform -strict -summary -ignore-missing-schemas
+            done
+
+  shell:
+    name: Shell scripts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install shellcheck
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error \
+            https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz \
+            --output /tmp/shellcheck.tar.xz
+          tar -xJf /tmp/shellcheck.tar.xz -C /tmp
+          sudo install /tmp/shellcheck-v0.11.0/shellcheck /usr/local/bin/shellcheck
+
+      - name: shellcheck
+        run: shellcheck scripts/gke/*.sh scripts/v2-gke/*.sh scripts/v2-workers/*.sh scripts/shared/*.sh

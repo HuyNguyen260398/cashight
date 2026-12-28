@@ -86,7 +86,7 @@ jobs:
 
   container:
     name: Container image
-    # Native arm64 runner: the platform nodes are Graviton.
+    # Native arm64 runner, so an image that builds on both architectures stays so.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
 
@@ -144,7 +144,7 @@ jobs:
             -e TABLE_NAME=ci-table -e STATEMENTS_BUCKET=ci-statements \
             -e UPLOAD_BUCKET=ci-uploads -e GEMINI_PARAM=/ci/gemini \
             -e EXPORT_BUCKET=ci-exports \
-            -e ALLOWED_ORIGIN=https://cashight-v2.nghuy.link \
+            -e ALLOWED_ORIGIN=https://cashight-test.nghuy.link \
             cashight-backend:ci /app/aws-api/index.js
           for attempt in $(seq 1 20); do
             curl -fsS http://127.0.0.1:8081/healthz && break
@@ -154,7 +154,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/statements)" = 404
           # /health is answered by the server, the 401 by a shared response
           # builder, and OPTIONS by the preflight branch: three code paths.
-          expected='^access-control-allow-origin: https://cashight-v2.nghuy.link'
+          expected='^access-control-allow-origin: https://cashight-test.nghuy.link'
           curl -s -D - -o /dev/null http://127.0.0.1:8081/health | grep -qi "$expected"
           curl -s -D - -o /dev/null http://127.0.0.1:8081/aws/invoices | grep -qi "$expected"
           curl -s -D - -o /dev/null -X OPTIONS http://127.0.0.1:8081/aws/invoices | grep -qi "$expected"

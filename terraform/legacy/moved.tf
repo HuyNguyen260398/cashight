@@ -1,7 +1,7 @@
 # moved.tf — resource address migrations
 #
 # All existing resources stay at the root module during this task (Task 10).
-# Module directories are skeletal (see terraform/modules/*/main.tf).
+# The modules named below were never filled in, and their directories are gone.
 #
 # moved blocks will be added in Tasks 11 and 12 as each module is populated
 # and resources are relocated:

@@ -59,3 +59,46 @@ describe('v1 (terraform/legacy)', () => {
     expect(input.default).toBe('terraform/shared');
   });
 });
+
+// Git keeps the EKS stacks: tag archive/eks.
+const RETIRED = [
+  'terraform/v2',
+  'terraform/v2-minimal',
+  'terraform/platform',
+  'terraform/platform-base',
+  'terraform/grafana',
+  'deploy/platform',
+  'deploy/workloads',
+  'deploy/cashight/base',
+  'deploy/cashight/overlays/v2',
+  'deploy/cashight/overlays/v2-minimal',
+  'scripts/platform',
+  'scripts/v2',
+  'scripts/v2-minimal',
+  'scripts/local/telemetry-drill.ts',
+  'scripts/local/telemetry-audit.ts',
+  'docs/platform.md',
+  'docs/v2-minimal.md',
+  'docs/v2-resources.md',
+  'docs/observability.md',
+];
+
+describe('the retired EKS stacks', () => {
+  it.each(RETIRED)('%s is deleted', (target) => {
+    expect(tracked(target)).toEqual([]);
+  });
+
+  it('leave one shared Terraform module', () => {
+    const modules = new Set(tracked('terraform/modules').map((f) => f.split('/')[2]));
+    expect([...modules]).toEqual(['cashight_api_access']);
+  });
+
+  it('are not named by any path in the code or CI', () => {
+    const names = RETIRED.map((t) => t.replaceAll('.', '\\.')).join('|');
+    const pattern = new RegExp(`(?<![\\w/-])(?:${names}|terraform/modules/platform_\\w+)(?![\\w-])`, 'g');
+    const found = tracked('.github', 'scripts', 'deploy', 'backend', 'terraform')
+      .filter((f) => f !== 'scripts/__tests__/repo-layout.test.ts')
+      .flatMap((f) => (read(f).match(pattern) ?? []).map((match) => `${f}: ${match}`));
+    expect(found).toEqual([]);
+  });
+});
