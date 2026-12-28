@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compares the account values committed in deploy/cashight/overlays/v2-gke
+# Compares the account values committed in deploy/gke
 # with the live Terraform outputs of terraform/data and
 # terraform/gke. A re-created resource (new bucket suffix, new client, new
 # role, new IP or certificate map) would otherwise break requests silently.
@@ -11,7 +11,7 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-OVERLAY=deploy/cashight/overlays/v2-gke
+OVERLAY=deploy/gke
 # The smoke client is the second COGNITO_CLIENT_IDS entry; it belongs to v1's
 # Terraform and is checked by scripts/gke/check-manifests.sh.
 

@@ -54,7 +54,7 @@ data "aws_iam_policy_document" "xray_write" {
 # ── auth-guard ────────────────────────────────────────────────────────────────
 # Lives in terraform/shared (the Cognito pool's trigger, which the GKE stack
 # also signs in through); the GKE release deploys it
-# (scripts/v2-workers/deploy-workers.sh).
+# (scripts/gke/deploy-workers.sh).
 
 # ── session-capabilities-api ─────────────────────────────────────────────────
 

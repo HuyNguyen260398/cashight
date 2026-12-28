@@ -12,7 +12,7 @@
 # Amount: the billing account bills in VND, and a budget's currency must match
 # it. 1,421,000 VND is $55 at Google's conversion rate of 25,834.5 VND per USD
 # (Cloud Billing Catalog, 2026-12-06); the dollar value moves with the rate.
-# $55 covers the two-pod worst case (docs/v2-gke.md §10).
+# $55 covers the two-pod worst case (docs/gke.md §10).
 
 data "google_project" "this" {}
 

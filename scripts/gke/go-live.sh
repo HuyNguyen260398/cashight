@@ -19,13 +19,13 @@
 #      refresh within 5 minutes would get CACHE); GET the web app; list the
 #      uptime check.
 # It never runs Terraform in terraform/data or terraform/workers,
-# never reads or sets V2_TARGET, and never calls `gh variable`.
-# Rollback: dns_live = false in terraform.tfvars, then scripts/v2-gke/apply.sh.
+# never calls `gh variable`.
+# Rollback: dns_live = false in terraform.tfvars, then scripts/gke/apply.sh.
 #
 #   go-live.sh [--check]
 #
-# Needs the same credentials as scripts/v2-gke/apply.sh, plus `gh` (signed in).
-# Test seams (scripts/__tests__/v2-gke-scripts.test.ts): TFVARS, POLL_SECONDS,
+# Needs the same credentials as scripts/gke/apply.sh, plus `gh` (signed in).
+# Test seams (scripts/__tests__/gke-scripts.test.ts): TFVARS, POLL_SECONDS,
 # AUTHORITATIVE_TIMEOUT_SECONDS, RESOLVER_TIMEOUT_SECONDS.
 set -euo pipefail
 
@@ -92,8 +92,8 @@ health=$(curl -sS --fail --max-time 10 --connect-to "$API_HOST:443:$address:443"
   die "https://$API_HOST/health through $address failed"
 [ "$(jq -r '.status // empty' <<<"$health" 2>/dev/null)" = "ok" ] || die "/health answered '$health', not status ok"
 
-log "Latest v2-gke-release.yaml run on main"
-last_run=$(gh run list --workflow v2-gke-release.yaml --branch main --limit 1 \
+log "Latest gke-release.yaml run on main"
+last_run=$(gh run list --workflow gke-release.yaml --branch main --limit 1 \
   --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
 [ "$last_run" = "completed success" ] || die "the latest release run on main is '$last_run', not 'completed success'"
 
@@ -120,8 +120,8 @@ fi
 
 # ── 2. Plan, and check it ───────────────────────────────────────────────────
 
-plan=$(mktemp -t v2-gke-go-live.XXXXXX)
-plan_json=$(mktemp -t v2-gke-go-live-json.XXXXXX)
+plan=$(mktemp -t gke-go-live.XXXXXX)
+plan_json=$(mktemp -t gke-go-live-json.XXXXXX)
 trap 'rm -f "$plan" "$plan_json"' EXIT
 
 log "Planning $ROOT with dns_live=true"
@@ -208,5 +208,5 @@ cat <<NEXT
   web app      $APP_ORIGIN (CloudFront)
   uptime check $UPTIME_CHECK (no notification channel)
 Next: the browser acceptance (plan Task 11, Step 6).
-Rollback: set dns_live = false in $TFVARS, then bash scripts/v2-gke/apply.sh
+Rollback: set dns_live = false in $TFVARS, then bash scripts/gke/apply.sh
 NEXT

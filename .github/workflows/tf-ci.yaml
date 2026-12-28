@@ -60,7 +60,7 @@ jobs:
 
   # terraform/monitoring/ is the GKE dashboard in Grafana Cloud. CI never
   # applies it: the Grafana token exists only on the workstation
-  # (docs/v2-gke.md section 16). The provider is mocked in the tests.
+  # (docs/gke.md section 16). The provider is mocked in the tests.
   monitoring:
     name: monitoring root - Format, Validate, Test & Lint
     runs-on: ubuntu-latest

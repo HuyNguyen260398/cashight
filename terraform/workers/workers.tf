@@ -1,7 +1,7 @@
 # The GKE stack's parse workers as SQS-triggered Lambdas,
 # pointed at v1's table and statements bucket (shared data, main.tf) and the
 # cashight-gcp uploads and queues of terraform/data. CI deploys the
-# code (scripts/v2-workers/deploy-workers.sh): it publishes a version and moves
+# code (scripts/gke/deploy-workers.sh): it publishes a version and moves
 # the `live` alias, so Terraform ignores the code and the alias version and
 # never fights it.
 #

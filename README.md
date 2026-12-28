@@ -99,7 +99,7 @@ AI summary (off in production)
   → summary text → browser
 ```
 
-The production runbook is [`docs/v2-gke.md`](./docs/v2-gke.md).
+The production runbook is [`docs/gke.md`](./docs/gke.md).
 
 > [!NOTE]
 > v1, the all-AWS serverless version (API Gateway and one Lambda per route), was retired on 2026-12-19. Its Terraform stays in `terraform/legacy/` so it can be recreated: see [`docs/v1-bring-back.md`](./docs/v1-bring-back.md). The pictures in [`docs/diagrams/`](./docs/diagrams/) show v1.
@@ -187,7 +187,7 @@ Visit http://localhost:3000 and drop a TPBank or VIB statement PDF on the upload
 | Browser tests (Playwright)          | `pnpm test:e2e`                      |
 | Run the parser against a local PDF  | `pnpm tsx scripts/test-parser.ts`    |
 
-Provisioning and releasing are covered in [`docs/v2-gke.md`](./docs/v2-gke.md). Do not run `terraform apply` in `terraform/legacy/`: that recreates v1.
+Provisioning and releasing are covered in [`docs/gke.md`](./docs/gke.md). Do not run `terraform apply` in `terraform/legacy/`: that recreates v1.
 
 ### Environment variables
 
@@ -204,7 +204,7 @@ The `NEXT_PUBLIC_*` values are **baked into the static export at build time**, s
 | `NEXT_PUBLIC_ENABLE_AWS_COST_EXPLORER`, `NEXT_PUBLIC_ENABLE_AWS_BILLING_INVOICE`, `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER` | Turn on the cloud cost dashboards |
 | `NEXT_PUBLIC_DEV_AUTH_BYPASS` | Skips Cognito sign-in for `pnpm dev:local`. Inert in production builds |
 
-Backend values are read at runtime. In production the PDF password lives in **SSM Parameter Store** (`/cashight/prod/pdf-password`), the API's settings in [`deploy/cashight/overlays/v2-gke/env.yaml`](./deploy/cashight/overlays/v2-gke/env.yaml), and the workers' in `terraform/workers`. [`docs/container-runtime.md`](./docs/container-runtime.md) lists every variable. The main ones:
+Backend values are read at runtime. In production the PDF password lives in **SSM Parameter Store** (`/cashight/prod/pdf-password`), the API's settings in [`deploy/gke/env.yaml`](./deploy/gke/env.yaml), and the workers' in `terraform/workers`. [`docs/container-runtime.md`](./docs/container-runtime.md) lists every variable. The main ones:
 
 | Variable | Purpose |
 | --- | --- |
@@ -223,7 +223,7 @@ Backend values are read at runtime. In production the PDF password lives in **SS
 | `ci.yaml` | Pull request to `main` | Audit, typecheck, lint, unit tests, Lambda and frontend builds, container image checks, Playwright |
 | `gke-ci.yaml` | Pull request touching manifests, release scripts or workflows | Validate the Kubernetes manifests and release scripts |
 | `tf-ci.yaml` | Pull request touching `terraform/**` | Format, validate, lint |
-| `v2-gke-release.yaml` | Push to `main` touching app or release files, or manual | Production release |
+| `gke-release.yaml` | Push to `main` touching app or release files, or manual | Production release |
 
 `infrastructure-deploy.yaml` (manual) applies `terraform/shared`. `application-deploy.yaml` (manual) belongs to v1.
 
@@ -233,7 +233,7 @@ The release runs in three stages:
 2. Update the worker Lambdas, roll out the API, then run smoke tests. A failure rolls both back.
 3. Build the web app, upload it to S3, invalidate CloudFront and smoke-test it.
 
-GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy keys. To roll back a release that passed its checks, revert the commit through a PR. See [`docs/v2-gke.md`](./docs/v2-gke.md) for the full runbook.
+GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy keys. To roll back a release that passed its checks, revert the commit through a PR. See [`docs/gke.md`](./docs/gke.md) for the full runbook.
 
 ## Project structure
 
@@ -259,7 +259,7 @@ GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy
 │   ├── categorize.ts       # Merchant → category rules
 │   ├── aggregations.ts     # Pure month/quarter/year rollups
 │   └── summary-payload.ts  # Anonymizer for the AI summary
-├── deploy/cashight/        # Kubernetes manifests (overlays/v2-gke)
+├── deploy/cashight/        # Kubernetes manifests (deploy/gke)
 ├── terraform/              # One directory per stack:
 │   ├── v2-gke/             #   cluster, load balancer, web app hosting, DNS
 │   ├── v2-gke-data/        #   upload buckets, queues, billing dataset

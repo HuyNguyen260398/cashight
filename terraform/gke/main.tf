@@ -36,7 +36,7 @@ locals {
   # 2026-12-10): the API reads and writes v1's table and statements bucket, so
   # both apps show the same data. Uploads, parse queues and cost exports stay
   # this stack's own (terraform/data). Both come from terraform/shared.
-  # docs/v2-gke.md §13.
+  # docs/gke.md §13.
   shared_table_name             = data.terraform_remote_state.shared.outputs.table_name
   shared_table_arn              = data.terraform_remote_state.shared.outputs.table_arn
   shared_statements_bucket_name = data.terraform_remote_state.shared.outputs.statements_bucket_name

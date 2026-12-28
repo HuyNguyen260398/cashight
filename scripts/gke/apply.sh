@@ -6,7 +6,7 @@
 #   3. fetch kubectl credentials over the DNS-based control-plane endpoint
 #      (the IP endpoint is disabled).
 # It never runs Terraform in terraform/data (the persistent data plane)
-# or terraform/workers. Idempotent. docs/v2-gke.md, "Apply".
+# or terraform/workers. Idempotent. docs/gke.md, "Apply".
 #
 # Needs: AWS credentials in the environment
 #   (eval "$(aws configure export-credentials --format env)"),
@@ -27,7 +27,7 @@ die() {
 
 [ -f "$ROOT/terraform.tfvars" ] || die "$ROOT/terraform.tfvars is missing; copy terraform.tfvars.example and fill it in"
 
-plan=$(mktemp -t v2-gke-plan.XXXXXX)
+plan=$(mktemp -t gke-plan.XXXXXX)
 trap 'rm -f "$plan"' EXIT
 
 log "Planning $ROOT"
@@ -54,5 +54,5 @@ cat <<NEXT
   web app bucket     $(out frontend_bucket)
   sign-in client     $(out gcp_spa_client_id)
   dns_live           $(out dns_live)
-Prove the cross-cloud identity before deploying: bash scripts/v2-gke/prove-identity.sh
+Prove the cross-cloud identity before deploying: bash scripts/gke/prove-identity.sh
 NEXT

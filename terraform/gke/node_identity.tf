@@ -4,7 +4,7 @@
 #
 # The two grants below are all the nodes need: write logs and metrics, and
 # pull this stack's images. Apply them before the removal, so a node never
-# lacks the right to pull an image (docs/v2-gke.md §9).
+# lacks the right to pull an image (docs/gke.md §9).
 
 locals {
   node_service_account = "serviceAccount:${data.google_project.this.number}-compute@developer.gserviceaccount.com"

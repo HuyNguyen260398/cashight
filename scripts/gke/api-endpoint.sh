@@ -11,7 +11,7 @@
 #
 #   api-endpoint.sh <api-host> [timeout-seconds=600]
 #
-# Test seam (scripts/__tests__/v2-gke-scripts.test.ts): POLL_SECONDS.
+# Test seam (scripts/__tests__/gke-scripts.test.ts): POLL_SECONDS.
 set -euo pipefail
 
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || {

@@ -10,8 +10,6 @@ on:
       - 'terraform/modules/**'
       - 'deploy/**'
       - 'scripts/gke/**'
-      - 'scripts/v2-gke/**'
-      - 'scripts/v2-workers/**'
       - 'scripts/shared/**'
       - '.yamllint.yml'
       - '.github/workflows/**'
@@ -136,4 +134,4 @@ jobs:
           sudo install /tmp/shellcheck-v0.11.0/shellcheck /usr/local/bin/shellcheck
 
       - name: shellcheck
-        run: shellcheck scripts/gke/*.sh scripts/v2-gke/*.sh scripts/v2-workers/*.sh scripts/shared/*.sh
+        run: shellcheck scripts/gke/*.sh scripts/shared/*.sh

@@ -1,5 +1,5 @@
 # Google: Application Default Credentials with quota project `cashight`
-# (docs/v2-gke.md). AWS: credentials from the environment
+# (docs/gke.md). AWS: credentials from the environment
 # (aws configure export-credentials), as for the other roots.
 provider "google" {
   project        = var.project_id

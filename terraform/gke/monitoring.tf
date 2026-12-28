@@ -95,14 +95,14 @@ resource "google_monitoring_alert_policy" "api_down" {
 
   documentation {
     mime_type = "text/markdown"
-    content   = "The API at https://${local.api_hostname}/health is failing from more than one Cloud Monitoring checker region. Runbook: docs/v2-gke.md, sections 8 (logs) and 5 (rollback). Start with `kubectl get pods -n cashight` and the load balancer log (`resource.type=\"http_load_balancer\"`, `jsonPayload.statusDetails`)."
+    content   = "The API at https://${local.api_hostname}/health is failing from more than one Cloud Monitoring checker region. Runbook: docs/gke.md, sections 8 (logs) and 5 (rollback). Start with `kubectl get pods -n cashight` and the load balancer log (`resource.type=\"http_load_balancer\"`, `jsonPayload.statusDetails`)."
   }
 
   notification_channels = [google_monitoring_notification_channel.email[0].id]
 }
 
 
-# Early warnings, on the same email channel as api_down (docs/v2-gke.md §16).
+# Early warnings, on the same email channel as api_down (docs/gke.md §16).
 # They read metrics Google already collects for free. In Google rather than in
 # Grafana, so they still work if Grafana or its key does not. Counts are
 # written "> 2.5" because increase() extrapolates and can return a fraction
@@ -121,7 +121,7 @@ locals {
       condition = "A cashight pod is above 85% of its memory limit for 10 minutes"
       query     = "max by (pod_name) (kubernetes_io:container_memory_limit_utilization{${local.gke_pods},memory_type=\"non-evictable\"}) > 0.85"
       duration  = "600s"
-      first     = "Run `kubectl -n cashight top pods`. The limit is in deploy/cashight/overlays/v2-gke/deployment.yaml; a pod that reaches it is killed and restarted."
+      first     = "Run `kubectl -n cashight top pods`. The limit is in deploy/gke/deployment.yaml; a pod that reaches it is killed and restarted."
     }
     # A count, not a ratio: the uptime probes would dilute a ratio. Google
     # samples this metric, and a small burst reads as 0 or 8 (measured on 4xx,
@@ -159,7 +159,7 @@ resource "google_monitoring_alert_policy" "gke" {
 
   documentation {
     mime_type = "text/markdown"
-    content   = "${each.value.condition}. ${each.value.first} Runbook: docs/v2-gke.md, section 16."
+    content   = "${each.value.condition}. ${each.value.first} Runbook: docs/gke.md, section 16."
   }
 
   notification_channels = [google_monitoring_notification_channel.email[0].id]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Guards deploy/cashight/overlays/v2-gke (the GKE Autopilot API,
+# Guards deploy/gke (the GKE Autopilot API,
 # docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md) before it
 # reaches the cluster:
 #   - schema (kubeconform, with the Gateway API and GKE policy CRD
@@ -25,7 +25,7 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-OVERLAY=${OVERLAY:-deploy/cashight/overlays/v2-gke}
+OVERLAY=${OVERLAY:-deploy/gke}
 
 # datreeio/CRDs-catalog, pinned so a catalog change cannot alter the check.
 CRD_CATALOG_COMMIT=a156431e79b70bc42c4a280a90abc1d5f1045e69
@@ -34,10 +34,10 @@ CRD_SCHEMAS="https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRD_CATAL
 # The main names since the main-domain cutover; v1 is cashight-old.nghuy.link.
 API_HOST=api.cashight.nghuy.link
 APP_ORIGIN=https://cashight.nghuy.link
-RELEASE_WORKFLOW=${RELEASE_WORKFLOW:-.github/workflows/v2-gke-release.yaml}
+RELEASE_WORKFLOW=${RELEASE_WORKFLOW:-.github/workflows/gke-release.yaml}
 # Shared v1 pool clients (not secret). The GKE API accepts its own
 # cashight-gcp-spa client (first; compared with Terraform by
-# scripts/v2-gke/check-overlay.sh) and the smoke client, never v1's spa.
+# scripts/gke/check-overlay.sh) and the smoke client, never v1's spa.
 SMOKE_CLIENT_ID=4qubu4pgbemaq4pi843p3lk1gc
 V1_SPA_CLIENT_ID=hov5lam4116ign4rqasg0fr3v
 

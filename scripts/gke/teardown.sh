@@ -12,8 +12,8 @@
 # rebuild) or terraform/workers, and never touches the shared Google project
 # beyond what terraform/gke created.
 #
-# Needs the same credentials as scripts/v2-gke/apply.sh.
-# Test seams (scripts/__tests__/v2-gke-scripts.test.ts): POLL_SECONDS,
+# Needs the same credentials as scripts/gke/apply.sh.
+# Test seams (scripts/__tests__/gke-scripts.test.ts): POLL_SECONDS,
 # LB_TIMEOUT_SECONDS.
 set -euo pipefail
 

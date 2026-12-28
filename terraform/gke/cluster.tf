@@ -33,7 +33,7 @@ resource "google_container_cluster" "this" {
   # the kube-state, cAdvisor and kubelet packages, which Managed Service
   # for Prometheus bills per sample ingested. With them on, ingestion was
   # about 11.6M samples, or $0.70 a day (~$21/month), on
-  # the first bill (docs/v2-gke.md §10). The uptime check and API-down
+  # the first bill (docs/gke.md §10). The uptime check and API-down
   # alert do not use them. Managed Prometheus itself stays on (Autopilot
   # requires it) and costs nothing with no scrape targets.
   monitoring_config {

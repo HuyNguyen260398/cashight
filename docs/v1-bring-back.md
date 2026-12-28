@@ -1,6 +1,6 @@
 # v1: retire and bring back
 
-v1 is the AWS serverless app in `terraform/legacy/` (API Gateway, 11 Lambdas, CloudFront). When it exists, it is served at `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`. Production is the GKE stack ([`v2-gke.md`](./v2-gke.md)). Plan: [Task 9](./superpowers/plans/2026-12-15-cashight-gke-main-domain.md).
+v1 is the AWS serverless app in `terraform/legacy/` (API Gateway, 11 Lambdas, CloudFront). When it exists, it is served at `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`. Production is the GKE stack ([`gke.md`](./gke.md)). Plan: [Task 9](./superpowers/plans/2026-12-15-cashight-gke-main-domain.md).
 
 **Status:** retired on 2026-12-19. The owner ended the soak early, after a TPBank and a VIB upload worked at `https://cashight.nghuy.link`. The bring-back steps have not been tested end to end.
 
@@ -63,7 +63,7 @@ Needs an admin `gh` login, approval rights on the `infrastructure` and `producti
 
 6. Update **Status** above.
 
-This does not move `cashight.nghuy.link` back to v1. For that, bring v1 back first, then follow the rollback in [`v2-gke.md` §14](./v2-gke.md#14-main-domain-2026-12-17).
+This does not move `cashight.nghuy.link` back to v1. For that, bring v1 back first, then follow the rollback in [`gke.md` §14](./gke.md#14-main-domain-2026-12-17).
 
 ## Retire v1
 
@@ -113,6 +113,6 @@ Only on the owner's explicit go. Infrastructure Deploy has no destroy action, so
      `gh workflow run infrastructure-deploy.yaml --ref main -f root=terraform/shared -f action=plan`.
      Use the workflow: a local plan without the `allowed_email` and Google secrets shows false changes.
 
-5. Record the date in **Status** above, and update the v1 lines in `CLAUDE.md` and `v2-gke.md`.
+5. Record the date in **Status** above, and update the v1 lines in `CLAUDE.md` and `gke.md`.
 
 After retirement, running Infrastructure Deploy with `root=terraform/legacy` and `action=apply` creates v1 again. Keep `terraform/legacy/` and `application-deploy.yaml`: they are what brings it back.

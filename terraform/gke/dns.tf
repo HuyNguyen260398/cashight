@@ -1,7 +1,7 @@
 # Records in nghuy.link. that exist from the first apply: the Certificate
 # Manager DNS authorization and the web app's ACM validation (main_domain.tf).
 # The two hostnames themselves (API A record, web app aliases) exist only
-# with var.dns_live (go-live: scripts/v2-gke/go-live.sh; rollback: false).
+# with var.dns_live (go-live: scripts/gke/go-live.sh; rollback: false).
 
 data "aws_route53_zone" "nghuy_link" {
   name         = "nghuy.link."

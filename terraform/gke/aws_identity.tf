@@ -36,7 +36,7 @@ resource "aws_iam_role" "api" {
   assume_role_policy = data.aws_iam_policy_document.api_assume_role.json
 }
 
-# The same grants as v2 minimal's API role: on v1's table and statements
+# The API's grants: on v1's table and statements
 # bucket (shared data, main.tf) and this stack's own uploads and exports.
 module "api_access" {
   source = "../modules/cashight_api_access"

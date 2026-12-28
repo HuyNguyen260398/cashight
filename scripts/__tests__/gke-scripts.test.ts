@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-// scripts/v2-gke/*.sh with stub CLIs first on PATH. Every stub appends
+// scripts/gke/*.sh with stub CLIs first on PATH. Every stub appends
 // "<tool> <args>" to $CALLS.
 const root = path.resolve(__dirname, '../..');
-const bootstrap = path.join(root, 'scripts/v2-gke/bootstrap-project.sh');
-const apiEndpoint = path.join(root, 'scripts/v2-gke/api-endpoint.sh');
-const teardown = path.join(root, 'scripts/v2-gke/teardown.sh');
-const goLive = path.join(root, 'scripts/v2-gke/go-live.sh');
-const deployWorkers = path.join(root, 'scripts/v2-workers/deploy-workers.sh');
+const bootstrap = path.join(root, 'scripts/gke/bootstrap-project.sh');
+const apiEndpoint = path.join(root, 'scripts/gke/api-endpoint.sh');
+const teardown = path.join(root, 'scripts/gke/teardown.sh');
+const goLive = path.join(root, 'scripts/gke/go-live.sh');
+const deployWorkers = path.join(root, 'scripts/gke/deploy-workers.sh');
 
 let dir: string;
 let calls: string;
@@ -40,7 +40,7 @@ function recorded() {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(path.join(tmpdir(), 'v2-gke-scripts-'));
+  dir = mkdtempSync(path.join(tmpdir(), 'gke-scripts-'));
   mkdirSync(path.join(dir, 'bin'));
   calls = path.join(dir, 'calls.log');
   writeFileSync(calls, '');
@@ -197,7 +197,7 @@ exit 0`,
 
   it('refuses without the literal phrase and makes no calls', () => {
     stubTeardown();
-    for (const args of [[], ['destroy cashight-v2-min'], ['destroy cashight-v2-gke now']]) {
+    for (const args of [[], ['destroy cashight'], ['destroy cashight-v2-gke now']]) {
       const result = run(teardown, args);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain(`"${PHRASE}"`);
@@ -435,11 +435,10 @@ exit 0`,
     expect(log.find((l) => l.startsWith('terraform') && / apply /.test(l))).not.toContain('-var');
     // A later apply.sh keeps the records.
     expect(tfvarsText()).toBe('project_id = "cashight"\ndns_live   = true\n');
-    // Only terraform/gke; no repository variables, no V2_TARGET.
+    // Only terraform/gke; no repository variables.
     expect(log.filter((l) => l.startsWith('terraform')).every((l) => /-chdir=terraform\/gke( |$)/.test(l))).toBe(true);
     expect(log.some((l) => l.startsWith('gh variable'))).toBe(false);
-    expect(log.some((l) => l.includes('V2_TARGET') || /terraform\/(data|workers|shared|monitoring)/.test(l))).toBe(false);
-    expect(readFileSync(goLive, 'utf8')).not.toMatch(/V2_TARGET=|\$V2_TARGET|\$\{V2_TARGET/);
+    expect(log.some((l) => /terraform\/(data|workers|shared|monitoring)/.test(l))).toBe(false);
   });
 
   it('appends dns_live when terraform.tfvars does not set it', () => {
@@ -523,7 +522,7 @@ exit 0`,
   });
 });
 
-describe('v2-workers/deploy-workers.sh', () => {
+describe('deploy-workers.sh', () => {
   const FUNCTIONS = ['cashight-gcp-parser-worker', 'cashight-gcp-invoice-parser-worker', 'cashight-auth-guard'];
 
   function bundles() {

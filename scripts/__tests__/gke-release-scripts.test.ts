@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-// The scripts in scripts/gke that .github/workflows/v2-gke-release.yaml runs.
+// The scripts in scripts/gke that .github/workflows/gke-release.yaml runs.
 // They run with stub CLIs first on PATH; each stub appends "<tool> <args>"
 // to $CALLS so the tests can assert what ran, and in which order.
 const root = path.resolve(__dirname, '../..');
@@ -292,7 +292,7 @@ describe('version-release.sh', { timeout: 30_000 }, () => {
 
   function overlayCopy() {
     const overlay = path.join(dir, 'overlay');
-    spawnSync('cp', ['-R', path.join(root, 'deploy/cashight/overlays/v2-gke'), overlay]);
+    spawnSync('cp', ['-R', path.join(root, 'deploy/gke'), overlay]);
     return overlay;
   }
 

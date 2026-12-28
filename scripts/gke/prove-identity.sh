@@ -10,7 +10,7 @@
 # only if they are missing (before Task 5's Terraform owns them), labelled,
 # and deletes what it created, so Task 5's apply finds nothing in its way.
 #
-# Needs: kubectl pointed at the cluster (scripts/v2-gke/apply.sh does that)
+# Needs: kubectl pointed at the cluster (scripts/gke/apply.sh does that)
 # and AWS credentials for `terraform output` (or set API_ROLE_ARN).
 set -euo pipefail
 

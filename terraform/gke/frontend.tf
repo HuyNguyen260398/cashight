@@ -15,7 +15,7 @@ resource "aws_s3_bucket" "frontend" {
   bucket = "cashight-gcp-frontend-${local.account_id}"
   # Only build assets live here (redeployed from Git). Versioning keeps old
   # objects, so the destroy needs force_destroy; it turns on only when
-  # scripts/v2-gke/teardown.sh lifts deletion protection.
+  # scripts/gke/teardown.sh lifts deletion protection.
   force_destroy = !var.deletion_protection
 }
 

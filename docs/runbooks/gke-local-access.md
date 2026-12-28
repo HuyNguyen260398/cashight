@@ -76,7 +76,7 @@ This adds the context to `~/.kube/config` and **makes it the current one**. The
 file holds no password or token: the auth plugin fetches a short-lived token
 from your `gcloud` sign-in on each use.
 
-`scripts/v2-gke/apply.sh` ends with the same command, so an infrastructure
+`scripts/gke/apply.sh` ends with the same command, so an infrastructure
 apply also switches your current context to production.
 
 **Optional: keep it out of your default kubeconfig.** Useful when you also work
@@ -130,11 +130,11 @@ kubectl -n cashight exec deploy/cashight-api -- /nodejs/bin/node -e 'console.log
   pass `--context gke_cashight_asia-southeast1_cashight-v2-gke` instead of
   relying on the current one.
 - **Do not change the cluster by hand.** The release workflow applies
-  `deploy/cashight/overlays/v2-gke` on every release, and Terraform
+  `deploy/gke` on every release, and Terraform
   (`terraform/gke`) owns the namespace and access rules. Manual edits are
   overwritten or cause drift. Change the files and open a PR.
 - **The exception is a rollback.** Follow
-  [`v2-gke.md` §5](../v2-gke.md#5-rollback).
+  [`gke.md` §5](../gke.md#5-rollback).
 - Do not paste logs, ConfigMaps or `describe` output into public issues or PRs
   without reading them first.
 

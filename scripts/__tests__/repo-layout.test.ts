@@ -17,7 +17,7 @@ function yaml(file: string) {
 }
 
 describe('the release workflow', () => {
-  const file = '.github/workflows/v2-gke-release.yaml';
+  const file = '.github/workflows/gke-release.yaml';
   const paths: string[] = yaml(file).on.push.paths;
   const called = [...new Set(read(file).match(/(?<=(?:bash|node) )scripts\/[\w./-]+/g))];
 
@@ -102,7 +102,7 @@ describe('the retired EKS stacks', () => {
 
   it('are not named by any path in the code or CI', () => {
     const names = RETIRED.map((t) => t.replaceAll('.', '\\.')).join('|');
-    const pattern = new RegExp(`(?<![\\w/-])(?:${names}|terraform/modules/platform_\\w+)(?![\\w-])`, 'g');
+    const pattern = new RegExp(`(?<![\\w-])(?:${names}|terraform/modules/platform_\\w+)(?![\\w-])`, 'g');
     const found = tracked('.github', 'scripts', 'deploy', 'backend', 'terraform')
       .filter((f) => f !== 'scripts/__tests__/repo-layout.test.ts')
       .flatMap((f) => (read(f).match(pattern) ?? []).map((match) => `${f}: ${match}`));
@@ -141,5 +141,24 @@ describe('the Terraform roots', () => {
     const owned = ['data', 'gke', 'monitoring', 'shared', 'workers'].map((f) => `cashight/${f}/terraform.tfstate`);
     const used = tracked('terraform/*.tf').flatMap((f) => read(f).match(/cashight\/[\w-]+\/terraform\.tfstate/g) ?? []);
     expect(used.filter((key) => !owned.includes(key))).toEqual([]);
+  });
+});
+
+// Names of things that exist in Google Cloud or AWS. The next project replaces
+// the cluster and drops them.
+const LIVE = ['cashight-v2-gke', 'cashight-v2-gke-api', 'cashight-v2-gke-api-main', 'cashight-v2-gke-ci'];
+const LIVE_LABELS = ['v2-gke', 'v2-gke-data', 'v2-workers'];
+
+describe('the name v2', () => {
+  it('is left only in live resource names, labels and tags', () => {
+    const found = tracked('terraform', 'scripts', 'deploy', '.github')
+      .filter((f) => !f.startsWith('terraform/legacy/') && f !== 'scripts/__tests__/repo-layout.test.ts')
+      .flatMap((f) => {
+        const text = read(f)
+          .replace(/docs\/superpowers\/[\w./-]+/g, '')
+          .replace(new RegExp(`nvironment\\s*=\\s*"(?:${LIVE_LABELS.join('|')})"`, 'g'), '');
+        return (text.match(/[\w-]*\bv2[-_][\w-]*/gi) ?? []).filter((name) => !LIVE.includes(name)).map((name) => `${f}: ${name}`);
+      });
+    expect([...new Set(found)]).toEqual([]);
   });
 });

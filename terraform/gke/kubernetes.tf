@@ -1,6 +1,6 @@
 # Cluster-scoped and RBAC objects CI cannot create itself: CI's rights are
 # namespace-scoped (spec §4.2). Everything else in `cashight` is applied by
-# the release workflow from deploy/cashight/overlays/v2-gke.
+# the release workflow from deploy/gke.
 
 resource "kubernetes_namespace_v1" "cashight" {
   metadata {

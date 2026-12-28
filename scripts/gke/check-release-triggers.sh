@@ -5,7 +5,7 @@
 # only when someone dispatches Application Deploy.
 #
 # Fails (exit 1, naming the file) when:
-#   (a) v2-gke-release.yaml's push.branches is not exactly [main];
+#   (a) gke-release.yaml's push.branches is not exactly [main];
 #   (b) application-deploy.yaml has a pull_request trigger, or lacks
 #       workflow_dispatch;
 #   (c) any other workflow has a push trigger on main.
@@ -20,7 +20,7 @@ fail() {
   failures=$((failures + 1))
 }
 
-gke=.github/workflows/v2-gke-release.yaml
+gke=.github/workflows/gke-release.yaml
 v1=.github/workflows/application-deploy.yaml
 
 [ "$(yq -o=json -I=0 '.on.push.branches' "$gke")" = '["main"]' ] ||

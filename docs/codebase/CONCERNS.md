@@ -1,6 +1,6 @@
 # Codebase Concerns
 
-Reviewed 2026-12-25 against `main` and the production stack in [`docs/v2-gke.md`](../v2-gke.md).
+Reviewed 2026-12-25 against `main` and the production stack in [`docs/gke.md`](../gke.md).
 
 ## Core Sections (Required)
 
@@ -10,7 +10,7 @@ Reviewed 2026-12-25 against `main` and the production stack in [`docs/v2-gke.md`
 |----------|---------|----------|--------|------------------|
 | Medium | Real-statement parser tests do not run in CI, because the PDFs are private | `describe.skipIf` in `lib/__tests__/tpbank.test.ts`, `parse-dispatch.test.ts`, `backend/__tests__/parser-parity.test.ts` | A parser regression can pass CI and release automatically. `lib/__tests__/tpbank-sections.test.ts` covers the TPBank sections with synthetic text, not a real PDF | Extend the synthetic fixtures, or run the suite locally before merging parser changes |
 | Medium | The PDF stack depends on a DOM polyfill loading before pdfjs, and on a worker file whose version must match | `packages/domain/src/pdf-dom-polyfill.ts`, `scripts/build-lambdas.mjs`, `pdfjs-dist` ignored in `.github/dependabot.yml` | A dependency bump can break every upload | Keep the pin and the CI container PDF check; test an upload after any change |
-| Medium | Production spans two clouds, with statements on AWS and the API on Google | `docs/v2-gke.md` §1, §9 | An outage or trust misconfiguration on either side takes the app down | Accepted; keep the uptime alert and the off-DNS steps current |
+| Medium | Production spans two clouds, with statements on AWS and the API on Google | `docs/gke.md` §1, §9 | An outage or trust misconfiguration on either side takes the app down | Accepted; keep the uptime alert and the off-DNS steps current |
 | Medium | Bringing v1 back is the documented fallback but has never been tested end to end | `docs/v1-bring-back.md` | The fallback may fail when it is needed | Rehearse it once, or stop relying on it |
 
 ### 2) Technical Debt
@@ -41,7 +41,7 @@ Reviewed 2026-12-25 against `main` and the production stack in [`docs/v2-gke.md`
 
 ### 5) Cost
 
-The Google run rate was about $40.77 a month in the 2026-12-15 review (`docs/v2-gke.md` §10). Bills show ₫0 until the welcome credit runs out or expires on 2027-03-02, and no budget alert fires before then. A second cluster on the same billing account would add about $73 a month, because the free-tier credit covers only one.
+The Google run rate was about $40.77 a month in the 2026-12-15 review (`docs/gke.md` §10). Bills show ₫0 until the welcome credit runs out or expires on 2027-03-02, and no budget alert fires before then. A second cluster on the same billing account would add about $73 a month, because the free-tier credit covers only one.
 
 ### 6) Fragile/High-Churn Areas
 
@@ -50,7 +50,7 @@ Most-changed source files in the 90 days to 2026-12-25, excluding tests and lock
 | Area | Why fragile | Safe change strategy |
 |------|-------------|----------------------|
 | `backend/server/start-api.ts`, `http-server.ts` | Startup, draining, auth and routing for every request | Run the container checks in CI; watch the release smoke tests |
-| `.github/workflows/`, `scripts/gke/`, `scripts/v2-gke/` | A merge releases to production | Keep `scripts/gke/check-release-triggers.sh` passing |
+| `.github/workflows/`, `scripts/gke/`, `scripts/gke/` | A merge releases to production | Keep `scripts/gke/check-release-triggers.sh` passing |
 | `terraform/shared/` | Holds the statements data and sign-in used by production | Plan first and use the workflow's `plan_check` guard |
 | AWS SDK packages | Mixed versions break type checking (#216) | Upgrade every `@aws-sdk/*` package together; Dependabot groups them since #246 |
 

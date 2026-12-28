@@ -1,5 +1,5 @@
 # Grafana Cloud reads this project's free Google metrics as this account
-# (docs/v2-gke.md §16). The owner makes its key by hand and pastes it into the
+# (docs/gke.md §16). The owner makes its key by hand and pastes it into the
 # Grafana data source. There is deliberately no google_service_account_key
 # here: Terraform would store the private key in its state.
 resource "google_service_account" "grafana_reader" {

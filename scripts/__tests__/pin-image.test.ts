@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // Runs scripts/gke/pin-image.sh against a temp copy of the GKE overlay.
 const script = path.resolve(__dirname, '../gke/pin-image.sh');
-const overlay = path.resolve(__dirname, '../../deploy/cashight/overlays/v2-gke');
+const overlay = path.resolve(__dirname, '../../deploy/gke');
 const repo = 'asia-southeast1-docker.pkg.dev/cashight/cashight/cashight-backend';
 const digest = `sha256:${'ab12'.repeat(16)}`;
 const sha = 'c0ffee0123456789c0ffee0123456789c0ffee01';

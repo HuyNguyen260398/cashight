@@ -1,4 +1,4 @@
-# The GKE dashboard in Grafana Cloud (docs/v2-gke.md §16). It reads Google
+# The GKE dashboard in Grafana Cloud (docs/gke.md §16). It reads Google
 # Cloud Monitoring through a data source the owner creates by hand, named
 # "Google Cloud Monitoring", so no Google key passes through Terraform.
 resource "grafana_folder" "gke" {

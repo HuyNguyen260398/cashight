@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bootstraps the Google Cloud project that v2-on-GKE lives in:
+# Bootstraps the Google Cloud project that the GKE stack lives in:
 #   1. create <project-id> if it does not exist (kept for re-use elsewhere);
 #   2. link <billing-account> only if billing is not already enabled;
 #   3. enable cloudresourcemanager and serviceusage, the two APIs the Google
@@ -8,7 +8,7 @@
 # Idempotent: re-running changes nothing once the project is set up. Prints no
 # secrets. Usage: bootstrap-project.sh <project-id> <billing-account>
 #
-# Test seams (scripts/__tests__/v2-gke-scripts.test.ts): gcloud on PATH.
+# Test seams (scripts/__tests__/gke-scripts.test.ts): gcloud on PATH.
 set -euo pipefail
 
 log() { echo "==> $*"; }

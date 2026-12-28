@@ -1,4 +1,4 @@
-name: v2 GKE Release
+name: GKE Release
 
 # Releases the GKE stack (cashight.nghuy.link, api.cashight.nghuy.link;
 # docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md) from main: since
@@ -9,18 +9,14 @@ name: v2 GKE Release
 #   image  - builds the amd64 backend image into Artifact Registry and
 #            resolves its digest.
 #   deploy - deploys both cashight-gcp worker Lambdas and the shared auth guard
-#            (the Cognito pool's trigger, terraform/shared), applies the v2-gke
-#            overlay pinned to the digest, then gates on rollout status, the
+#            (the Cognito pool's trigger, terraform/shared), applies
+#            deploy/gke pinned to the digest, then gates on rollout status, the
 #            /health revision and the smoke suite's API checks. On any failure
 #            it rolls the Deployment and the Lambda aliases back and fails.
 #   spa    - builds the SPA with AI summaries off and deploys it, only after
 #            the API checks pass, then runs the smoke suite's web app checks.
 #            Harmless before go-live: nothing resolves to the distribution
 #            until DNS does.
-#
-# Independent of the v2 platform and v2 minimal: no target switch reads or
-# selects this workflow, and it touches none of their resources. Every run
-# releases.
 #
 # Keyless: Google through workload identity (the provider accepts only this
 # repository's main branch) and AWS through the cashight-gke-github-ci role
@@ -48,15 +44,13 @@ on:
       - 'scripts/smoke-serverless.mjs'
       - 'scripts/verify-static-export.mjs'
       - 'scripts/gke/**'
-      - 'scripts/v2-gke/**'
-      - 'scripts/v2-workers/**'
-      - 'deploy/cashight/overlays/v2-gke/**'
-      - '.github/workflows/v2-gke-release.yaml'
+      - 'deploy/gke/**'
+      - '.github/workflows/gke-release.yaml'
   workflow_dispatch:
 
 # One release at a time; a rollback must not race the next deploy.
 concurrency:
-  group: v2-gke-release
+  group: gke-release
   cancel-in-progress: false
 
 permissions:
@@ -66,7 +60,7 @@ env:
   AWS_REGION: ap-southeast-1
   API_URL: https://api.cashight.nghuy.link
   APP_URL: https://cashight.nghuy.link
-  OVERLAY: deploy/cashight/overlays/v2-gke
+  OVERLAY: deploy/gke
 
 jobs:
   image:
@@ -199,7 +193,7 @@ jobs:
           bash scripts/gke/record-revision.sh "${RUNNER_TEMP}/rollback-state"
 
       - name: Deploy the worker Lambdas
-        run: bash scripts/v2-workers/deploy-workers.sh dist/lambdas "${RUNNER_TEMP}/rollback-state"
+        run: bash scripts/gke/deploy-workers.sh dist/lambdas "${RUNNER_TEMP}/rollback-state"
 
       # version-release.sh stamps the app-version annotation (every commit
       # makes a new ReplicaSet, so even a config-only release rolls a pod with
@@ -224,7 +218,7 @@ jobs:
         id: endpoint
         run: |
           set -euo pipefail
-          connect_to=$(bash scripts/v2-gke/api-endpoint.sh "${API_URL#https://}")
+          connect_to=$(bash scripts/gke/api-endpoint.sh "${API_URL#https://}")
           echo "connect_to=${connect_to}" >> "${GITHUB_OUTPUT}"
           if [ -n "${connect_to}" ]; then
             echo "::notice::${API_URL#https://} does not resolve to the Gateway yet; checked through ${connect_to}."

@@ -233,7 +233,7 @@ run "web_bucket_kept_while_protected" {
   }
 }
 
-# scripts/v2-gke/teardown.sh lifts deletion protection before destroying.
+# scripts/gke/teardown.sh lifts deletion protection before destroying.
 run "teardown_lifts_protection" {
   command = plan
 
@@ -1215,7 +1215,7 @@ run "api_down_alert" {
   }
 }
 
-# ── Grafana reader and GKE alerts (docs/v2-gke.md §16) ───────────────────────
+# ── Grafana reader and GKE alerts (docs/gke.md §16) ───────────────────────
 
 run "grafana_reader_is_read_only" {
   command = plan

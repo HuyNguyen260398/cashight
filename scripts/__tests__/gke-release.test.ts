@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-// .github/workflows/v2-gke-release.yaml, which releases the GKE stack
+// .github/workflows/gke-release.yaml, which releases the GKE stack
 // (cashight.nghuy.link) from main, and the shared
 // rollback script it relies on.
 const root = path.resolve(__dirname, '../..');
-const workflowFile = path.join(root, '.github/workflows/v2-gke-release.yaml');
+const workflowFile = path.join(root, '.github/workflows/gke-release.yaml');
 const rollback = path.join(root, 'scripts/gke/rollback.sh');
 
 interface Step {
@@ -47,7 +47,7 @@ const text = () => readFileSync(workflowFile, 'utf8');
 const stepIndex = (steps: Step[], fragment: string) =>
   steps.findIndex((s) => (s.run ?? '').includes(fragment) || (s.uses ?? '').includes(fragment));
 
-describe('v2-gke-release workflow', () => {
+describe('gke-release workflow', () => {
   it('runs on pushes to main and on dispatch, nothing else', () => {
     const { on } = workflow();
     expect(Object.keys(on).sort()).toEqual(['push', 'workflow_dispatch']);
@@ -59,20 +59,18 @@ describe('v2-gke-release workflow', () => {
         'packages/**',
         'app/**',
         'Dockerfile',
-        'deploy/cashight/overlays/v2-gke/**',
-        'scripts/v2-gke/**',
-        'scripts/v2-workers/**',
+        'deploy/gke/**',
         'scripts/gke/**',
-        '.github/workflows/v2-gke-release.yaml',
+        '.github/workflows/gke-release.yaml',
       ]),
     );
   });
 
   it('runs one release at a time without cancelling one in progress', () => {
-    expect(workflow().concurrency).toEqual({ group: 'v2-gke-release', 'cancel-in-progress': false });
+    expect(workflow().concurrency).toEqual({ group: 'gke-release', 'cancel-in-progress': false });
   });
 
-  it('has no job gated on a repository variable, no environment, and never reads V2_TARGET', () => {
+  it('has no job gated on a repository variable and no environment', () => {
     const { jobs } = workflow();
     expect(Object.keys(jobs).sort()).toEqual(['deploy', 'image', 'spa']);
     for (const [name, job] of Object.entries(jobs)) {
@@ -80,7 +78,6 @@ describe('v2-gke-release workflow', () => {
       // `environment:` changes the OIDC subject and breaks the AWS role trust.
       expect(job.environment, name).toBeUndefined();
     }
-    expect(text()).not.toContain('V2_TARGET');
   });
 
   it('asks only for an OIDC token and read access', () => {
@@ -91,18 +88,18 @@ describe('v2-gke-release workflow', () => {
     }
   });
 
-  it('targets only the GKE stack: no v2 hostname, resource, or v2/minimal variable', () => {
+  it('targets only the GKE stack: no retired hostname, resource or variable', () => {
     const body = text();
     expect(body).not.toContain('cashight-v2.nghuy.link');
     const v2Names = body.match(/cashight-v2[-a-z0-9.]*/g) ?? [];
     expect(v2Names.filter((n) => !n.startsWith('cashight-v2-gke'))).toEqual([]);
-    for (const variable of ['V2_FRONTEND_BUCKET', 'V2_CLOUDFRONT_DISTRIBUTION_ID', 'V2_CI_ROLE_ARN', 'V2_ECR_REPOSITORY_URL', 'COGNITO_SPA_CLIENT_ID }}']) {
-      expect(body, variable).not.toContain(`vars.${variable}`);
-    }
+    // v1's sign-in client does not allow these origins.
+    expect(body).not.toContain('vars.COGNITO_SPA_CLIENT_ID');
+    expect(body).not.toMatch(/vars\.V2/);
     expect(workflow().env).toMatchObject({
       API_URL: 'https://api.cashight.nghuy.link',
       APP_URL: 'https://cashight.nghuy.link',
-      OVERLAY: 'deploy/cashight/overlays/v2-gke',
+      OVERLAY: 'deploy/gke',
     });
   });
 
@@ -165,11 +162,11 @@ describe('v2-gke-release workflow', () => {
     const order = [
       'google-github-actions/get-gke-credentials@',
       'record-revision.sh',
-      'scripts/v2-workers/deploy-workers.sh',
+      'scripts/gke/deploy-workers.sh',
       'pin-image.sh',
       'kubectl apply -k',
       'kubectl rollout status deployment/cashight-api -n cashight --timeout=5m',
-      'scripts/v2-gke/api-endpoint.sh',
+      'scripts/gke/api-endpoint.sh',
       'wait-revision.sh',
       'mint-smoke-token.sh',
       'smoke-serverless.mjs',
@@ -188,7 +185,7 @@ describe('v2-gke-release workflow', () => {
 
   it('checks /health and smoke through the Gateway address until DNS points at it', () => {
     const steps = workflow().jobs.deploy.steps;
-    const endpoint = steps[stepIndex(steps, 'scripts/v2-gke/api-endpoint.sh')];
+    const endpoint = steps[stepIndex(steps, 'scripts/gke/api-endpoint.sh')];
     const output = `steps.${endpoint.id}.outputs.connect_to`;
     expect(steps[stepIndex(steps, 'wait-revision.sh')].env?.CONNECT_TO).toContain(output);
     const smoke = steps[stepIndex(steps, 'smoke-serverless.mjs')];
@@ -263,7 +260,7 @@ describe('rollback.sh (cashight-gcp workers)', () => {
   let calls: string;
 
   beforeEach(() => {
-    dir = mkdtempSync(path.join(tmpdir(), 'v2-gke-release-'));
+    dir = mkdtempSync(path.join(tmpdir(), 'gke-release-'));
     mkdirSync(path.join(dir, 'bin'));
     calls = path.join(dir, 'calls.log');
     writeFileSync(calls, '');
@@ -298,7 +295,7 @@ describe('rollback.sh (cashight-gcp workers)', () => {
 
   it('also restores the shared auth guard, and no other function', () => {
     const state = path.join(dir, 'state');
-    writeFileSync(state, 'deployment=4\ncashight-auth-guard=7\ncashight-statements-api=9\ncashight-v2-parser-worker=3\n');
+    writeFileSync(state, 'deployment=4\ncashight-auth-guard=7\ncashight-statements-api=9\ncashight-old-parser-worker=3\n');
     const result = spawnSync('bash', [rollback, state], {
       cwd: root,
       encoding: 'utf8',
@@ -308,6 +305,6 @@ describe('rollback.sh (cashight-gcp workers)', () => {
     const log = readFileSync(calls, 'utf8');
     expect(log).toContain('update-alias --function-name cashight-auth-guard --name live --function-version 7');
     expect(log).not.toContain('cashight-statements-api');
-    expect(log).not.toContain('cashight-v2-parser-worker');
+    expect(log).not.toContain('cashight-old-parser-worker');
   });
 });

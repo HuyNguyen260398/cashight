@@ -27,7 +27,7 @@ variable "release_channel" {
 }
 
 variable "deletion_protection" {
-  description = "Cluster deletion protection. scripts/v2-gke/teardown.sh sets it to false before destroying."
+  description = "Cluster deletion protection. scripts/gke/teardown.sh sets it to false before destroying."
   type        = bool
   default     = true
 }

@@ -33,7 +33,7 @@ locals {
   # Statements and AWS invoices are shared with v1 (owner's choice,
   # 2026-12-10), as in terraform/gke/main.tf: the workers write parsed
   # results to v1's table and statements bucket. Uploads and queues stay this
-  # stack's own. docs/v2-gke.md §13.
+  # stack's own. docs/gke.md §13.
   shared_table_name             = data.terraform_remote_state.shared.outputs.table_name
   shared_table_arn              = data.terraform_remote_state.shared.outputs.table_arn
   shared_statements_bucket_name = data.terraform_remote_state.shared.outputs.statements_bucket_name
