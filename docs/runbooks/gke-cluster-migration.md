@@ -224,3 +224,7 @@ If `<new>` caused a failure: switch back, fix it, and start the 7 days again.
 | Certificate test (plan, Task 1) | 2026-12-28 13:25 | 40 min | Passed: two certificates shared one approval | One was `ACTIVE` after 5 minutes, the other after 40 |
 | New release account (plan, Task 9) | 2026-12-28 14:27 | 8 min | 6 added, 2 changed; a release passed with it | None |
 | Build | 2026-12-28 15:55 | 8 min | 19 added; certificate `ACTIVE` by the end; second plan clean; `prove-identity.sh` passed | Built before the planned date, with the owner's yes |
+| First release to both clusters (PR 286) | 2026-12-28 16:18 | 14 min | Passed on both, the live one first | Both new pods landed on one node: a zone had no spare capacity |
+| Pods required on two nodes (PR 287) | 2026-12-28 16:58 | 14 min | Passed; on each cluster two pods on two nodes in two zones | None |
+| Switch | 2026-12-28 20:54 | 2 min | Smoke tests 16 of 16; sign-in and a statement upload worked | None |
+| Soak | 2026-12-28 20:56 | Ended the same day | No failed uptime probe and no 5xx seen until then | The owner chose to delete the old cluster without the 7 days |
