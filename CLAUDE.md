@@ -21,7 +21,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 4. Persists statements to S3 keyed by `statements/{cardLast4}/{year}/{year}-{mm}.json`.
 5. Aggregates across statements for month / quarter / year views, with the period in the URL (`?period=quarter&year=2026&quarter=2`).
 6. Gates all access behind single-user authentication (Auth.js v5: Google + AWS Cognito, one allowlisted email), with an AWS-console-style UI built on the Cloudscape Design System (light/dark modes).
-7. Runs in production on GKE (v2): the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/gke.md`](./docs/gke.md)). Every merge to `main` releases it. v1 (the serverless app in `terraform/legacy/`) was retired on 2026-12-19; its code stays so it can be recreated (bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
+7. Runs in production on GKE: the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/gke.md`](./docs/gke.md)). Every merge to `main` releases it. v1 (the serverless app in `terraform/legacy/`) was retired on 2026-12-19; its code stays so it can be recreated (bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
 
 ## Commands
 

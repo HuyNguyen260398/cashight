@@ -1,8 +1,19 @@
-# v2 on GKE
+# Production on GKE
 
-**v2 on GKE is Cashight's production stack.** It runs Cashight's v2 architecture **all the time** with the API on a GKE Autopilot cluster in Google Cloud and everything else on AWS. The web app is `https://cashight.nghuy.link` (AWS CloudFront); the API is `https://api.cashight.nghuy.link` (cluster `cashight-v2-gke`, project `cashight`, Singapore `asia-southeast1`). It has its own workers, sign-in client, release, uploads, queues and exports. It went live on 2026-12-06. Since 2026-12-10 it **shares v1's statements and AWS invoices**: the API and workers read and write v1's table `cashight` and bucket `cashight-statements`, so both apps show the same data and an upload on either appears on both (§13).
+**This is Cashight's production stack.** The API runs on a GKE Autopilot cluster in Google Cloud, and everything else runs on AWS. The web app is `https://cashight.nghuy.link` (AWS CloudFront); the API is `https://api.cashight.nghuy.link` (cluster `cashight-v2-gke`, project `cashight`, Singapore `asia-southeast1`). It has its own workers, sign-in client, release, uploads, queues and exports. It went live on 2026-12-06. Since 2026-12-10 it **shares v1's statements and AWS invoices**: the API and workers read and write v1's table `cashight` and bucket `cashight-statements`, so both apps show the same data and an upload on either appears on both (§13).
 
 **Since 2026-12-17 it serves the main names** (`cashight.nghuy.link`, `api.cashight.nghuy.link`); until then it was `cashight-gcp.nghuy.link`, which no longer exists. v1 (the serverless app in `terraform/legacy/`) moved to `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`, and was retired on 2026-12-19 ([`v1-bring-back.md`](./v1-bring-back.md)).
+
+**Names that still say `v2`.** Folders, scripts and state keys were renamed on 2026-12-28. Live resources kept their names:
+
+| Live name | What it is |
+|---|---|
+| `cashight-v2-gke` | Cluster, network, certificate map, Google budget |
+| `cashight-v2-gke-api`, `cashight-v2-gke-api-main` | Static IP and TLS policy, API certificate, AWS role of the API |
+| `cashight-v2-gke-ci` | Google service account of the release |
+| `v2-gke`, `v2-gke-data`, `v2-workers` | `environment` labels and tags |
+
+A later project replaces the cluster with `cashight-gke` and drops these names.
 
 **Earlier stacks.** The EKS stacks (v2 and v2 minimal) were test environments, deleted on 2026-12-26. Their code and guides are in Git under the tag `archive/eks`: `git show archive/eks:docs/platform.md`.
 
@@ -52,9 +63,9 @@ uploads bucket ─(S3→SQS)─► cashight-gcp-parse ─► Lambda cashight-gcp
 
 1. **Google project.** `bash scripts/gke/bootstrap-project.sh cashight <billing-account>` creates the project if needed, links billing if it is not enabled, and enables the two APIs Terraform needs first. Idempotent. Then set up Application Default Credentials with quota project `cashight` (above).
 2. **Data plane.** Check the names are free (`aws dynamodb describe-table --table-name cashight-gcp` → `ResourceNotFoundException`, and the same for the queues and buckets), then `terraform -chdir=terraform/data init` and `apply`.
-3. **Authorization seed.** Not needed since 2026-12-10: the API reads the authorization records from v1's shared table, where v1's auth-guard writes them. (Before, `scripts/v2/seed-authz.ts --source cashight --target cashight-gcp` copied them.)
+3. **Authorization seed.** Not needed since 2026-12-10: the API reads the authorization records from v1's shared table, where v1's auth-guard writes them. (Before, a script, now only under the tag `archive/eks`, copied them.)
 4. **Local variables.** Create `terraform/gke/terraform.tfvars` (gitignored) from `terraform.tfvars.example`: `project_id`, `dns_live = false` until go-live, `alert_email` for the API-down alert (§9), and for the budget `enable_budget` and `billing_account` (§11).
-5. **Repository variables** for the release, from `terraform -chdir=terraform/gke output`: `GKE_WIF_PROVIDER` (`wif_provider_name`), `GKE_CI_SERVICE_ACCOUNT`, `GKE_ARTIFACT_REPOSITORY`, `GKE_AWS_CI_ROLE_ARN`, `GKE_FRONTEND_BUCKET`, `GKE_CLOUDFRONT_DISTRIBUTION_ID`, `GKE_CLOUDFRONT_DOMAIN` and `GKE_COGNITO_SPA_CLIENT_ID`. The shared ones (`COGNITO_AUTHORITY`, `COGNITO_USER_POOL_ID`, `COGNITO_SMOKE_CLIENT_ID`, `COGNITO_HOSTED_UI_DOMAIN`, the two `NEXT_PUBLIC_ENABLE_AWS_*` flags) already exist for v1 and v2. The release also reads the `cashight-smoke` client's secret from the SSM parameter `/cashight/prod/smoke-client-secret`, set out of band: Cognito does not return a secret that was rotated in place, so save it there when rotating, and keep it out of Terraform.
+5. **Repository variables** for the release, from `terraform -chdir=terraform/gke output`: `GKE_WIF_PROVIDER` (`wif_provider_name`), `GKE_CI_SERVICE_ACCOUNT`, `GKE_ARTIFACT_REPOSITORY`, `GKE_AWS_CI_ROLE_ARN`, `GKE_FRONTEND_BUCKET`, `GKE_CLOUDFRONT_DISTRIBUTION_ID`, `GKE_CLOUDFRONT_DOMAIN` and `GKE_COGNITO_SPA_CLIENT_ID`. The shared ones (`COGNITO_AUTHORITY`, `COGNITO_USER_POOL_ID`, `COGNITO_SMOKE_CLIENT_ID`, `COGNITO_HOSTED_UI_DOMAIN`, the two `NEXT_PUBLIC_ENABLE_AWS_*` flags) already exist. The release also reads the `cashight-smoke` client's secret from the SSM parameter `/cashight/prod/smoke-client-secret`, set out of band: Cognito does not return a secret that was rotated in place, so save it there when rotating, and keep it out of Terraform.
 
 ## 3. Apply
 
@@ -171,7 +182,7 @@ Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-
 
 **Free-tier credit.** The $74.40/month credit covers the management fee of exactly one zonal or Autopilot cluster per billing account. If any other cluster runs on the same billing account, the cluster fee for `cashight-v2-gke` is billed in full (+$73/month). Confirm in Billing, Reports that the credit is applied to `cashight-v2-gke` before relying on the $0 line. Confirmed 2026-12-15: with only promotional credits switched off, the "Autopilot Kubernetes Clusters" SKU nets to ₫0.
 
-**Prometheus metrics (found 2026-12-11).** The Dec 1–10 Billing Report showed Cloud Monitoring at ₫97,383 (≈ $3.77), almost all of it "Prometheus Samples Ingested". The source is GKE Autopilot's default monitoring packages, which Managed Service for Prometheus bills per sample. The run rate was about $0.70 a day (≈ $21/month), which is about 40 % of the $55 budget. `terraform/gke/cluster.tf` now sets `monitoring_config` to `SYSTEM_COMPONENTS` only and turns off the Dataplane V2 observability metrics. The trade-off is that the paid kube-state, kubelet and cAdvisor packages are gone. The free `kubernetes.io/*` system metrics (pod CPU, memory, restarts and network, and node usage) are still collected, and the Grafana dashboard reads them ([§16](#16-monitoring)). Neither the uptime check nor the API-down alert depends on them. The same report also showed Network Intelligence Center resource-hour SKUs at ₫59,701 (≈ $2.30) for Dec 1–10; the run-rate review (2026-12-15) found them, and the Private Service Connect endpoint, fully offset by non-promotional credits, so they cost nothing.
+**Prometheus metrics (found 2026-12-11).** The Dec 1–10 Billing Report showed Cloud Monitoring at ₫97,383 (≈ $3.77), almost all of it "Prometheus Samples Ingested". The source is GKE Autopilot's default monitoring packages, which Managed Service for Prometheus bills per sample. The run rate was about $0.70 a day (≈ $21/month), which is about 40 % of the $55 budget. `terraform/gke/cluster.tf` now sets `monitoring_config` to `SYSTEM_COMPONENTS` only. (Autopilot keeps the Dataplane V2 observability metrics on whatever is set. They are not billed, so the setting says `true` since 2026-12-28.) The trade-off is that the paid kube-state, kubelet and cAdvisor packages are gone. The free `kubernetes.io/*` system metrics (pod CPU, memory, restarts and network, and node usage) are still collected, and the Grafana dashboard reads them ([§16](#16-monitoring)). Neither the uptime check nor the API-down alert depends on them. The same report also showed Network Intelligence Center resource-hour SKUs at ₫59,701 (≈ $2.30) for Dec 1–10; the run-rate review (2026-12-15) found them, and the Private Service Connect endpoint, fully offset by non-promotional credits, so they cost nothing.
 
 **Run-rate review (2026-12-15).** Billing Reports for project `cashight`, Dec 12–14 (the first full days after the Prometheus trim), grouped by SKU, with promotional credits (the welcome credit) switched off so the figures are what is paid once that credit is gone. Billing data lagged by a few hours (about 70 of 72 hours present), so each line is projected per hour x 730 h. The Google run rate is **≈ $40.77/month**, under the $45 stop line: **two API replicas stay**. Both formerly unverified IP lines are 0 (neither SKU appears on the bill). The uptime check is not billed (25,918 checks, ₫0). Gross of every credit the stack would cost about $132/month; the free-tier credits on the cluster fee, the Private Service Connect endpoint and Network Intelligence Center make up the difference, so a second cluster on the billing account would add the $73 cluster fee back. AWS (Cost Explorer, tag `Environment` = `v2-gke`, `v2-gke-data` or `v2-workers`, same days) is about $0.0001 for the three days.
 
@@ -283,7 +294,7 @@ In Billing Reports, select December 7–13 inclusive by usage date, all projects
 
 ### Rollback
 
-Set the GitHub repository variable `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER` to `false`, then dispatch [v2 GKE Release](../.github/workflows/gke-release.yaml) on `main`. Wait for the frontend job to finish because the flag is compiled into the web app. Sign in with native Cognito, reload the GCP route and confirm it reports the feature is disabled. Verify the AWS dashboard still loads. This hides the dashboard only. The API authorization checks, billing export and stored data remain in place.
+Set the GitHub repository variable `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER` to `false`, then dispatch [GKE Release](../.github/workflows/gke-release.yaml) on `main`. Wait for the frontend job to finish because the flag is compiled into the web app. Sign in with native Cognito, reload the GCP route and confirm it reports the feature is disabled. Verify the AWS dashboard still loads. This hides the dashboard only. The API authorization checks, billing export and stored data remain in place.
 
 ## 16. Monitoring
 
@@ -301,7 +312,7 @@ Request and latency figures cover everything the load balancer answers: the API,
 
 After the PR is merged, with both clouds' credentials (top of this guide):
 
-1. Preview the Google side: `terraform -chdir=terraform/gke plan`. Expect five creates: the service account, its role and three alert policies. An in-place cluster change on `enable_metrics` may also appear, because Autopilot keeps that setting on; the monitoring update of 2026-12-11 took over 10 minutes and restarted both API pods, with `/health` answering throughout. Stop on anything else. Then run `bash scripts/gke/apply.sh`, which plans again and applies **without asking**.
+1. Preview the Google side: `terraform -chdir=terraform/gke plan`. Expect five creates: the service account, its role and three alert policies. Stop on anything else, above all a change to the cluster: the monitoring update of 2026-12-11 took over 10 minutes and restarted both API pods, with `/health` answering throughout. Then run `bash scripts/gke/apply.sh`, which plans again and applies **without asking**.
 2. Open the Grafana Cloud stack, or create a free one in Singapore. Under *Administration → Users and access → Service accounts*, create an account with role Admin and a token. Copy `terraform/monitoring/terraform.tfvars.example` to `terraform.tfvars` (gitignored) and fill in the URL and token.
 3. Create the Google key:
 
@@ -324,7 +335,7 @@ After the PR is merged, with both clouds' credentials (top of this guide):
 6. Test one email. In the Google Cloud console, open *Monitoring → Alerting*, edit the policy `cashight-gcp-memory-high` and select its condition:
    - Change the end of the query from `> 0.85` to `> 0.05`.
    - Click **Next**. **Retest window** is on this page, after the query; set it to the shortest option. Leave **Evaluation interval** at 1 minute, then save.
-   - When the email arrives, set the query back to `> 0.85` and **Retest window** back to **10 min** by hand. `apply.sh` would restore them too, but it also retries the `enable_metrics` cluster change (step 1).
+   - When the email arrives, set the query back to `> 0.85` and **Retest window** back to **10 min** by hand, or run `bash scripts/gke/apply.sh`.
    - Check that `terraform -chdir=terraform/gke plan` no longer lists the alert policy.
 
 Done on 2026-12-26: all ten panels showed data, a second plan of the dashboard root showed no changes, and the test email arrived. The policy was restored and checked against the plan.

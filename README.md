@@ -259,17 +259,17 @@ GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy
 │   ├── categorize.ts       # Merchant → category rules
 │   ├── aggregations.ts     # Pure month/quarter/year rollups
 │   └── summary-payload.ts  # Anonymizer for the AI summary
-├── deploy/cashight/        # Kubernetes manifests (deploy/gke)
+├── deploy/gke/             # Kubernetes manifests
 ├── terraform/              # One directory per stack:
-│   ├── v2-gke/             #   cluster, load balancer, web app hosting, DNS
-│   ├── v2-gke-data/        #   upload buckets, queues, billing dataset
-│   ├── v2-workers/         #   parser Lambdas
+│   ├── gke/                #   cluster, load balancer, web app hosting, DNS
+│   ├── data/               #   upload buckets, queues, billing dataset
+│   ├── workers/            #   parser Lambdas
+│   ├── monitoring/         #   Grafana dashboard
 │   ├── shared/             #   statements data, Cognito, secrets, AWS budget
 │   └── legacy/             #   v1 (retired)
 ├── scripts/
 │   ├── local/              # Offline dev stack (fake S3 + DynamoDB)
-│   ├── gke/                # Release steps and manifest checks
-│   └── v2-gke/             # Production apply, go-live and teardown
+│   └── gke/                # Production release, checks, apply, go-live and teardown
 └── docs/                   # codebase/, plans/, runbooks/, deployment guides
 ```
 

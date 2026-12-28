@@ -16,7 +16,7 @@ Reviewed 2026-12-25.
 | `backend/server/` | Container HTTP server, token checks, worker loop, GCP cost API, `entrypoints/` |
 | `backend/shared/` | Cloud clients, records, storage keys, caching, logging |
 | `lib/` | Thin re-exports of the domain package, UI helpers, and unused code from the first version ([`CONCERNS.md`](./CONCERNS.md)) |
-| `deploy/cashight/` | Kubernetes manifests; production is `deploy/gke` |
+| `deploy/gke/` | Kubernetes manifests |
 | `terraform/` | One root per stack, listed below |
 | `scripts/` | Builds, release and smoke scripts, migrations; `local/` is the offline stack |
 | `tests/e2e/` | Playwright specs |
