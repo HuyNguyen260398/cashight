@@ -275,11 +275,17 @@ describe('go-live.sh', () => {
     'aws_route53_record.app["A"]',
     'aws_route53_record.app["AAAA"]',
     'google_monitoring_uptime_check_config.api[0]',
+    'google_monitoring_notification_channel.email[0]',
+    'google_monitoring_alert_policy.api_down[0]',
+    'google_monitoring_alert_policy.gke["pod-restarting"]',
+    'google_monitoring_alert_policy.gke["memory-high"]',
+    'google_monitoring_alert_policy.gke["api-5xx"]',
   ];
   let tfvars: string;
 
   type Setup = {
     dnsLive?: string;
+    liveCluster?: string;
     certState?: string;
     health?: string | null;
     lastRun?: string;
@@ -296,6 +302,7 @@ describe('go-live.sh', () => {
 
   function setup({
     dnsLive = 'false',
+    liveCluster = 'cashight-v2-gke',
     certState = 'ACTIVE',
     health = '{"status":"ok","revision":"55cb7444"}',
     lastRun = 'completed success',
@@ -333,7 +340,7 @@ describe('go-live.sh', () => {
       `case "$*" in
   *"output -raw dns_live"*) echo -n "${dnsLive}" ;;
   *"output -raw project_id"*) echo -n cashight ;;
-  *"output -raw static_ip_address"*) echo -n ${STATIC_IP} ;;
+  *"output -raw live_cluster"*) echo -n ${liveCluster} ;;
   *"output -raw frontend_bucket"*) echo -n cashight-gcp-frontend-111122223333 ;;
   *"output -raw cognito_user_pool_id"*) echo -n ap-southeast-1_TEST ;;
   *"output -raw gcp_spa_client_id"*) echo -n gcpclient ;;
@@ -345,6 +352,7 @@ exit 0`,
       'gcloud',
       `case "$*" in
   *"certificate-manager certificates describe"*) echo "${certState}" ;;
+  *"compute addresses describe ${liveCluster}-api --global"*) echo ${STATIC_IP} ;;
   *"monitoring uptime list-configs"*) ${uptimeListed ? 'echo cashight-gcp-api-health' : 'true'} ;;
 esac
 exit 0`,
@@ -439,6 +447,13 @@ exit 0`,
     expect(log.filter((l) => l.startsWith('terraform')).every((l) => /-chdir=terraform\/gke( |$)/.test(l))).toBe(true);
     expect(log.some((l) => l.startsWith('gh variable'))).toBe(false);
     expect(log.some((l) => /terraform\/(data|workers|shared|monitoring)/.test(l))).toBe(false);
+  });
+
+  it('checks the certificate and address of the live cluster, whichever it is', () => {
+    setup({ liveCluster: 'cashight-gke' });
+    const result = run(goLive, ['--check'], env());
+    expect(result.status, result.stderr).toBe(0);
+    expect(recorded().some((l) => l.includes('certificates describe cashight-gke-api '))).toBe(true);
   });
 
   it('appends dns_live when terraform.tfvars does not set it', () => {

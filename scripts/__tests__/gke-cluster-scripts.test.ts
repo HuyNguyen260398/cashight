@@ -22,7 +22,16 @@ function run(name: string, args: string[], env: Record<string, string> = {}) {
   return spawnSync('bash', [script(name), ...args], {
     cwd: root,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`, CALLS: calls, ...env },
+    env: {
+      ...process.env,
+      PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`,
+      CALLS: calls,
+      // Never the real ones: a stub writes to $KUBECONFIG, and apply.sh falls
+      // back to the one in $HOME.
+      HOME: dir,
+      KUBECONFIG: path.join(dir, 'kubeconfig'),
+      ...env,
+    },
   });
 }
 
@@ -35,6 +44,8 @@ beforeEach(() => {
   mkdirSync(path.join(dir, 'bin'));
   calls = path.join(dir, 'calls.log');
   writeFileSync(calls, '');
+  // No test may reach a real cloud, cluster or repository by leaving one out.
+  for (const cli of ['terraform', 'gcloud', 'kubectl', 'aws', 'gh', 'curl', 'dig', 'node']) stub(cli, 'exit 1');
 });
 
 afterEach(() => {
@@ -164,6 +175,9 @@ describe('cluster-outputs.sh', () => {
 });
 
 describe('check-overlay.sh', { timeout: 30_000 }, () => {
+  // `kubectl kustomize` only reads local files; the manifests need the real one.
+  beforeEach(() => rmSync(path.join(dir, 'bin', 'kubectl')));
+
   // Every value the committed manifests hold, as Terraform would report it.
   function outputs(name: string, change: Record<string, string> = {}) {
     const yq = (expression: string, file: string) =>
@@ -384,5 +398,224 @@ if [ "$target" = "${old}" ]; then echo '{"revision":"old1234"}'; else echo '{"re
     setup();
     expect(release('destroy').status).toBe(1);
     expect(recorded()).toEqual([]);
+  });
+});
+
+describe('switch-cluster.sh', () => {
+  const OLD = 'cashight-v2-gke';
+  const NEW = 'cashight-gke';
+  const ADDRESS: Record<string, string> = { [OLD]: '192.0.2.1', [NEW]: '192.0.2.2' };
+  const SWITCHED = { address: 'aws_route53_record.api[0]', change: { actions: ['update'], after: { records: [ADDRESS[NEW]] } } };
+  let tfvars: string;
+
+  interface Setup {
+    live?: string;
+    dnsLive?: string;
+    certState?: string;
+    health?: string | null;
+    lastRun?: string;
+    versions?: Record<string, string>;
+    changes?: unknown[];
+    applyFails?: boolean;
+    resolvesTo?: string;
+  }
+
+  function setup({
+    live = OLD,
+    dnsLive = 'true',
+    certState = 'ACTIVE',
+    health = '{"status":"ok","revision":"new5678"}',
+    lastRun = 'completed success',
+    versions = { [OLD]: 'aaaa', [NEW]: 'aaaa' },
+    changes = [SWITCHED],
+    applyFails = false,
+    resolvesTo = ADDRESS[NEW],
+  }: Setup = {}) {
+    for (const name of Object.keys(ADDRESS)) mkdirSync(path.join(dir, 'clusters', name), { recursive: true });
+    tfvars = path.join(dir, 'terraform.tfvars');
+    writeFileSync(tfvars, `project_id   = "cashight"\nlive_cluster = "${live}"\ndns_live     = true\n`);
+    writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ resource_changes: changes }));
+    stub(
+      'terraform',
+      `case "$*" in
+  *"output -raw live_cluster"*) echo -n ${live} ;;
+  *"output -raw dns_live"*) echo -n ${dnsLive} ;;
+  *"output -raw project_id"*) echo -n cashight ;;
+  *" show -json "*) cat "${path.join(dir, 'plan.json')}" ;;
+  *" apply "*) echo "tfvars at apply: $(grep live_cluster "${tfvars}")" >> "$CALLS"; ${applyFails ? 'exit 1' : 'exit 0'} ;;
+esac
+exit 0`,
+    );
+    stub(
+      'gcloud',
+      `case "$*" in
+  *"get-credentials"*) echo credentials > "$KUBECONFIG" ;;
+  *"certificates describe"*) echo "${certState}" ;;
+  *"addresses describe ${NEW}-api "*) echo ${ADDRESS[NEW]} ;;
+  *"addresses describe ${OLD}-api "*) echo ${ADDRESS[OLD]} ;;
+esac
+exit 0`,
+    );
+    stub(
+      'kubectl',
+      `name=$(basename "$KUBECONFIG" .kubeconfig)
+case "$*" in
+  *"get deployment"*) if [ "$name" = ${NEW} ]; then echo -n "${versions[NEW]}"; else echo -n "${versions[OLD]}"; fi ;;
+  *"get rs"*) echo '{"items":[{"metadata":{"annotations":{"deployment.kubernetes.io/revision":"9"},"labels":{"pod-template-hash":"new5678"}}},{"metadata":{"annotations":{"deployment.kubernetes.io/revision":"10"},"labels":{"pod-template-hash":"new5678"}}}]}' ;;
+esac
+exit 0`,
+    );
+    stub('curl', health === null ? 'exit 22' : `echo '${health}'`);
+    stub('gh', `echo "${lastRun}"`);
+    stub('dig', `case "$*" in *" NS "*) echo ns-1.awsdns-01.org. ;; *) echo "${resolvesTo}" ;; esac`);
+    stub('node', 'exit 0');
+  }
+
+  const go = (args: string[]) =>
+    run('switch-cluster.sh', args, {
+      TFVARS: tfvars,
+      CLUSTERS_DIR: path.join(dir, 'clusters'),
+      POLL_SECONDS: '0',
+      AUTHORITATIVE_TIMEOUT_SECONDS: '0',
+      RESOLVER_TIMEOUT_SECONDS: '0',
+    });
+  const applied = () => recorded().some((l) => l.startsWith('terraform') && / apply /.test(l));
+  const saved = () => readFileSync(tfvars, 'utf8');
+
+  it('checks, saves the new name, applies the plan it checked, then verifies through DNS', () => {
+    setup();
+    const result = go([NEW]);
+    expect(result.status, result.stderr).toBe(0);
+    const log = recorded();
+    const plan = log.find((l) => l.startsWith('terraform') && / plan /.test(l))!;
+    expect(plan).toContain(`-var live_cluster=${NEW}`);
+    const file = plan.match(/-out=(\S+)/)![1];
+    const apply = log.findIndex((l) => l.startsWith('terraform') && / apply /.test(l));
+    expect(log[apply].endsWith(` ${file}`)).toBe(true);
+    // Saved first: were the apply to stop halfway, a later apply.sh would
+    // finish the switch rather than undo it.
+    expect(log[apply + 1]).toBe(`tfvars at apply: live_cluster = "${NEW}"`);
+    expect(saved()).toBe(`project_id   = "cashight"\nlive_cluster = "${NEW}"\ndns_live     = true\n`);
+    const dns = log.findIndex((l) => l.startsWith('dig') && l.includes('@ns-1.awsdns-01.org.'));
+    const smoke = log.findIndex((l) => l.startsWith('node scripts/smoke-serverless.mjs'));
+    expect(dns).toBeGreaterThan(apply);
+    expect(smoke).toBeGreaterThan(dns);
+    expect(log.some((l) => l.includes(`certificates describe ${NEW}-api `))).toBe(true);
+    expect(log.some((l) => l.startsWith('curl') && l.includes(`api.cashight.nghuy.link:443:${ADDRESS[NEW]}:443`))).toBe(true);
+    expect(log.filter((l) => l.startsWith('terraform')).every((l) => l.includes('-chdir=terraform/gke '))).toBe(true);
+  });
+
+  it('switches back the same way', () => {
+    const back = { ...SWITCHED, change: { actions: ['update'], after: { records: [ADDRESS[OLD]] } } };
+    setup({ live: NEW, changes: [back], resolvesTo: ADDRESS[OLD] });
+    const result = go([OLD]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(recorded().some((l) => l.includes('certificates describe cashight-v2-gke-api-main '))).toBe(true);
+    expect(saved()).toContain(`live_cluster = "${OLD}"`);
+  });
+
+  it('--check applies nothing and saves nothing', () => {
+    setup();
+    const before = saved();
+    const result = go([NEW, '--check']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(recorded().some((l) => / plan /.test(l))).toBe(true);
+    expect(applied()).toBe(false);
+    expect(saved()).toBe(before);
+  });
+
+  const extra = { address: 'google_monitoring_alert_policy.gke["pod-restarting"]', change: { actions: ['update'] } };
+  const refusals: [string, Setup, string][] = [
+    ['the stack is not on DNS yet', { dnsLive: 'false' }, 'go-live.sh'],
+    ['the certificate is not ACTIVE', { certState: 'PROVISIONING' }, 'PROVISIONING'],
+    ['/health fails through its address', { health: null }, '/health'],
+    ['/health is not ok', { health: '{"status":"degraded","revision":"new5678"}' }, 'degraded'],
+    ['/health comes from another revision', { health: '{"status":"ok","revision":"old1234"}' }, 'old1234'],
+    ['the latest release is red', { lastRun: 'completed failure' }, 'completed failure'],
+    ['a release is running', { lastRun: 'in_progress ' }, 'in_progress'],
+    ['the clusters run different versions', { versions: { [OLD]: 'aaaa', [NEW]: 'bbbb' } }, 'bbbb'],
+    ['a cluster has no release', { versions: { [OLD]: 'aaaa', [NEW]: '' } }, NEW],
+    ['the plan changes something else too', { changes: [SWITCHED, extra] }, 'google_monitoring_alert_policy.gke["pod-restarting"]'],
+    ['the plan replaces the record', { changes: [{ ...SWITCHED, change: { ...SWITCHED.change, actions: ['delete', 'create'] } }] }, 'delete,create'],
+    ['the record would point elsewhere', { changes: [{ ...SWITCHED, change: { actions: ['update'], after: { records: ['192.0.2.99'] } } }] }, '192.0.2.99'],
+    ['the plan would not move the record', { changes: [] }, 'changes nothing'],
+  ];
+
+  it.each(refusals)('refuses before any change when %s', (_name, overrides, message) => {
+    setup(overrides);
+    const before = saved();
+    const result = go([NEW]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(message);
+    expect(applied()).toBe(false);
+    expect(saved()).toBe(before);
+  });
+
+  it('refuses a cluster no release deploys to, and wrong arguments, before any call', () => {
+    setup();
+    for (const args of [[], ['cashight-other-gke'], ['../clusters'], [NEW, '--now']]) expect(go(args).status).toBe(1);
+    expect(recorded()).toEqual([]);
+  });
+
+  it('changes nothing when the cluster is already live', () => {
+    setup({ live: NEW });
+    const before = saved();
+    const result = go([NEW]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('already');
+    expect(recorded().some((l) => / (plan|apply) /.test(l))).toBe(false);
+    expect(saved()).toBe(before);
+  });
+
+  it('finishes a switch whose apply failed', () => {
+    setup({ applyFails: true });
+    expect(go([NEW]).status).toBe(1);
+    expect(saved()).toContain(`live_cluster = "${NEW}"`);
+    setup();
+    writeFileSync(tfvars, `live_cluster = "${NEW}"\n`);
+    expect(go([NEW]).status).toBe(0);
+    expect(applied()).toBe(true);
+  });
+
+  it('fails before the smoke tests when DNS never moves', () => {
+    setup({ resolvesTo: ADDRESS[OLD] });
+    const result = go([NEW]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('does not resolve');
+    expect(recorded().some((l) => l.startsWith('node'))).toBe(false);
+  });
+
+  it('a later apply.sh keeps the switched cluster', () => {
+    setup();
+    expect(go([NEW]).status).toBe(0);
+    const before = saved();
+    writeFileSync(calls, '');
+    const result = run('apply.sh', [], { TFVARS: tfvars });
+    expect(result.status, result.stderr).toBe(0);
+    expect(recorded().find((l) => / plan /.test(l))).not.toContain('live_cluster');
+    expect(saved()).toBe(before);
+  });
+});
+
+describe('apply.sh', () => {
+  const tfvars = () => path.join(dir, 'terraform.tfvars');
+
+  it('refuses before any call when terraform.tfvars does not name the live cluster', () => {
+    stub('terraform', 'exit 0');
+    writeFileSync(tfvars(), 'project_id = "cashight"\n# live_cluster = "x"\n');
+    const result = run('apply.sh', [], { TFVARS: tfvars() });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('live_cluster');
+    expect(recorded()).toEqual([]);
+  });
+
+  // The first cluster is built after this folder is applied.
+  it('succeeds before the live cluster exists', () => {
+    stub('terraform', 'case "$*" in *"output -raw static_ip_address"*) exit 1 ;; *"output -raw live_cluster"*) echo -n cashight-gke ;; esac\nexit 0');
+    stub('gcloud', 'exit 1');
+    writeFileSync(tfvars(), 'live_cluster = "cashight-gke"\n');
+    const result = run('apply.sh', [], { TFVARS: tfvars() });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('apply-cluster.sh cashight-gke');
   });
 });
