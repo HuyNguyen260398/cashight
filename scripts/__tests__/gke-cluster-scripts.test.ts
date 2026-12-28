@@ -217,7 +217,7 @@ describe('check-overlay.sh', { timeout: 30_000 }, () => {
   }
 
   it("passes when the committed values are the named cluster's", () => {
-    const result = run('check-overlay.sh', ['cashight-v2-gke'], outputs('cashight-v2-gke'));
+    const result = run('check-overlay.sh', ['cashight-gke'], outputs('cashight-gke'));
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
   });
@@ -225,8 +225,8 @@ describe('check-overlay.sh', { timeout: 30_000 }, () => {
   it("fails on another cluster's address", () => {
     const result = run(
       'check-overlay.sh',
-      ['cashight-v2-gke'],
-      outputs('cashight-v2-gke', { static_ip_name: 'cashight-gke-api' }),
+      ['cashight-gke'],
+      outputs('cashight-gke', { static_ip_name: 'cashight-other-gke-api' }),
     );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Gateway NamedAddress');
