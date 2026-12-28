@@ -62,8 +62,9 @@ resource "google_project_iam_member" "ci_cluster_viewer" {
   member  = "serviceAccount:${google_service_account.ci.email}"
 }
 
-# The account that replaces cashight-v2-gke-ci. Both work until the old cluster
-# is deleted, so changing the repository variable back is a way back.
+# The account that replaces cashight-v2-gke-ci. Changing the
+# repository variable back is a way back only while releases go to
+# cashight-v2-gke alone: cashight-gke accepts just this account.
 resource "google_service_account" "release" {
   account_id   = "cashight-gke-ci"
   display_name = "Cashight GKE release (GitHub Actions)"

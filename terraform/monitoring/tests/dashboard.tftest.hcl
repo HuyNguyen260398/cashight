@@ -79,9 +79,9 @@ run "dashboard_panels" {
       } == {
       "API up (regions of 6)" = "sum(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource=\"uptime_url\"})"
       # No pods means no series: without the 0 the tile keeps its last value.
-      "Pods running" = "count(count by (pod_name) (kubernetes_io:container_uptime{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\"})) or vector(0)"
+      "Pods running" = "count(count by (pod_name) (kubernetes_io:container_uptime{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\"})) or vector(0)"
       # One total: pods replaced by a release keep reporting for a day.
-      "Restarts, 24 h" = "sum(increase(kubernetes_io:container_restart_count{cluster_name=\"cashight-v2-gke\",namespace_name=\"cashight\"}[1d]))"
+      "Restarts, 24 h" = "sum(increase(kubernetes_io:container_restart_count{cluster_name=~\"cashight-gke|cashight-v2-gke\",namespace_name=\"cashight\"}[1d]))"
       # No 5xx means no series, which must read 0 and not "No data".
       "5xx, 24 h" = "sum(increase(loadbalancing_googleapis_com:https_request_count{response_code_class=\"500\"}[1d])) or vector(0)"
     }
@@ -92,7 +92,7 @@ run "dashboard_panels" {
     condition = alltrue(flatten([
       for p in jsondecode(grafana_dashboard.gke.config_json).panels : [
         for t in p.targets :
-        strcontains(t.promQLQuery.expr, "cluster_name=\"cashight-v2-gke\"")
+        strcontains(t.promQLQuery.expr, "cluster_name=~\"cashight-gke|cashight-v2-gke\"")
         if strcontains(t.promQLQuery.expr, "kubernetes_io:")
       ]
     ]))
