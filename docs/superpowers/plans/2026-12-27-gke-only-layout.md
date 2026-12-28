@@ -141,6 +141,15 @@ it.each(called)('%s exists and triggers a release when it changes', (script) => 
 
 Branch: `refactor/gke-only-names`, from `main` after PR 1's release is green.
 
+### Before Task 6: finish moving the account budget
+
+Added 2026-12-28. Task 1 found one live resource in an EKS root: the budget `cashight-account-monthly` in `cashight/platform-base/terraform.tfstate`. The owner chose to move it to `terraform/shared`. PR 1 adds its code and an import block. In this order, after PR 1's release is green:
+
+- [ ] **Step 1:** Run Infrastructure Deploy with `root=terraform/shared`, `action=plan`, `plan_check=move`. Expected: 1 to import, 0 to add, change or destroy. Never use `plan_check=none` for this.
+- [ ] **Step 2:** With the owner's yes, run it again with `action=apply`, `plan_check=move`.
+- [ ] **Step 3:** With the owner's yes, remove the old state entry, never the budget. The root exists only under the tag, so use a temporary worktree of `archive/eks`: in `terraform/platform-base`, `terraform init`, then `terraform state rm aws_budgets_budget.account_monthly`. Never run `destroy` there.
+- [ ] **Step 4:** Remove the import block from `terraform/shared/budget.tf` and the override in its test, in PR 2. Not before Step 2: without the import, Terraform would try to create the budget again.
+
 ### Task 6: Rename the Terraform roots and state keys
 
 **Files:**

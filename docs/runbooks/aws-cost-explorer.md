@@ -37,14 +37,9 @@ authenticated production smoke query and alarm review both pass.
    workflow enables `SMOKE_REQUIRE_NATIVE_AUTH`, so a missing or expired token
    fails deployment verification. Never paste the token into logs, issues,
    shell history, or the runbook.
-5. Apply and verify the Terraform plan before deploying the application:
-
-   ```bash
-   cd terraform/legacy   # v1 only; production is docs/v2-gke.md
-   terraform init
-   terraform plan
-   terraform apply
-   ```
+5. Apply Terraform changes and release as described in
+   [`docs/v2-gke.md`](../v2-gke.md). To run v1 again, follow
+   [`docs/v1-bring-back.md`](../v1-bring-back.md) instead.
 
 The `cashight-cost-explorer-api-role` policy is intentionally read-only. Its
 AWS billing permissions are exactly:

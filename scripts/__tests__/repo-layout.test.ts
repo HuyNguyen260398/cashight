@@ -52,6 +52,13 @@ describe('v1 (terraform/legacy)', () => {
     expect(read('terraform/legacy/backend.tf')).toMatch(/^\s*key\s*=\s*"cashight\/terraform\.tfstate"$/m);
   });
 
+  // An apply there recreates v1; only its own guide may lead to one.
+  it('is entered by no guide except the one that brings it back', () => {
+    const guides = tracked('docs/*.md').filter((f) => !/^docs\/(superpowers|plans)\/|^docs\/v1-bring-back\.md$/.test(f));
+    expect(guides.length).toBeGreaterThan(10);
+    expect(guides.filter((f) => /cd terraform\/legacy|-chdir=terraform\/legacy/.test(read(f)))).toEqual([]);
+  });
+
   // v1 is retired: a run started with the defaults must not recreate it.
   it('is never the default of Infrastructure Deploy', () => {
     const { root: input } = yaml('.github/workflows/infrastructure-deploy.yaml').on.workflow_dispatch.inputs;
