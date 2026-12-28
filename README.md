@@ -261,7 +261,8 @@ GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy
 │   └── summary-payload.ts  # Anonymizer for the AI summary
 ├── deploy/gke/             # Kubernetes manifests
 ├── terraform/              # One directory per stack:
-│   ├── gke/                #   cluster, load balancer, web app hosting, DNS
+│   ├── cluster/            #   one GKE cluster and its load balancer
+│   ├── gke/                #   web app hosting, DNS, release accounts, first cluster
 │   ├── data/               #   upload buckets, queues, billing dataset
 │   ├── workers/            #   parser Lambdas
 │   ├── monitoring/         #   Grafana dashboard
@@ -269,7 +270,7 @@ GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy
 │   └── legacy/             #   v1 (retired)
 ├── scripts/
 │   ├── local/              # Offline dev stack (fake S3 + DynamoDB)
-│   └── gke/                # Production release, checks, apply, go-live and teardown
+│   └── gke/                # Production release, checks, apply, go-live, cluster moves
 └── docs/                   # codebase/, plans/, runbooks/, deployment guides
 ```
 

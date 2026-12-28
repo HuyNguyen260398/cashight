@@ -52,4 +52,4 @@ The first two were created for v1 and are shared, so retiring v1 did not move an
 ### 6) Evidence
 
 - `backend/shared/clients.ts`, `backend/server/jwt.ts`, `backend/server/gcp-cost-explorer-api/adapter.ts`
-- `terraform/shared/`, `terraform/gke/`, `terraform/data/`, `terraform/workers/`
+- `terraform/shared/`, `terraform/gke/`, `terraform/cluster/`, `terraform/data/`, `terraform/workers/`
