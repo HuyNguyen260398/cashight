@@ -619,3 +619,193 @@ describe('apply.sh', () => {
     expect(result.stdout).toContain('apply-cluster.sh cashight-gke');
   });
 });
+
+describe('deleting one cluster', () => {
+  const OTHER = 'cashight-v2-gke';
+  const NAME = 'cashight-gke';
+  const NEG = 'k8s1-0123abcd-cashight-cashight-api-8080-0123abcd';
+
+  interface Setup {
+    live?: string;
+    dnsAnswer?: string;
+    released?: string[];
+    address?: string;
+    /** Network name -> backend groups on it. */
+    negs?: Record<string, string>;
+    reachable?: boolean;
+    lookupFails?: string;
+    protection?: 'true' | 'false' | 'gone';
+    unprotect?: { address: string; change: { actions: string[] } }[];
+  }
+
+  function setup({
+    live = OTHER,
+    dnsAnswer = '192.0.2.1',
+    released = [OTHER],
+    address = '192.0.2.2 RESERVED',
+    negs = {},
+    reachable = true,
+    lookupFails = 'nothing',
+    protection = 'true',
+    unprotect = [{ address: 'google_container_cluster.this', change: { actions: ['update'] } }],
+  }: Setup = {}) {
+    for (const name of released) mkdirSync(path.join(dir, 'clusters', name), { recursive: true });
+    mkdirSync(path.join(dir, 'clusters'), { recursive: true });
+    const resources =
+      protection === 'gone' ? [] : [{ address: 'google_container_cluster.this', values: { deletion_protection: protection === 'true' } }];
+    writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ values: { root_module: { resources } } }));
+    writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ resource_changes: unprotect }));
+    stub(
+      'terraform',
+      `echo "data-dir \${TF_DATA_DIR:-none}" >> "$CALLS"
+case "$*" in
+  *"output -raw live_cluster"*) ${live ? `echo -n ${live}` : 'exit 1'} ;;
+  *"output -raw dns_live"*) echo -n true ;;
+  *"show -json "*) cat "${path.join(dir, 'plan.json')}" ;;
+  *"show -json") cat "${path.join(dir, 'state.json')}" ;;
+esac
+exit 0`,
+    );
+    // Like Google: the list is filtered by the network and name it was asked for.
+    stub(
+      'gcloud',
+      `case "$*" in *"${lookupFails}"*) echo "ERROR: PERMISSION_DENIED" >&2; exit 1 ;; esac
+case "$*" in
+  *"get-credentials"*) ${reachable ? 'echo credentials > "$KUBECONFIG"' : 'exit 1'} ;;
+  *"addresses list"*"name=${NAME}-api"*) echo "${address}" ;;
+${Object.entries(negs).map(([network, neg]) => `  *"network-endpoint-groups list"*'network~/${network}$'*) echo "${neg}" ;;`).join('\n')}
+esac
+exit 0`,
+    );
+    stub('kubectl', 'exit 0');
+    stub('dig', `case "$*" in *" NS "*) echo ns-1.awsdns-01.org. ;; *) echo "${dnsAnswer}" ;; esac`);
+  }
+
+  const seams = () => ({ CLUSTERS_DIR: path.join(dir, 'clusters'), POLL_SECONDS: '0', LB_TIMEOUT_SECONDS: '0' });
+  const deleteLb = () => run('delete-load-balancer.sh', [NAME], seams());
+  const deleteCluster = () => run('delete-cluster.sh', [`destroy ${NAME}`], seams());
+  const both = [
+    ['delete-load-balancer.sh', deleteLb],
+    ['delete-cluster.sh', deleteCluster],
+  ] as const;
+  const terraform = () => recorded().filter((l) => l.startsWith('terraform '));
+  const changed = () => recorded().filter((l) => l.startsWith('kubectl') || (l.startsWith('terraform') && / (plan|apply) /.test(l)));
+
+  describe.each(both)('%s', (_name, go) => {
+    const refusals: [string, Setup, string][] = [
+      ['live_cluster names it', { live: NAME }, 'live'],
+      ["the zone's nameserver answers with its address", { dnsAnswer: '192.0.2.2' }, '192.0.2.2'],
+      ['the live cluster cannot be read', { live: '' }, 'live_cluster'],
+      ["the zone's nameserver does not answer", { dnsAnswer: '' }, 'nameserver'],
+      ['its address cannot be looked up', { lookupFails: 'addresses list' }, 'PERMISSION_DENIED'],
+      ['a release still deploys to it', { released: [OTHER, NAME] }, 'release'],
+    ];
+    it.each(refusals)('refuses, before any change, when %s', (_case, overrides, message) => {
+      setup(overrides);
+      const result = go();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(message);
+      expect(changed()).toEqual([]);
+    });
+
+    it.each<[string, Setup, string]>([
+      ['its address is in use', { address: '192.0.2.2 IN_USE' }, `${NAME}-api`],
+      ['its backends remain', { negs: { [NAME]: NEG } }, NEG],
+      ['the backends cannot be listed', { lookupFails: 'network-endpoint-groups list' }, 'PERMISSION_DENIED'],
+    ])('stops while %s', (_case, overrides, message) => {
+      setup(overrides);
+      const result = go();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(message);
+      expect(terraform().some((l) => / (plan|apply) /.test(l))).toBe(false);
+    });
+
+    it("ignores the other cluster's backends", () => {
+      setup({ negs: { [OTHER]: NEG } });
+      const result = go();
+      expect(result.status, result.stderr).toBe(0);
+    });
+  });
+
+  it('delete-load-balancer.sh deletes the Gateway through credentials of its own, and runs no Terraform change', () => {
+    setup();
+    const result = deleteLb();
+    expect(result.status, result.stderr).toBe(0);
+    const log = recorded();
+    expect(log.some((l) => l.includes(`get-credentials ${NAME} `))).toBe(true);
+    expect(log.some((l) => l.startsWith('kubectl delete -n cashight') && l.includes('gateways.gateway.networking.k8s.io'))).toBe(true);
+    expect(terraform().some((l) => / (plan|apply) /.test(l))).toBe(false);
+  });
+
+  it('delete-load-balancer.sh carries on when the cluster and its address are gone', () => {
+    setup({ reachable: false, address: '' });
+    const result = deleteLb();
+    expect(result.status, result.stderr).toBe(0);
+    expect(recorded().some((l) => l.startsWith('kubectl'))).toBe(false);
+  });
+
+  it.each([[[]], [['cashight']], [['../gke']], [[NAME, 'now']]])('delete-load-balancer.sh refuses the arguments %j', (args) => {
+    setup();
+    expect(run('delete-load-balancer.sh', args, seams()).status).toBe(1);
+    expect(recorded()).toEqual([]);
+  });
+
+  it.each([[[]], [[NAME]], [['destroy cashight']], [[`destroy ${NAME} now`]], [['destroy', NAME]]])(
+    'delete-cluster.sh refuses the arguments %j',
+    (args) => {
+      setup();
+      const result = run('delete-cluster.sh', args, seams());
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('"destroy <cluster_name>"');
+      expect(recorded()).toEqual([]);
+    },
+  );
+
+  it('delete-cluster.sh refuses the first cluster, which has no state of its own', () => {
+    setup({ live: NAME, released: [NAME] });
+    const result = run('delete-cluster.sh', [`destroy ${OTHER}`], seams());
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`${OTHER}.tfvars`);
+    expect(recorded()).toEqual([]);
+  });
+
+  it('delete-cluster.sh lifts protection in its own apply, then destroys one state only', () => {
+    setup();
+    const result = deleteCluster();
+    expect(result.status, result.stderr).toBe(0);
+    const log = recorded();
+    const at = (predicate: (l: string) => boolean) => log.findIndex(predicate);
+    const steps = [
+      at((l) => l.startsWith('kubectl delete')),
+      at((l) => l.startsWith('terraform') && l.includes(' init ') && l.includes(`-backend-config=key=cashight/cluster/${NAME}/terraform.tfstate`)),
+      at((l) => l.startsWith('terraform') && l.includes(' plan ') && !l.includes('-destroy') && l.includes('-var deletion_protection=false')),
+      at((l) => l.startsWith('terraform') && l.includes(' apply ') && l.includes('unprotect')),
+      at((l) => l.startsWith('terraform') && l.includes(' plan ') && l.includes('-destroy')),
+      at((l) => l.startsWith('terraform') && l.includes(' apply ') && l.includes('destroy.tfplan')),
+    ];
+    expect(steps.every((i) => i >= 0), JSON.stringify(steps)).toBe(true);
+    expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+    // terraform/gke is only read, to learn which cluster is live.
+    const elsewhere = terraform().filter((l) => !l.includes('-chdir=terraform/cluster '));
+    expect(elsewhere.every((l) => /-chdir=terraform\/gke (init|output) /.test(l)), elsewhere.join('\n')).toBe(true);
+    const changes = log.flatMap((l, i) => (l.startsWith('terraform') && / (plan|apply) /.test(l) ? [log[i + 1]] : []));
+    expect(changes).toHaveLength(4);
+    expect(changes.every((l) => l.endsWith(`/terraform/cluster/.terraform-clusters/${NAME}`))).toBe(true);
+  });
+
+  it('delete-cluster.sh stops when lifting protection would change anything else', () => {
+    setup({ unprotect: [{ address: 'google_compute_network.this', change: { actions: ['create'] } }] });
+    const result = deleteCluster();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('create google_compute_network.this');
+    expect(terraform().some((l) => / apply /.test(l))).toBe(false);
+  });
+
+  // Planning without -destroy would create again what is already gone.
+  it.each(['false', 'gone'] as const)('delete-cluster.sh finishes a destroy that stopped halfway (protection: %s)', (protection) => {
+    setup({ protection });
+    const result = deleteCluster();
+    expect(result.status, result.stderr).toBe(0);
+    expect(terraform().filter((l) => / plan /.test(l))).toEqual([expect.stringContaining('-destroy')]);
+  });
+});
