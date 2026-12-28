@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // rollback script it relies on.
 const root = path.resolve(__dirname, '../..');
 const workflowFile = path.join(root, '.github/workflows/v2-gke-release.yaml');
-const rollback = path.join(root, 'scripts/v2-minimal/rollback.sh');
+const rollback = path.join(root, 'scripts/gke/rollback.sh');
 
 interface Step {
   name?: string;
@@ -62,7 +62,7 @@ describe('v2-gke-release workflow', () => {
         'deploy/cashight/overlays/v2-gke/**',
         'scripts/v2-gke/**',
         'scripts/v2-workers/**',
-        'scripts/v2-minimal/**',
+        'scripts/gke/**',
         '.github/workflows/v2-gke-release.yaml',
       ]),
     );

@@ -12,7 +12,7 @@ resources:
   - env.yaml
   - ingress.yaml
   - scaling.yaml
-# Rewritten by scripts/platform/pin-image.sh in .github/workflows/v2-release.yaml.
+# Rewritten by scripts/gke/pin-image.sh in .github/workflows/v2-release.yaml.
 # The all-zero digest means "not built yet"; bring-up refuses it.
 images:
   - name: cashight-backend

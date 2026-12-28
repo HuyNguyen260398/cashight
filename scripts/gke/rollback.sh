@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Restores what a failed release changed, then fails the job. Shared by
-# v2-minimal-release.yaml and v2-gke-release.yaml:
+# Restores what a failed release changed, then fails the job. Called by
+# .github/workflows/v2-gke-release.yaml:
 #   - deployment/cashight-api back to the revision record-revision.sh noted,
 #     if it moved (nothing to undo on the first deploy);
 #   - each worker's (and the auth guard's) `live` alias back to the version

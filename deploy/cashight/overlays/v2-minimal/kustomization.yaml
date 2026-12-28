@@ -17,7 +17,7 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
-# Rewritten in the runner by scripts/platform/pin-image.sh on every release;
+# Rewritten in the runner by scripts/gke/pin-image.sh on every release;
 # the committed digest is only a placeholder that renders.
 images:
   - name: cashight-backend

@@ -9,7 +9,7 @@ name: Application Deploy
 # to deploy (any green CI run, including an older one to roll back). Merges
 # to main release the GKE stack instead (v2-gke-release.yaml); see
 # docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md.
-# scripts/platform/check-release-triggers.sh keeps it that way.
+# scripts/gke/check-release-triggers.sh keeps it that way.
 on:
   workflow_dispatch:
     inputs:

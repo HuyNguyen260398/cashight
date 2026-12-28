@@ -16,6 +16,7 @@ on:
       - 'deploy/**'
       - 'scripts/platform/**'
       - 'scripts/v2-minimal/**'
+      - 'scripts/gke/**'
       - 'scripts/v2-gke/**'
       - 'scripts/v2-workers/**'
       - '.yamllint.yml'
@@ -161,12 +162,12 @@ jobs:
       # cashight-gcp data plane, Gateway, routes and health check, with the
       # Gateway API and HealthCheckPolicy schemas (pinned CRDs-catalog).
       - name: v2-gke manifests
-        run: bash scripts/platform/check-gke-manifests.sh
+        run: bash scripts/gke/check-manifests.sh
 
       # Only the GKE release runs on a push to main; v1 deploys by dispatch
       # (docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md).
       - name: Release triggers
-        run: bash scripts/platform/check-release-triggers.sh
+        run: bash scripts/gke/check-release-triggers.sh
 
       - name: yamllint
         run: yamllint -c .yamllint.yml deploy
@@ -246,4 +247,4 @@ jobs:
           sudo install /tmp/shellcheck-v0.11.0/shellcheck /usr/local/bin/shellcheck
 
       - name: shellcheck
-        run: shellcheck scripts/platform/*.sh scripts/v2-minimal/*.sh scripts/v2-gke/*.sh scripts/v2-workers/*.sh
+        run: shellcheck scripts/gke/*.sh scripts/platform/*.sh scripts/v2-minimal/*.sh scripts/v2-gke/*.sh scripts/v2-workers/*.sh

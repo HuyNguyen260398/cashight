@@ -13,7 +13,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 OVERLAY=deploy/cashight/overlays/v2-gke
 # The smoke client is the second COGNITO_CLIENT_IDS entry; it belongs to v1's
-# Terraform and is checked by scripts/platform/check-gke-manifests.sh.
+# Terraform and is checked by scripts/gke/check-manifests.sh.
 
 if [ -n "${GKE_DATA_OUTPUTS_JSON:-}" ]; then
   data=$(cat "$GKE_DATA_OUTPUTS_JSON")

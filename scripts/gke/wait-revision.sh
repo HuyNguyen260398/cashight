@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Polls <api-url>/health until it reports the expected pod-template hash, which
-# proves the ALB routes to the new pod: during a rolling update it keeps
+# proves the load balancer routes to the new pod: during a rolling update it keeps
 # answering from the old one until the new target registers and the old one
 # drains. Exit 1 on timeout, naming the last revision seen.
 #
 #   wait-revision.sh <api-url> <expected-hash> [timeout-seconds=180]
 #
-# CONNECT_TO=<host> connects to that host (the ALB) instead of resolving the
+# CONNECT_TO=<host> connects to that host (the Gateway's address) instead of resolving the
 # API hostname, which stays in the URL for TLS and the Host header
 # (api-endpoint.sh; first deploy, before the DNS record exists).
 #

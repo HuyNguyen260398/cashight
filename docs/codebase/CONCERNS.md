@@ -50,7 +50,7 @@ Most-changed source files in the 90 days to 2026-12-25, excluding tests and lock
 | Area | Why fragile | Safe change strategy |
 |------|-------------|----------------------|
 | `backend/server/start-api.ts`, `http-server.ts` | Startup, draining, auth and routing for every request | Run the container checks in CI; watch the release smoke tests |
-| `.github/workflows/`, `scripts/v2-gke/` | A merge releases to production | Keep `scripts/platform/check-release-triggers.sh` passing |
+| `.github/workflows/`, `scripts/v2-gke/` | A merge releases to production | Keep `scripts/gke/check-release-triggers.sh` passing |
 | `terraform/shared/` | Holds the statements data and sign-in used by production | Plan first and use the workflow's `plan_check` guard |
 | AWS SDK packages | Mixed versions break type checking (#216) | Upgrade every `@aws-sdk/*` package together; Dependabot groups them since #246 |
 

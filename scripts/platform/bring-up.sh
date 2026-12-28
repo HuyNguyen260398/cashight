@@ -128,7 +128,7 @@ wait_for 300 "https://$API_HOST/health to answer 200" health_ok
 
 log "Smoke tests"
 # Neither the client secret nor the token is printed.
-token=$(bash scripts/platform/mint-smoke-token.sh) || die "could not mint a smoke token"
+token=$(bash scripts/gke/mint-smoke-token.sh) || die "could not mint a smoke token"
 APP_URL=$APP_URL API_URL="https://$API_HOST" SMOKE_NATIVE_ACCESS_TOKEN=$token SMOKE_REQUIRE_NATIVE_AUTH=true \
   node scripts/smoke-serverless.mjs
 

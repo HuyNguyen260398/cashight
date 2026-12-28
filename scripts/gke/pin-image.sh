@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pins the cashight-backend image in a Kustomize overlay by digest and records
 # the commit it was built from as APP_VERSION. Called by
-# .github/workflows/v2-release.yaml after the push to ECR.
+# .github/workflows/v2-gke-release.yaml after the push to Artifact Registry.
 #
 #   pin-image.sh <overlay-dir> <repo-url> <sha256:digest> <commit-sha>
 #

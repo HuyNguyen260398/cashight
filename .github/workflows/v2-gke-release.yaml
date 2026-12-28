@@ -4,7 +4,7 @@ name: v2 GKE Release
 # docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md) from main: since
 # docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md it is
 # the main app, and this is the only workflow a merge to main runs
-# (scripts/platform/check-release-triggers.sh). There is no Argo CD: this
+# (scripts/gke/check-release-triggers.sh). There is no Argo CD: this
 # workflow pushes the release and proves it worked.
 #   image  - builds the amd64 backend image into Artifact Registry and
 #            resolves its digest.
@@ -46,9 +46,8 @@ on:
       - 'scripts/build-lambdas.mjs'
       - 'scripts/deploy-frontend.mjs'
       - 'scripts/smoke-serverless.mjs'
-      - 'scripts/platform/pin-image.sh'
-      - 'scripts/platform/mint-smoke-token.sh'
-      - 'scripts/v2-minimal/**'
+      - 'scripts/verify-static-export.mjs'
+      - 'scripts/gke/**'
       - 'scripts/v2-gke/**'
       - 'scripts/v2-workers/**'
       - 'deploy/cashight/overlays/v2-gke/**'
@@ -197,7 +196,7 @@ jobs:
         run: |
           set -euo pipefail
           : > "${RUNNER_TEMP}/rollback-state"
-          bash scripts/v2-minimal/record-revision.sh "${RUNNER_TEMP}/rollback-state"
+          bash scripts/gke/record-revision.sh "${RUNNER_TEMP}/rollback-state"
 
       - name: Deploy the worker Lambdas
         run: bash scripts/v2-workers/deploy-workers.sh dist/lambdas "${RUNNER_TEMP}/rollback-state"
@@ -209,8 +208,8 @@ jobs:
       - name: Pin the image and version the release
         run: |
           set -euo pipefail
-          bash scripts/platform/pin-image.sh "${OVERLAY}" "${REPOSITORY}" "${DIGEST}" "${SHA}"
-          bash scripts/v2-minimal/version-release.sh "${OVERLAY}" "${SHA}"
+          bash scripts/gke/pin-image.sh "${OVERLAY}" "${REPOSITORY}" "${DIGEST}" "${SHA}"
+          bash scripts/gke/version-release.sh "${OVERLAY}" "${SHA}"
 
       - name: Apply the overlay
         run: kubectl apply -k "${OVERLAY}"
@@ -247,7 +246,7 @@ jobs:
               | sort_by(.metadata.annotations["deployment.kubernetes.io/revision"] | tonumber)
               | last | .metadata.labels["pod-template-hash"]')
           echo "pod-template-hash ${hash} on cashight-v2-gke" >> "${GITHUB_STEP_SUMMARY}"
-          bash scripts/v2-minimal/wait-revision.sh "${API_URL}" "${hash}" 600
+          bash scripts/gke/wait-revision.sh "${API_URL}" "${hash}" 600
 
       - name: Mint smoke access token
         id: token
@@ -256,7 +255,7 @@ jobs:
           COGNITO_HOSTED_UI_DOMAIN: ${{ vars.COGNITO_HOSTED_UI_DOMAIN }}
         run: |
           set -euo pipefail
-          token=$(bash scripts/platform/mint-smoke-token.sh)
+          token=$(bash scripts/gke/mint-smoke-token.sh)
           echo "::add-mask::${token}"
           echo "token=${token}" >> "${GITHUB_OUTPUT}"
 
@@ -276,13 +275,13 @@ jobs:
       # does not fail a release that already passed its checks.
       - name: Prune unused release ConfigMaps
         continue-on-error: true
-        run: bash scripts/v2-minimal/prune-config.sh
+        run: bash scripts/gke/prune-config.sh
 
       # Any failure above: restore the recorded Deployment revision and alias
       # versions, then fail the job (rollback.sh always exits 1).
       - name: Roll back
         if: failure()
-        run: bash scripts/v2-minimal/rollback.sh "${RUNNER_TEMP}/rollback-state"
+        run: bash scripts/gke/rollback.sh "${RUNNER_TEMP}/rollback-state"
 
   spa:
     name: Frontend (cashight.nghuy.link)

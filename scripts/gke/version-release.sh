@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Versions a v2-minimal release in the runner's copy of the overlay, after
+# Versions a release in the runner's copy of the overlay, after
 # pin-image.sh:
 #   - stamps the pod-template annotation cashight.nghuy.link/app-version with
 #     the commit, so every release (even a config-only one) rolls a new pod;

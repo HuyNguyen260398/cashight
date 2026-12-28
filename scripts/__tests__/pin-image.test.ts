@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-// Runs scripts/platform/pin-image.sh against a temp copy of the v2 overlay.
-const script = path.resolve(__dirname, '../platform/pin-image.sh');
-const overlay = path.resolve(__dirname, '../../deploy/cashight/overlays/v2');
-const repo = '010382427026.dkr.ecr.ap-southeast-1.amazonaws.com/cashight-backend';
+// Runs scripts/gke/pin-image.sh against a temp copy of the GKE overlay.
+const script = path.resolve(__dirname, '../gke/pin-image.sh');
+const overlay = path.resolve(__dirname, '../../deploy/cashight/overlays/v2-gke');
+const repo = 'asia-southeast1-docker.pkg.dev/cashight/cashight/cashight-backend';
 const digest = `sha256:${'ab12'.repeat(16)}`;
 const sha = 'c0ffee0123456789c0ffee0123456789c0ffee01';
 
@@ -49,7 +49,7 @@ describe('pin-image.sh', () => {
 
   it('keeps the overlay comments', () => {
     run([dir, repo, digest, sha]);
-    expect(read('kustomization.yaml')).toContain('# Rewritten by scripts/platform/pin-image.sh');
+    expect(read('kustomization.yaml')).toContain('# Rewritten in the runner on every release');
   });
 
   it.each([['latest'], ['sha256:abc'], [`sha256:${'AB12'.repeat(16)}`]])(

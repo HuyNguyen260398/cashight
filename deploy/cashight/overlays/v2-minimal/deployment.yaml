@@ -52,7 +52,7 @@ spec:
                 name: cashight-env
           env:
             # Reported on /health; the release checks it to prove the ALB
-            # reaches the new pod (scripts/v2-minimal/wait-revision.sh).
+            # reaches the new pod (scripts/gke/wait-revision.sh).
             - name: POD_TEMPLATE_HASH
               valueFrom:
                 fieldRef:

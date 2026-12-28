@@ -87,7 +87,7 @@ Every push to `cashight-v2` that touches the app, the overlay or the workflow (a
 
 ## 5. Rollback
 
-**Automatic.** `scripts/v2-minimal/rollback.sh` runs on any failure in the deploy job:
+**Automatic.** `scripts/gke/rollback.sh` runs on any failure in the deploy job:
 
 - If the Deployment moved, `kubectl rollout undo --to-revision=<recorded>` back to exactly the revision recorded before the release, then waits for it. A release that failed before `kubectl apply` leaves the Deployment alone. On the first deploy there is nothing to roll back to, and the log says `no previous revision`.
 - Each worker's `live` alias goes back to the version recorded before the release, even if only one had moved.
