@@ -21,7 +21,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 4. Persists statements to S3 keyed by `statements/{cardLast4}/{year}/{year}-{mm}.json`.
 5. Aggregates across statements for month / quarter / year views, with the period in the URL (`?period=quarter&year=2026&quarter=2`).
 6. Gates all access behind single-user authentication (Auth.js v5: Google + AWS Cognito, one allowlisted email), with an AWS-console-style UI built on the Cloudscape Design System (light/dark modes).
-7. Runs in production on GKE (v2): the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/v2-gke.md`](./docs/v2-gke.md)). Every merge to `main` releases it. v1 (the serverless app in `terraform/`) was retired on 2026-12-19; its code stays so it can be recreated (bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
+7. Runs in production on GKE (v2): the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/v2-gke.md`](./docs/v2-gke.md)). Every merge to `main` releases it. v1 (the serverless app in `terraform/legacy/`) was retired on 2026-12-19; its code stays so it can be recreated (bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
 
 ## Commands
 
@@ -37,12 +37,8 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | Test the parser against the sample PDF | `pnpm tsx scripts/test-parser.ts` |
 | Unit tests | `pnpm test` (vitest) |
 | Run a single vitest file | `pnpm test lib/__tests__/aggregations.test.ts` |
-| Terraform, v1 (from `terraform/`; retired, so an apply by Infrastructure Deploy creates it again) | `terraform init` / `terraform plan` / `terraform apply` — retire / bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md) |
-| v2 test day: bring-up (retired 2026-12-26; resources deleted) | `bash scripts/platform/bring-up.sh` — see [`docs/platform.md`](./docs/platform.md) |
-| v2 test day: teardown (retired) | `bash scripts/platform/teardown.sh "destroy cashight-v2"` |
-| Platform checks | `bash scripts/platform/check-deploy-paths.sh && bash scripts/platform/check-collector.sh && bash scripts/platform/check-cashight-manifests.sh && bash scripts/platform/check-minimal-manifests.sh && bash scripts/gke/check-release-triggers.sh` |
-| v2 persistent resources (deleted 2026-12-26; how to rebuild) | see [`docs/v2-resources.md`](./docs/v2-resources.md) |
-| v2 minimal (retired; workflow removed): apply / teardown | `bash scripts/v2-minimal/apply.sh` · `bash scripts/v2-minimal/teardown.sh "destroy cashight-v2-min"` — see [`docs/v2-minimal.md`](./docs/v2-minimal.md) |
+| Terraform, v1 (from `terraform/legacy/`; retired, so an apply by Infrastructure Deploy creates it again) | `terraform init` / `terraform plan` / `terraform apply` — retire / bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md) |
+| Manifest and release-trigger checks | `bash scripts/gke/check-manifests.sh && bash scripts/gke/check-release-triggers.sh` |
 | Production (GKE): data root / apply / deploy | `terraform -chdir=terraform/v2-gke-data apply` · `bash scripts/v2-gke/apply.sh` (+ `terraform -chdir=terraform/v2-workers apply`) · `v2-gke-release.yaml` (every merge to `main`; v1's Application Deploy is dispatch-only) — see [`docs/v2-gke.md`](./docs/v2-gke.md) |
 | Production (GKE): Grafana dashboard | `terraform -chdir=terraform/v2-gke-grafana apply` — see [`docs/v2-gke.md` §16](./docs/v2-gke.md#16-monitoring) |
 | Production (GKE): connect `kubectl` from a workstation | see [`docs/runbooks/gke-local-access.md`](./docs/runbooks/gke-local-access.md) |

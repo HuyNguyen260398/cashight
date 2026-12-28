@@ -41,7 +41,7 @@ Needs an admin `gh` login, approval rights on the `infrastructure` and `producti
    gh variable set COGNITO_SPA_CLIENT_ID --body "$(terraform -chdir=terraform/legacy output -raw cognito_spa_client_id)"
    ```
 
-   The bucket names and role ARNs do not change. The v2 and v2 minimal builds also read `COGNITO_SPA_CLIENT_ID`.
+   The bucket names and role ARNs do not change.
 
 3. **Get a CI run to deploy.** CI runs only on pull requests and cannot be dispatched. Its Lambda artifacts last 30 days. List recent green runs:
 

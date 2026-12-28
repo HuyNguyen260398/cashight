@@ -102,3 +102,18 @@ describe('the retired EKS stacks', () => {
     expect(found).toEqual([]);
   });
 });
+
+describe('Markdown links', () => {
+  const docs = tracked('CLAUDE.md', 'README.md', 'AGENTS.md', 'docs').filter((f) =>
+    /^(CLAUDE|README|AGENTS)\.md$|^docs\/((runbooks|codebase)\/)?[^/]+\.md$/.test(f),
+  );
+
+  it.each(docs)('%s links only to files that exist', (doc) => {
+    const text = read(doc).replace(/```[\s\S]*?```/g, '');
+    const broken = [...text.matchAll(/\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g)]
+      .map((m) => m[1].split('#')[0])
+      .filter((target) => target && !/^[a-z]+:/i.test(target))
+      .filter((target) => !existsSync(path.resolve(root, path.dirname(doc), decodeURI(target))));
+    expect(broken).toEqual([]);
+  });
+});

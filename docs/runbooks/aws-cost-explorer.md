@@ -40,7 +40,7 @@ authenticated production smoke query and alarm review both pass.
 5. Apply and verify the Terraform plan before deploying the application:
 
    ```bash
-   cd terraform
+   cd terraform/legacy   # v1 only; production is docs/v2-gke.md
    terraform init
    terraform plan
    terraform apply
@@ -170,7 +170,7 @@ Inspect configuration and metadata only; do not download production CSV files
 unless investigating an authorized user report.
 
 ```bash
-EXPORT_BUCKET=$(cd terraform && terraform output -raw cost_exports_bucket_name)
+EXPORT_BUCKET=$(terraform -chdir=terraform/v2-gke-data output -raw cost_exports_bucket_name)
 
 aws s3api get-public-access-block --bucket "$EXPORT_BUCKET"
 aws s3api get-bucket-encryption --bucket "$EXPORT_BUCKET"

@@ -27,12 +27,12 @@ Terraform roots:
 
 | Root | What it holds | In use |
 |------|---------------|--------|
-| `terraform/shared` | Statements data, Cognito, auth guard, secrets, state bucket | Yes |
+| `terraform/shared` | Statements data, Cognito, auth guard, secrets, state bucket, AWS account budget | Yes |
 | `terraform/v2-gke` | Cluster, load balancer, web app hosting, DNS, CI identities | Yes |
 | `terraform/v2-gke-data` | Upload and export buckets, queues, billing dataset | Yes |
 | `terraform/v2-workers` | Parser Lambdas | Yes |
-| `terraform/` | v1, retired; an apply recreates it | No |
-| `terraform/v2`, `v2-minimal`, `platform`, `platform-base` | EKS test environments, retired 2026-12-26 | No (only the account budget in `platform-base`) |
+| `terraform/v2-gke-grafana` | Grafana dashboard | Yes |
+| `terraform/legacy` | v1, retired; an apply recreates it | No |
 
 ### 2) Entry Points
 

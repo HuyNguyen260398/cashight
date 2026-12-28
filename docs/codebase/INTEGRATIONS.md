@@ -47,7 +47,7 @@ The first two were created for v1 and are shared, so retiring v1 did not move an
 - **API:** structured JSON logs in Cloud Logging. **Workers:** CloudWatch Logs.
 - `sanitizeForLog()` in `backend/shared/observability.ts` drops sensitive fields.
 - An uptime check on the API emails the owner when it is down.
-- No tracing or dashboards in production. [`docs/observability.md`](../observability.md) covers the retired EKS test environment only.
+- A Grafana Cloud dashboard and Google alerts watch the cluster ([`docs/v2-gke.md` §16](../v2-gke.md#16-monitoring)). No tracing in production.
 
 ### 6) Evidence
 

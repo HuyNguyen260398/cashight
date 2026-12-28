@@ -84,7 +84,7 @@ instead of reaching a handler.
 
 Use the `cashight-dev` client id, not the production `cashight-spa` one: only
 the dev client lists `http://localhost:3000/auth/callback/` in its callback URLs
-(`terraform/legacy/cognito.tf`), so the production client fails at Cognito with
+(`terraform/shared/identity.tf`), so the production client fails at Cognito with
 `redirect_mismatch`. The dev server checks the token audience against this same
 variable, so no other setting changes.
 
