@@ -43,7 +43,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | Production (GKE): Grafana dashboard | `terraform -chdir=terraform/monitoring apply` — see [`docs/gke.md` §16](./docs/gke.md#16-monitoring) |
 | Production (GKE): connect `kubectl` from a workstation | see [`docs/runbooks/gke-local-access.md`](./docs/runbooks/gke-local-access.md) |
 | Production (GKE): go-live / off DNS | `bash scripts/gke/go-live.sh [--check]` · `dns_live = false` in `terraform/gke/terraform.tfvars`, then `bash scripts/gke/apply.sh` |
-| Production (GKE): build / switch to / delete a cluster | `bash scripts/gke/apply-cluster.sh <name> [--plan-only]` · `bash scripts/gke/switch-cluster.sh <name> [--check]` · `bash scripts/gke/delete-cluster.sh "destroy <name>"` — follow [`docs/runbooks/gke-cluster-migration.md`](./docs/runbooks/gke-cluster-migration.md); a release deploys to every folder in `deploy/gke/clusters` |
+| Production (GKE): build / switch to / delete a cluster | `bash scripts/gke/apply-cluster.sh <name> [--plan-only]` · `bash scripts/gke/switch-cluster.sh <name> [--check \| --emergency]` · `bash scripts/gke/delete-cluster.sh "destroy <name>"` — follow [`docs/runbooks/gke-cluster-migration.md`](./docs/runbooks/gke-cluster-migration.md); a release deploys to every folder in `deploy/gke/clusters` |
 
 `pnpm` is pinned to `11.2.2` via `packageManager` in `package.json` so Amplify uses the same version — keep it in sync.
 

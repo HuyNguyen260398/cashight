@@ -14,9 +14,12 @@
 #   5. wait for the zone's nameserver, then the local resolver, and run the
 #      smoke suite through DNS (unauthenticated, as go-live.sh does).
 #
-#   switch-cluster.sh <cluster_name> [--check]
+#   switch-cluster.sh <cluster_name> [--check | --emergency]
 #
-# Back: the same command with the other cluster's name.
+# Back: the same command with the other cluster's name. If the live cluster is
+# the broken one, add --emergency: it does not contact that cluster, and skips
+# the release and version checks, which a broken cluster can never pass. The
+# checks of the target and of the plan stay.
 #
 # Needs the same credentials as scripts/gke/apply.sh, plus `gh` (signed in).
 # Test seams (scripts/__tests__/gke-cluster-scripts.test.ts): TFVARS,
@@ -25,7 +28,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <cluster_name> [--check]" >&2
+  echo "usage: $0 <cluster_name> [--check | --emergency]" >&2
   exit 1
 }
 die() {
@@ -37,10 +40,13 @@ log() { echo "==> $*"; }
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage
 name=$1
 check_only=false
-if [ "$#" -eq 2 ]; then
-  [ "$2" = "--check" ] || usage
-  check_only=true
-fi
+emergency=false
+case "${2:-}" in
+  "") [ "$#" -eq 1 ] || usage ;;
+  --check) check_only=true ;;
+  --emergency) emergency=true ;;
+  *) usage ;;
+esac
 [[ "$name" =~ ^cashight-([a-z0-9]+-)?gke(-[a-z0-9]+)?$ ]] || die "'$name' is not a cluster name"
 
 cd "$(git rev-parse --show-toplevel)"
@@ -88,25 +94,32 @@ state=$(gcloud certificate-manager certificates describe "$certificate" --locati
   --project "$project" --format 'value(managed.state)')
 [ "$state" = "ACTIVE" ] || die "certificate $certificate is '$state', not ACTIVE"
 
-log "Latest gke-release.yaml run on main"
-last_run=$(gh run list --workflow gke-release.yaml --branch main --limit 1 \
-  --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
-[ "$last_run" = "completed success" ] || die "the latest release run on main is '$last_run', not 'completed success'"
+hint="If $live is broken and users must leave it now, use --emergency."
+if [ "$emergency" = "true" ]; then
+  log "--emergency: not checking the latest release or any cluster but $name"
+  bash scripts/gke/cluster-credentials.sh "$name" "$work/$name.kubeconfig" || die "cannot reach $name"
+else
+  log "Latest gke-release.yaml run on main"
+  last_run=$(gh run list --workflow gke-release.yaml --branch main --limit 1 \
+    --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+  [ "$last_run" = "completed success" ] || die "the latest release run on main is '$last_run', not 'completed success'. $hint"
 
-log "The version on every cluster"
-versions=''
-for folder in "$CLUSTERS_DIR"/*/; do
-  cluster=$(basename "$folder")
-  bash scripts/gke/cluster-credentials.sh "$cluster" "$work/$cluster.kubeconfig"
-  version=$(KUBECONFIG="$work/$cluster.kubeconfig" kubectl get deployment cashight-api -n cashight \
-    -o jsonpath='{.spec.template.metadata.annotations.cashight\.nghuy\.link/app-version}') ||
-    die "cannot read the version on $cluster"
-  [ -n "$version" ] || die "$cluster has no released version"
-  versions+="$version $cluster"$'\n'
-done
-[ "$(printf '%s' "$versions" | cut -d' ' -f1 | sort -u | wc -l)" -eq 1 ] ||
-  die "the clusters run different versions:
+  log "The version on every cluster"
+  versions=''
+  for folder in "$CLUSTERS_DIR"/*/; do
+    cluster=$(basename "$folder")
+    bash scripts/gke/cluster-credentials.sh "$cluster" "$work/$cluster.kubeconfig" ||
+      die "cannot reach $cluster. $hint"
+    version=$(KUBECONFIG="$work/$cluster.kubeconfig" kubectl get deployment cashight-api -n cashight \
+      -o jsonpath='{.spec.template.metadata.annotations.cashight\.nghuy\.link/app-version}') ||
+      die "cannot read the version on $cluster. $hint"
+    [ -n "$version" ] || die "$cluster has no released version"
+    versions+="$version $cluster"$'\n'
+  done
+  [ "$(printf '%s' "$versions" | cut -d' ' -f1 | sort -u | wc -l)" -eq 1 ] ||
+    die "the clusters run different versions. $hint
 $versions"
+fi
 
 address=$(gcloud compute addresses describe "$name-api" --global --project "$project" --format 'value(address)')
 [ -n "$address" ] || die "$name-api has no address"

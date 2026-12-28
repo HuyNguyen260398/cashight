@@ -79,7 +79,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
    bash scripts/gke/prove-identity.sh <new>
    ```
 
-**Way back:** `bash scripts/gke/delete-cluster.sh "destroy <new>"`. Users never reached it.
+**Way back:** `bash scripts/gke/delete-cluster.sh "destroy <new>"`. Users never reached it. It also deletes a cluster whose build stopped halfway, which is what to do when `apply-cluster.sh` fails and then refuses because it would replace something.
 
 ## 3. Test
 
@@ -146,7 +146,13 @@ Every command runs from the repository root on `main`, with both clouds' credent
 
 4. **The owner signs in and uploads one statement.** It must parse and appear.
 
-**Way back, at any time until stage 6:** `bash scripts/gke/switch-cluster.sh <old>`. Clients follow within the record's 60 seconds, plus their own caches. Nothing is lost: both clusters use the same data.
+**Way back, at any time until stage 6:** `bash scripts/gke/switch-cluster.sh <old>`. If `<new>` is broken, or its release failed, that is refused; add `--emergency`:
+
+```bash
+bash scripts/gke/switch-cluster.sh <old> --emergency
+```
+
+It does not contact `<new>`, and skips the release and version checks. It still checks the certificate and health of `<old>`, and that only the DNS record changes. Clients follow within the record's 60 seconds, plus their own caches. Nothing is lost: both clusters use the same data.
 
 If the switch stopped after "Applying the saved plan", run the same command again: it continues.
 
@@ -193,7 +199,8 @@ If `<new>` caused a failure: switch back, fix it, and start the 7 days again.
 
 | What you see | What to do |
 |---|---|
-| A release fails on one cluster | Nothing by hand: it rolled back on both. Read the failed step, fix it, and merge again |
+| A release fails on one cluster | Nothing by hand: it rolled back on both. Read the failed step, fix it, and merge again. On the first release to a new cluster there is nothing to go back to, so the failed version stays there; users are not on it |
+| Users are on `<new>` and it is broken | `bash scripts/gke/switch-cluster.sh <old> --emergency` |
 | A release fails on `<new>` and you need to release now | Remove `deploy/gke/clusters/<new>` by pull request. Only if users are on `<old>` |
 | `switch-cluster.sh`: the clusters run different versions | Dispatch the GKE Release workflow and wait until it is green |
 | `switch-cluster.sh`: the plan does more than move the record | Someone's change is not applied yet. Apply it by itself with `scripts/gke/apply.sh`, then switch |

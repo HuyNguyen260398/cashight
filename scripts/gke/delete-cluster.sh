@@ -9,7 +9,7 @@
 #   delete-cluster.sh "destroy <cluster_name>"
 #
 # Not for cashight-v2-gke, which is part of terraform/gke. Safe to run again
-# after a destroy that stopped halfway.
+# after a destroy that stopped halfway, and works on a half-built cluster.
 #
 # Needs the same credentials as scripts/gke/apply.sh. Test seams: those of
 # delete-load-balancer.sh.
@@ -47,11 +47,19 @@ vars=(-var-file="clusters/$name.tfvars" -var deletion_protection=false)
 # Only while the state still holds a protected cluster: after a destroy that
 # stopped halfway, this plan would create again what is already gone.
 terraform -chdir="$ROOT" show -json >"$work/state.json"
-protected=$(jq -r '.values.root_module.resources[]?
-  | select(.address == "google_container_cluster.this") | .values.deletion_protection' "$work/state.json")
-if [ "$protected" = "true" ]; then
+cluster_state() {
+  jq -r ".values.root_module.resources[]?
+    | select(.address == \"google_container_cluster.this\") | $1" "$work/state.json"
+}
+if [ "$(cluster_state .values.deletion_protection)" = "true" ]; then
   log "Lifting deletion protection of $name"
-  terraform -chdir="$ROOT" plan -input=false "${vars[@]}" -out="$work/unprotect.tfplan"
+  # Terraform marks a cluster whose creation failed, and would replace it here.
+  if [ "$(cluster_state '.tainted // false')" = "true" ]; then
+    terraform -chdir="$ROOT" untaint google_container_cluster.this
+  fi
+  # Only the cluster: after a build that stopped halfway, a plan of the whole
+  # folder would also create the rest.
+  terraform -chdir="$ROOT" plan -input=false "${vars[@]}" -target=google_container_cluster.this -out="$work/unprotect.tfplan"
   terraform -chdir="$ROOT" show -json "$work/unprotect.tfplan" >"$work/unprotect.json"
   changes=$(jq -r '.resource_changes[]? | select(.change.actions != ["no-op"])
     | "\(.change.actions | join(",")) \(.address)"' "$work/unprotect.json")

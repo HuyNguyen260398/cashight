@@ -418,6 +418,8 @@ describe('switch-cluster.sh', () => {
     changes?: unknown[];
     applyFails?: boolean;
     resolvesTo?: string;
+    /** A cluster whose control plane does not answer. */
+    unreachable?: string;
   }
 
   function setup({
@@ -430,6 +432,7 @@ describe('switch-cluster.sh', () => {
     changes = [SWITCHED],
     applyFails = false,
     resolvesTo = ADDRESS[NEW],
+    unreachable = 'none',
   }: Setup = {}) {
     for (const name of Object.keys(ADDRESS)) mkdirSync(path.join(dir, 'clusters', name), { recursive: true });
     tfvars = path.join(dir, 'terraform.tfvars');
@@ -449,6 +452,7 @@ exit 0`,
     stub(
       'gcloud',
       `case "$*" in
+  *"get-credentials ${unreachable} "*) exit 1 ;;
   *"get-credentials"*) echo credentials > "$KUBECONFIG" ;;
   *"certificates describe"*) echo "${certState}" ;;
   *"addresses describe ${NEW}-api "*) echo ${ADDRESS[NEW]} ;;
@@ -512,6 +516,48 @@ exit 0`,
     expect(result.status, result.stderr).toBe(0);
     expect(recorded().some((l) => l.includes('certificates describe cashight-v2-gke-api-main '))).toBe(true);
     expect(saved()).toContain(`live_cluster = "${OLD}"`);
+  });
+
+  // The way back must work when the cluster users are on is the broken one.
+  const back = { ...SWITCHED, change: { actions: ['update'], after: { records: [ADDRESS[OLD]] } } };
+  const broken: Setup = {
+    live: NEW,
+    changes: [back],
+    resolvesTo: ADDRESS[OLD],
+    lastRun: 'completed failure',
+    versions: { [OLD]: 'aaaa', [NEW]: 'bbbb' },
+    unreachable: NEW,
+  };
+
+  it('--emergency leaves a broken cluster without asking it, or the last release, anything', () => {
+    setup(broken);
+    const result = go([OLD, '--emergency']);
+    expect(result.status, result.stderr).toBe(0);
+    expect(applied()).toBe(true);
+    expect(saved()).toContain(`live_cluster = "${OLD}"`);
+    expect(recorded().some((l) => l.includes(`get-credentials ${NEW} `))).toBe(false);
+  });
+
+  it('without --emergency the same switch is refused, and the message names the option', () => {
+    for (const overrides of [broken, { ...broken, lastRun: 'completed success' }]) {
+      setup(overrides);
+      const result = go([OLD]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('--emergency');
+      expect(applied()).toBe(false);
+    }
+  });
+
+  it.each<[string, Setup, string]>([
+    ['certificate', { certState: 'PROVISIONING' }, 'PROVISIONING'],
+    ['health', { health: null }, '/health'],
+    ['plan', { changes: [back, { address: 'google_compute_network.this', change: { actions: ['delete'] } }] }, 'google_compute_network.this'],
+  ])("--emergency still checks the target's %s", (_name, overrides, message) => {
+    setup({ ...broken, ...overrides });
+    const result = go([OLD, '--emergency']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(message);
+    expect(applied()).toBe(false);
   });
 
   it('--check applies nothing and saves nothing', () => {
@@ -635,6 +681,10 @@ describe('deleting one cluster', () => {
     reachable?: boolean;
     lookupFails?: string;
     protection?: 'true' | 'false' | 'gone';
+    /** Creation failed, so Terraform would replace the cluster. */
+    tainted?: boolean;
+    /** What a plan of the whole folder would still create. */
+    pending?: string[];
     unprotect?: { address: string; change: { actions: string[] } }[];
   }
 
@@ -647,20 +697,35 @@ describe('deleting one cluster', () => {
     reachable = true,
     lookupFails = 'nothing',
     protection = 'true',
+    tainted = false,
+    pending = [],
     unprotect = [{ address: 'google_container_cluster.this', change: { actions: ['update'] } }],
   }: Setup = {}) {
     for (const name of released) mkdirSync(path.join(dir, 'clusters', name), { recursive: true });
     mkdirSync(path.join(dir, 'clusters'), { recursive: true });
     const resources =
-      protection === 'gone' ? [] : [{ address: 'google_container_cluster.this', values: { deletion_protection: protection === 'true' } }];
+      protection === 'gone' ? [] : [{ address: 'google_container_cluster.this', tainted, values: { deletion_protection: protection === 'true' } }];
     writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ values: { root_module: { resources } } }));
-    writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ resource_changes: unprotect }));
+    // Like Terraform: -target leaves out what the rest of the folder needs, and
+    // a tainted cluster is replaced until it is untainted.
+    const creates = pending.map((address) => ({ address, change: { actions: ['create'] } }));
+    const replaced = [{ address: 'google_container_cluster.this', change: { actions: ['delete', 'create'] } }];
+    writeFileSync(path.join(dir, 'targeted.json'), JSON.stringify({ resource_changes: unprotect }));
+    writeFileSync(path.join(dir, 'whole.json'), JSON.stringify({ resource_changes: [...unprotect, ...creates] }));
+    writeFileSync(path.join(dir, 'tainted.json'), JSON.stringify({ resource_changes: replaced }));
+    if (tainted) writeFileSync(path.join(dir, 'is-tainted'), '');
     stub(
       'terraform',
       `echo "data-dir \${TF_DATA_DIR:-none}" >> "$CALLS"
 case "$*" in
   *"output -raw live_cluster"*) ${live ? `echo -n ${live}` : 'exit 1'} ;;
   *"output -raw dns_live"*) echo -n true ;;
+  *" untaint "*"google_container_cluster.this"*) rm -f "${dir}/is-tainted" ;;
+  *" plan "*)
+    kind=whole
+    case "$*" in *"-target=google_container_cluster.this"*) kind=targeted ;; esac
+    [ ! -f "${dir}/is-tainted" ] || kind=tainted
+    cp "${dir}/$kind.json" "${dir}/plan.json" ;;
   *"show -json "*) cat "${path.join(dir, 'plan.json')}" ;;
   *"show -json") cat "${path.join(dir, 'state.json')}" ;;
 esac
@@ -799,6 +864,16 @@ exit 0`,
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('create google_compute_network.this');
     expect(terraform().some((l) => / apply /.test(l))).toBe(false);
+  });
+
+  it.each<[string, Setup]>([
+    ['later resources were never made', { pending: ['kubernetes_namespace_v1.cashight'] }],
+    ['creating the cluster itself failed', { tainted: true }],
+  ])('delete-cluster.sh deletes a half-built cluster when %s', (_case, overrides) => {
+    setup(overrides);
+    const result = deleteCluster();
+    expect(result.status, result.stderr).toBe(0);
+    expect(terraform().filter((l) => / apply /.test(l))).toHaveLength(2);
   });
 
   // Planning without -destroy would create again what is already gone.
