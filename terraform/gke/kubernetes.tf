@@ -36,7 +36,7 @@ resource "kubernetes_limit_range_v1" "defaults" {
 
 locals {
   # GKE maps a Google service account to a Kubernetes user named by its email.
-  ci_kubernetes_user = google_service_account.ci.email
+  ci_kubernetes_users = [google_service_account.ci.email, google_service_account.release.email]
 }
 
 resource "kubernetes_role_binding_v1" "ci_edit" {
@@ -51,10 +51,13 @@ resource "kubernetes_role_binding_v1" "ci_edit" {
     name      = "edit"
   }
 
-  subject {
-    api_group = "rbac.authorization.k8s.io"
-    kind      = "User"
-    name      = local.ci_kubernetes_user
+  dynamic "subject" {
+    for_each = local.ci_kubernetes_users
+    content {
+      api_group = "rbac.authorization.k8s.io"
+      kind      = "User"
+      name      = subject.value
+    }
   }
 }
 
@@ -91,9 +94,12 @@ resource "kubernetes_role_binding_v1" "ci_gateway" {
     name      = kubernetes_role_v1.ci_gateway.metadata[0].name
   }
 
-  subject {
-    api_group = "rbac.authorization.k8s.io"
-    kind      = "User"
-    name      = local.ci_kubernetes_user
+  dynamic "subject" {
+    for_each = local.ci_kubernetes_users
+    content {
+      api_group = "rbac.authorization.k8s.io"
+      kind      = "User"
+      name      = subject.value
+    }
   }
 }

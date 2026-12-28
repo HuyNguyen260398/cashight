@@ -1,0 +1,31 @@
+# The merged API on GKE Autopilot, served at api.cashight.nghuy.link through a
+# GKE Gateway. Applied with kubectl by the release workflow; there is no Argo CD.
+#
+# Not applied by itself: each folder in ../clusters adds the four values that
+# belong to one cluster (certificate map, IP address, TLS policy, API role),
+# which read "set-by-cluster" here. A release deploys to every folder there.
+#
+# The cashight Namespace, its LimitRange and the release's RBAC belong to
+# Terraform (the release's namespace-scoped access cannot create them), and
+# every kind here is one that RBAC covers. Account values are copied from
+# `terraform output`; scripts/gke/check-overlay.sh compares them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cashight
+resources:
+  - serviceaccount.yaml
+  - env.yaml
+  - deployment.yaml
+  - pdb.yaml
+  - service.yaml
+  - gateway.yaml
+  - gcpgatewaypolicy.yaml
+  - httproute.yaml
+  - healthcheckpolicy.yaml
+# Rewritten in the runner on every release; the committed digest is only a
+# placeholder that renders.
+images:
+  - name: cashight-backend
+    # terraform -chdir=terraform/gke output -raw artifact_repository
+    newName: asia-southeast1-docker.pkg.dev/cashight/cashight/cashight-backend
+    digest: sha256:d325c3ef47f9a44f6bf2f9c6a1fa860dad93334559378744e17e368d957a188a

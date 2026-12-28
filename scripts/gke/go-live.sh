@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Puts the GKE stack on DNS: cashight.nghuy.link (web app, CloudFront) and
-# api.cashight.nghuy.link (API, the Gateway's static IP).
+# api.cashight.nghuy.link (API, the live cluster's static IP). To move the API
+# to another cluster later, use switch-cluster.sh.
 #   1. refuse unless every precondition holds: the API certificate is ACTIVE,
 #      /health answers ok through the static IP, the latest release on
 #      main is green, index.html is in the web app bucket, the
 #      cashight-gcp-spa client has exactly the two cashight-gcp URLs, and no
 #      record for either hostname exists that this stack does not own;
 #   2. plan terraform/gke with dns_live=true and refuse unless the plan only
-#      creates the two hostname records and the uptime check, and the
+#      creates the hostname records, the uptime check and the alerts, and the
 #      cashight-gcp uploads and cost-exports buckets allow exactly the web
 #      app's origin (CORS);
 #   3. (--check stops here, changing nothing)
@@ -54,13 +55,17 @@ ZONE=nghuy.link
 APP_HOST=cashight.nghuy.link
 API_HOST=api.cashight.nghuy.link
 APP_ORIGIN=https://$APP_HOST
-CERTIFICATE=cashight-v2-gke-api-main
 UPTIME_CHECK=cashight-gcp-api-health
 # What the plan may do: create these, nothing else.
 ALLOWED_CHANGES='create aws_route53_record.api[0]
 create aws_route53_record.app["A"]
 create aws_route53_record.app["AAAA"]
-create google_monitoring_uptime_check_config.api[0]'
+create google_monitoring_uptime_check_config.api[0]
+create google_monitoring_notification_channel.email[0]
+create google_monitoring_alert_policy.api_down[0]
+create google_monitoring_alert_policy.gke["pod-restarting"]
+create google_monitoring_alert_policy.gke["memory-high"]
+create google_monitoring_alert_policy.gke["api-5xx"]'
 
 log() { echo "==> $*"; }
 die() {
@@ -75,7 +80,13 @@ out() { terraform -chdir="$ROOT" output -raw "$1"; }
 
 dns_live=$(out dns_live 2>/dev/null) || die "cannot read $ROOT's outputs; is it applied?"
 project=$(out project_id)
-address=$(out static_ip_address)
+live=$(out live_cluster)
+# By name: the static_ip_address output is empty until dns_live is true.
+address=$(gcloud compute addresses describe "$live-api" --global --project "$project" --format 'value(address)')
+[ -n "$address" ] || die "the live cluster $live has no address $live-api"
+# The first cluster's certificate has a name of its own.
+CERTIFICATE=$live-api
+[ "$live" != cashight-v2-gke ] || CERTIFICATE=cashight-v2-gke-api-main
 frontend_bucket=$(out frontend_bucket)
 pool_id=$(out cognito_user_pool_id)
 client_id=$(out gcp_spa_client_id)
@@ -131,7 +142,7 @@ terraform -chdir="$ROOT" show -json "$plan" >"$plan_json"
 changes=$(jq -r '.resource_changes[]? | select(.change.actions != ["no-op"])
   | "\(.change.actions | join(",")) \(.address)"' "$plan_json")
 unexpected=$(grep -vxF -f <(printf '%s\n' "$ALLOWED_CHANGES") <<<"$changes" || true)
-[ -z "$unexpected" ] || die "the plan does more than create the hostname records and the uptime check:
+[ -z "$unexpected" ] || die "the plan does more than create the hostname records, the uptime check and the alerts:
 $unexpected"
 
 for output in uploads_bucket cost_exports_bucket; do
@@ -206,7 +217,7 @@ cat <<NEXT
 ==> $APP_ORIGIN is live.
   API          https://$API_HOST -> $address
   web app      $APP_ORIGIN (CloudFront)
-  uptime check $UPTIME_CHECK (no notification channel)
-Next: the browser acceptance (plan Task 11, Step 6).
+  uptime check $UPTIME_CHECK
+Next: sign in at $APP_ORIGIN and open a statement.
 Rollback: set dns_live = false in $TFVARS, then bash scripts/gke/apply.sh
 NEXT

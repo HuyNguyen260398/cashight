@@ -37,6 +37,7 @@ provider "aws" {
 # change what the runs below test; runs override them where they need to.
 variables {
   project_id      = "cashight"
+  live_cluster    = "cashight-v2-gke"
   dns_live        = false
   enable_budget   = false
   billing_account = ""
@@ -76,10 +77,10 @@ override_data {
   }
 }
 
-override_resource {
-  target          = google_compute_global_address.api
-  override_during = plan
-  values          = { address = "203.0.113.10" }
+# The live cluster's address, looked up by name (dns.tf).
+override_data {
+  target = data.google_compute_global_address.live
+  values = { address = "203.0.113.10" }
 }
 
 override_data {
@@ -154,6 +155,19 @@ override_resource {
   }
 }
 
+override_resource {
+  override_during = plan
+  target          = google_certificate_manager_dns_authorization.api
+  values = {
+    id = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-api"
+    dns_resource_record = [{
+      name = "_acme-challenge_test.api.cashight.nghuy.link."
+      type = "CNAME"
+      data = "lasting.authorize.certificatemanager.goog."
+    }]
+  }
+}
+
 override_data {
   target = data.aws_iam_openid_connect_provider.github
   values = { arn = "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com" }
@@ -171,6 +185,15 @@ override_resource {
   values = {
     email = "cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
     name  = "projects/cashight/serviceAccounts/cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  override_during = plan
+  target          = google_service_account.release
+  values = {
+    email = "cashight-gke-ci@cashight.iam.gserviceaccount.com"
+    name  = "projects/cashight/serviceAccounts/cashight-gke-ci@cashight.iam.gserviceaccount.com"
   }
 }
 
@@ -224,17 +247,8 @@ run "autopilot_cluster" {
   }
 }
 
-run "web_bucket_kept_while_protected" {
-  command = plan
-
-  assert {
-    condition     = aws_s3_bucket.frontend.force_destroy == false
-    error_message = "while deletion protection is on, a destroy cannot empty the web app bucket"
-  }
-}
-
-# scripts/gke/teardown.sh lifts deletion protection before destroying.
-run "teardown_lifts_protection" {
+# Lifting the cluster's protection must never expose the live web app.
+run "web_bucket_is_never_force_destroyed" {
   command = plan
 
   variables {
@@ -243,12 +257,12 @@ run "teardown_lifts_protection" {
 
   assert {
     condition     = google_container_cluster.this.deletion_protection == false
-    error_message = "the teardown's protection-off apply unprotects the cluster"
+    error_message = "the variable unprotects the cluster"
   }
 
   assert {
-    condition     = aws_s3_bucket.frontend.force_destroy == true
-    error_message = "the teardown's protection-off apply lets the destroy empty the versioned web app bucket"
+    condition     = aws_s3_bucket.frontend.force_destroy == false
+    error_message = "Terraform can never empty the web app bucket"
   }
 }
 
@@ -721,6 +735,68 @@ run "outputs" {
   }
 }
 
+run "live_cluster_is_validated" {
+  command = plan
+
+  variables {
+    live_cluster = "cashight"
+  }
+
+  expect_failures = [var.live_cluster]
+}
+
+run "live_cluster_cannot_be_empty" {
+  command = plan
+
+  variables {
+    live_cluster = ""
+  }
+
+  expect_failures = [var.live_cluster]
+}
+
+run "a_later_cluster_name_is_accepted" {
+  command = plan
+
+  variables {
+    live_cluster = "cashight-gke-2"
+  }
+
+  assert {
+    condition     = output.live_cluster == "cashight-gke-2"
+    error_message = "the next migration needs a new name"
+  }
+}
+
+# One approval serves every cluster, so deleting a cluster never breaks the
+# live certificate's renewal.
+run "lasting_certificate_approval" {
+  command = plan
+
+  assert {
+    condition = (
+      google_certificate_manager_dns_authorization.api.name == "cashight-gke-api" &&
+      google_certificate_manager_dns_authorization.api.type == "PER_PROJECT_RECORD" &&
+      google_certificate_manager_dns_authorization.api.domain == "api.cashight.nghuy.link"
+    )
+    error_message = "a per-project approval, so its record cannot clash with the old one's"
+  }
+
+  assert {
+    condition = (
+      aws_route53_record.api_authorization.name == "_acme-challenge_test.api.cashight.nghuy.link" &&
+      aws_route53_record.api_authorization.type == "CNAME" &&
+      aws_route53_record.api_authorization.records == toset(["lasting.authorize.certificatemanager.goog."])
+    )
+    error_message = "the CNAME comes from the approval"
+  }
+
+  assert {
+    condition     = output.api_dns_authorization_id == "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-api"
+    error_message = "terraform/cluster reads the approval's ID"
+  }
+}
+
 # ── CI identity: Google (Task 5) ─────────────────────────────────────────────
 
 run "wif_accepts_only_the_release_branches" {
@@ -773,6 +849,35 @@ run "ci_service_account_bindings" {
       google_project_iam_member.ci_cluster_viewer.member == "serviceAccount:cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
     )
     error_message = "the CI account's only project-level role is container.clusterViewer, non-authoritative"
+  }
+}
+
+# The account that replaces cashight-v2-gke-ci; both work until the old
+# cluster is deleted.
+run "release_account_bindings" {
+  command = plan
+
+  assert {
+    condition     = google_service_account.release.account_id == "cashight-gke-ci"
+    error_message = "release service account name"
+  }
+
+  assert {
+    condition = (
+      google_service_account_iam_member.release_workload_identity.role == "roles/iam.workloadIdentityUser" &&
+      google_service_account_iam_member.release_workload_identity.member == "principalSet://iam.googleapis.com/projects/407242879910/locations/global/workloadIdentityPools/github/attribute.repository/HuyNguyen260398/cashight"
+    )
+    error_message = "only this repository's principal set may impersonate it"
+  }
+
+  assert {
+    condition = (
+      google_artifact_registry_repository_iam_member.release_writer.role == "roles/artifactregistry.writer" &&
+      google_artifact_registry_repository_iam_member.release_writer.repository == "projects/cashight/locations/asia-southeast1/repositories/cashight" &&
+      google_project_iam_member.release_cluster_viewer.role == "roles/container.clusterViewer" &&
+      alltrue([for m in [google_artifact_registry_repository_iam_member.release_writer.member, google_project_iam_member.release_cluster_viewer.member] : m == "serviceAccount:cashight-gke-ci@cashight.iam.gserviceaccount.com"])
+    )
+    error_message = "push images to one repository and view clusters, nothing else"
   }
 }
 
@@ -830,7 +935,7 @@ run "ci_rbac" {
       kubernetes_role_binding_v1.ci_edit.metadata[0].namespace == "cashight" &&
       kubernetes_role_binding_v1.ci_edit.role_ref[0].kind == "ClusterRole" &&
       kubernetes_role_binding_v1.ci_edit.role_ref[0].name == "edit" &&
-      [for s in kubernetes_role_binding_v1.ci_edit.subject : { kind = s.kind, name = s.name }] == [{ kind = "User", name = "cashight-v2-gke-ci@cashight.iam.gserviceaccount.com" }]
+      [for s in kubernetes_role_binding_v1.ci_edit.subject : { kind = s.kind, name = s.name }] == [for a in ["cashight-v2-gke-ci", "cashight-gke-ci"] : { kind = "User", name = "${a}@cashight.iam.gserviceaccount.com" }]
     )
     error_message = "ClusterRole edit, in cashight only, for the CI service account"
   }
@@ -856,7 +961,7 @@ run "ci_rbac" {
       kubernetes_role_binding_v1.ci_gateway.metadata[0].namespace == "cashight" &&
       kubernetes_role_binding_v1.ci_gateway.role_ref[0].kind == "Role" &&
       kubernetes_role_binding_v1.ci_gateway.role_ref[0].name == "cashight-ci-gateway" &&
-      [for s in kubernetes_role_binding_v1.ci_gateway.subject : { kind = s.kind, name = s.name }] == [{ kind = "User", name = "cashight-v2-gke-ci@cashight.iam.gserviceaccount.com" }]
+      [for s in kubernetes_role_binding_v1.ci_gateway.subject : { kind = s.kind, name = s.name }] == [for a in ["cashight-v2-gke-ci", "cashight-gke-ci"] : { kind = "User", name = "${a}@cashight.iam.gserviceaccount.com" }]
     )
     error_message = "the Gateway Role is bound to the CI service account"
   }
@@ -940,7 +1045,7 @@ run "ci_outputs" {
   command = plan
 
   assert {
-    condition     = output.ci_service_account_email == "cashight-v2-gke-ci@cashight.iam.gserviceaccount.com"
+    condition     = output.ci_service_account_email == "cashight-gke-ci@cashight.iam.gserviceaccount.com"
     error_message = "the CI account the repository variable comes from"
   }
 }
@@ -997,6 +1102,11 @@ run "dns_live_records_and_uptime_check" {
   }
 
   assert {
+    condition     = data.google_compute_global_address.live[0].name == "cashight-v2-gke-api"
+    error_message = "the address is the live cluster's, by name"
+  }
+
+  assert {
     condition     = keys(aws_route53_record.app) == ["A", "AAAA"]
     error_message = "the web app has exactly an A and an AAAA alias"
   }
@@ -1048,6 +1158,24 @@ run "dns_live_records_and_uptime_check" {
 override_data {
   target = data.google_project.this
   values = { number = "407242879910" }
+}
+
+run "api_record_follows_the_live_cluster" {
+  command = plan
+
+  variables {
+    dns_live     = true
+    live_cluster = "cashight-gke"
+  }
+
+  assert {
+    condition = (
+      data.google_compute_global_address.live[0].name == "cashight-gke-api" &&
+      aws_route53_record.api[0].records == toset(["203.0.113.10"]) &&
+      output.static_ip_address == "203.0.113.10"
+    )
+    error_message = "changing live_cluster moves the API's record to that cluster's address"
+  }
 }
 
 run "budget_off_by_default" {
@@ -1264,6 +1392,24 @@ run "gke_alerts" {
   }
 }
 
+
+run "alerts_cover_every_monitored_cluster" {
+  command = plan
+
+  variables {
+    dns_live           = true
+    alert_email        = "owner@example.com"
+    monitored_clusters = ["cashight-v2-gke", "cashight-gke"]
+  }
+
+  assert {
+    condition = alltrue([
+      for k in ["pod-restarting", "memory-high"] :
+      strcontains(one(google_monitoring_alert_policy.gke[k].conditions[0].condition_prometheus_query_language).query, "cluster_name=~\"cashight-gke|cashight-v2-gke\"")
+    ])
+    error_message = "the pod alerts watch both clusters while both run"
+  }
+}
 
 # ── Main-domain certificates (main-domain plan Task 8) ───────────────────────
 # Issued ahead of the cutover (PR C) and served since it (PR E).

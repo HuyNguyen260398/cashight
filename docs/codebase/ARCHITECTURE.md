@@ -90,4 +90,4 @@ See [Step 33](../plans/33-dashboard-consolidation.md) for exact files, verificat
 
 - `backend/server/routes.ts`, `backend/server/api-all-service.ts`, `backend/server/jwt.ts`
 - `backend/functions/parser-worker/handler.ts`, `backend/functions/dashboard-api/handler.ts`
-- `deploy/gke/`, `terraform/gke/`, `terraform/data/`, `terraform/workers/`, `terraform/shared/`
+- `deploy/gke/`, `terraform/gke/`, `terraform/cluster/`, `terraform/data/`, `terraform/workers/`, `terraform/shared/`

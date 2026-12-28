@@ -1,17 +1,29 @@
 #!/usr/bin/env bash
-# Compares the account values committed in deploy/gke
-# with the live Terraform outputs of terraform/data and
-# terraform/gke. A re-created resource (new bucket suffix, new client, new
+# Compares the account values committed in deploy/gke with the live Terraform
+# outputs: the shared ones in base/ with terraform/data and terraform/gke, and
+# one cluster's own four with that cluster (cluster-outputs.sh). A re-created resource (new bucket suffix, new client, new
 # role, new IP or certificate map) would otherwise break requests silently.
 #
-# Inputs: `terraform output -json` of both roots, read live unless
-# GKE_DATA_OUTPUTS_JSON / GKE_OUTPUTS_JSON name files holding them.
+#   check-overlay.sh <cluster_name>
+#
+# Inputs: `terraform output -json` of each, read live unless
+# GKE_DATA_OUTPUTS_JSON / GKE_OUTPUTS_JSON / GKE_CLUSTER_OUTPUTS_JSON name files
+# holding them.
 # Exit 1 with one FAIL line per differing or missing value.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-OVERLAY=deploy/gke
+[ "$#" -eq 1 ] || {
+  echo "usage: $0 <cluster_name>" >&2
+  exit 1
+}
+OVERLAY=deploy/gke/base
+CLUSTER=deploy/gke/clusters/$1
+[ -d "$CLUSTER" ] || {
+  echo "check-overlay: $CLUSTER not found" >&2
+  exit 1
+}
 # The smoke client is the second COGNITO_CLIENT_IDS entry; it belongs to v1's
 # Terraform and is checked by scripts/gke/check-manifests.sh.
 
@@ -25,6 +37,17 @@ if [ -n "${GKE_OUTPUTS_JSON:-}" ]; then
 else
   gke=$(terraform -chdir=terraform/gke output -json)
 fi
+if [ -n "${GKE_CLUSTER_OUTPUTS_JSON:-}" ]; then
+  cluster=$(cat "$GKE_CLUSTER_OUTPUTS_JSON")
+else
+  cluster=$(bash scripts/gke/cluster-outputs.sh "$1")
+fi
+
+rendered=$(mktemp)
+trap 'rm -f "$rendered"' EXIT
+kubectl kustomize "$CLUSTER" >"$rendered"
+# of <kind> <yq expression>: a value of the one object of that kind.
+of() { yq -N -r "select(.kind == \"$1\") | $2" "$rendered"; }
 
 failures=0
 # expect <label> <committed value> <expected value>; an empty expected value
@@ -45,8 +68,7 @@ with_prefix() { if [ -n "$2" ]; then echo "$1$2"; fi; }
 with_suffix() { if [ -n "$1" ]; then echo "$1$2"; fi; }
 env_value() { yq -r ".data.$1" "$OVERLAY/env.yaml"; }
 container_env() {
-  yq -r ".spec.template.spec.containers[] | select(.name == \"app\") | .env[] | select(.name == \"$1\") | .value" \
-    "$OVERLAY/deployment.yaml"
+  of Deployment ".spec.template.spec.containers[] | select(.name == \"app\") | .env[] | select(.name == \"$1\") | .value"
 }
 
 # Shared with v1: terraform/gke/main.tf, shared_*.
@@ -62,20 +84,20 @@ expect "COGNITO_CLIENT_IDS (first, the cashight-gcp-spa client)" \
   "$(env_value COGNITO_CLIENT_IDS | cut -d, -f1)" "$(out "$gke" gcp_spa_client_id)"
 expect ALLOWED_ORIGIN "$(env_value ALLOWED_ORIGIN)" "$(with_prefix https:// "$(out "$gke" app_hostname)")"
 
-expect "Deployment AWS_ROLE_ARN" "$(container_env AWS_ROLE_ARN)" "$(out "$gke" api_role_arn)"
+expect "Deployment AWS_ROLE_ARN" "$(container_env AWS_ROLE_ARN)" "$(out "$cluster" api_role_arn)"
 expect "images newName" \
   "$(yq -r '.images[] | select(.name == "cashight-backend") | .newName' "$OVERLAY/kustomization.yaml")" \
   "$(with_suffix "$(out "$gke" artifact_repository)" /cashight-backend)"
 
 expect "Gateway networking.gke.io/certmap" \
-  "$(yq -r '.metadata.annotations["networking.gke.io/certmap"]' "$OVERLAY/gateway.yaml")" \
-  "$(out "$gke" certificate_map_name)"
+  "$(of Gateway '.metadata.annotations["networking.gke.io/certmap"]')" \
+  "$(out "$cluster" certificate_map_name)"
 expect "Gateway NamedAddress" \
-  "$(yq -r '.spec.addresses[] | select(.type == "NamedAddress") | .value' "$OVERLAY/gateway.yaml")" \
-  "$(out "$gke" static_ip_name)"
+  "$(of Gateway '.spec.addresses[] | select(.type == "NamedAddress") | .value')" \
+  "$(out "$cluster" static_ip_name)"
 expect "GCPGatewayPolicy sslPolicy" \
-  "$(yq -r '.spec.default.sslPolicy' "$OVERLAY/gcpgatewaypolicy.yaml")" \
-  "$(out "$gke" ssl_policy_name)"
+  "$(of GCPGatewayPolicy '.spec.default.sslPolicy')" \
+  "$(out "$cluster" ssl_policy_name)"
 expect "HTTPRoute hostnames" \
   "$(yq -N -r '.spec.hostnames[]' "$OVERLAY/httproute.yaml" | sort -u)" \
   "$(out "$gke" api_hostname)"
@@ -84,4 +106,4 @@ if [ "$failures" -gt 0 ]; then
   echo "check-overlay: $failures value(s) differ from Terraform" >&2
   exit 1
 fi
-echo "check-overlay: PASS"
+echo "check-overlay: PASS ($1)"

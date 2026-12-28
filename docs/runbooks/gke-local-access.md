@@ -4,7 +4,7 @@ Gives `kubectl` on your machine access to the production cluster.
 
 | | |
 |---|---|
-| Cluster | `cashight-v2-gke` (GKE Autopilot) |
+| Cluster | `cashight-v2-gke` (GKE Autopilot). To see the live one: `terraform -chdir=terraform/gke output live_cluster` |
 | Project | `cashight` |
 | Location | `asia-southeast1` |
 | Namespace | `cashight` |
@@ -76,8 +76,12 @@ This adds the context to `~/.kube/config` and **makes it the current one**. The
 file holds no password or token: the auth plugin fetches a short-lived token
 from your `gcloud` sign-in on each use.
 
-`scripts/gke/apply.sh` ends with the same command, so an infrastructure
-apply also switches your current context to production.
+`scripts/gke/apply.sh` ends with the same command for the live cluster, so an
+infrastructure apply also switches your current context to production.
+
+While two clusters run, keep each one's credentials in a file of its own:
+`bash scripts/gke/cluster-credentials.sh <name> <file>`, then
+`KUBECONFIG=<file> kubectl ...`.
 
 **Optional: keep it out of your default kubeconfig.** Useful when you also work
 with other clusters. It applies to the current terminal only:

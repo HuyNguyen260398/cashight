@@ -27,7 +27,7 @@ variable "release_channel" {
 }
 
 variable "deletion_protection" {
-  description = "Cluster deletion protection. scripts/gke/teardown.sh sets it to false before destroying."
+  description = "Deletion protection of the cluster in this folder. Lifted by an apply of its own before the cluster is deleted."
   type        = bool
   default     = true
 }
@@ -36,6 +36,22 @@ variable "dns_live" {
   description = "Whether cashight.nghuy.link and api.cashight.nghuy.link point at this stack (go-live; main names since the main-domain cutover)."
   type        = bool
   default     = false
+}
+
+variable "live_cluster" {
+  description = "Cluster the API's DNS record points at (its static IP is <name>-api). Set in terraform.tfvars by scripts/gke/switch-cluster.sh; no default, so a missing value stops an apply instead of moving traffic."
+  type        = string
+
+  validation {
+    condition     = can(regex("^cashight-([a-z0-9]+-)?gke(-[a-z0-9]+)?$", var.live_cluster))
+    error_message = "live_cluster must be a cluster name such as cashight-gke or cashight-gke-2."
+  }
+}
+
+variable "monitored_clusters" {
+  description = "Clusters the pod alerts watch: two while a migration is under way."
+  type        = list(string)
+  default     = ["cashight-v2-gke"]
 }
 
 variable "github_repository" {

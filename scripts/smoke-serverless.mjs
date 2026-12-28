@@ -21,6 +21,9 @@
  *     CloudFront domain), before the web app's DNS record exists
  *   SMOKE_EXPECT_AI_SUMMARY_DISABLED — set to true where AI summaries are off
  *     (GKE); with a native token, asserts both summary routes answer 404
+ *   SMOKE_ACCEPT_CACHED_COSTS — set to true to accept a cached answer to the
+ *     first cost query, for every cluster after the first in one release: they
+ *     share the cost cache (release-clusters.sh)
  *   SMOKE_SCOPE — all (default), api or app: run only the API checks or only
  *     the web app checks, for a release that deploys the API and the web app
  *     in separate jobs (gke-release.yaml)
@@ -43,6 +46,7 @@ const NATIVE_ACCESS_TOKEN = process.env.SMOKE_NATIVE_ACCESS_TOKEN ?? '';
 const REQUIRE_NATIVE_AUTH = process.env.SMOKE_REQUIRE_NATIVE_AUTH === 'true';
 const AWS_INVOICE_FIXTURE = process.env.AWS_INVOICE_FIXTURE ?? '';
 const EXPECT_AI_SUMMARY_DISABLED = process.env.SMOKE_EXPECT_AI_SUMMARY_DISABLED === 'true';
+const ACCEPT_CACHED_COSTS = process.env.SMOKE_ACCEPT_CACHED_COSTS === 'true';
 const API_CONNECT_TO = process.env.SMOKE_API_CONNECT_TO ?? '';
 const APP_CONNECT_TO = process.env.SMOKE_APP_CONNECT_TO ?? '';
 const SCOPE = process.env.SMOKE_SCOPE || 'all';
@@ -214,6 +218,7 @@ export function inspectCostExplorerSmokeResponses(
   firstResponse,
   secondResponse,
   nativeToken,
+  { acceptCachedFirst = false } = {},
 ) {
   const disabledReason = costExplorerDisabledReason(firstResponse);
   if (disabledReason) return { status: 'SKIPPED', reason: disabledReason };
@@ -229,7 +234,10 @@ export function inspectCostExplorerSmokeResponses(
       !containsSensitiveCostData(second, nativeToken),
     'Cost Explorer responses contained sensitive fields',
   );
-  assert(first?.result?.source === 'AWS', 'Expected first query source AWS');
+  assert(
+    first?.result?.source === 'AWS' || (acceptCachedFirst && first?.result?.source === 'CACHE'),
+    'Expected first query source AWS',
+  );
   assert(second?.result?.source === 'CACHE', 'Expected second query source CACHE');
   const firstTotal = first?.result?.overview?.total;
   const secondTotal = second?.result?.overview?.total;
@@ -431,6 +439,7 @@ async function apiChecks() {
           first,
           second,
           NATIVE_ACCESS_TOKEN,
+          { acceptCachedFirst: ACCEPT_CACHED_COSTS },
         );
       },
     );

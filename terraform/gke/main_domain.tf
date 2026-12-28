@@ -69,3 +69,24 @@ resource "aws_route53_record" "cert_authorization_main" {
   ttl     = 300
   records = [google_certificate_manager_dns_authorization.api_main.dns_resource_record[0].data]
 }
+
+# ── API: the approval every cluster's certificate uses ───────────────────────
+
+# It outlives clusters, so deleting one never breaks the live certificate's
+# renewal. PER_PROJECT_RECORD has its own record name; the default type's one
+# name per domain is taken by api_main above until the old cluster goes.
+resource "google_certificate_manager_dns_authorization" "api" {
+  name   = "cashight-gke-api"
+  domain = local.api_hostname
+  type   = "PER_PROJECT_RECORD"
+
+  depends_on = [google_project_service.this]
+}
+
+resource "aws_route53_record" "api_authorization" {
+  zone_id = data.aws_route53_zone.nghuy_link.zone_id
+  name    = google_certificate_manager_dns_authorization.api.dns_resource_record[0].name
+  type    = google_certificate_manager_dns_authorization.api.dns_resource_record[0].type
+  ttl     = 300
+  records = [google_certificate_manager_dns_authorization.api.dns_resource_record[0].data]
+}

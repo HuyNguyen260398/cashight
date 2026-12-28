@@ -61,3 +61,31 @@ resource "google_project_iam_member" "ci_cluster_viewer" {
   role    = "roles/container.clusterViewer"
   member  = "serviceAccount:${google_service_account.ci.email}"
 }
+
+# The account that replaces cashight-v2-gke-ci. Both work until the old cluster
+# is deleted, so changing the repository variable back is a way back.
+resource "google_service_account" "release" {
+  account_id   = "cashight-gke-ci"
+  display_name = "Cashight GKE release (GitHub Actions)"
+
+  depends_on = [google_project_service.this]
+}
+
+resource "google_service_account_iam_member" "release_workload_identity" {
+  service_account_id = google_service_account.release.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+}
+
+resource "google_artifact_registry_repository_iam_member" "release_writer" {
+  location   = google_artifact_registry_repository.cashight.location
+  repository = google_artifact_registry_repository.cashight.name
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.release.email}"
+}
+
+resource "google_project_iam_member" "release_cluster_viewer" {
+  project = var.project_id
+  role    = "roles/container.clusterViewer"
+  member  = "serviceAccount:${google_service_account.release.email}"
+}

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -296,6 +296,10 @@ describe('version-release.sh', { timeout: 30_000 }, () => {
     return overlay;
   }
 
+  // Releases edit the base; what a cluster gets is rendered from its folder.
+  const base = (overlay: string) => path.join(overlay, 'base');
+  const cluster = (overlay: string) => path.join(overlay, 'clusters', readdirSync(path.join(overlay, 'clusters'))[0]);
+
   function render(overlay: string) {
     const out = spawnSync('bash', ['-c', `kubectl kustomize "${overlay}" | yq -o=json -I=0 '.' | jq -s '.'`], {
       encoding: 'utf8',
@@ -310,11 +314,11 @@ describe('version-release.sh', { timeout: 30_000 }, () => {
 
   it('names the ConfigMap after the commit and points the Deployment at it, so an undo restores the old config', () => {
     const overlay = overlayCopy();
-    const result = run(scripts.versionRelease, [overlay, SHA]);
+    const result = run(scripts.versionRelease, [base(overlay), SHA]);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
 
-    const docs = render(overlay);
+    const docs = render(cluster(overlay));
     const configMaps = docs.filter((d) => d.kind === 'ConfigMap').map((d) => d.metadata.name);
     expect(configMaps).toEqual([`cashight-env-${SHA.slice(0, 12)}`]);
     const deployment = docs.find((d) => d.kind === 'Deployment')!;
@@ -328,11 +332,11 @@ describe('version-release.sh', { timeout: 30_000 }, () => {
 
   it.skipIf(!hasKubeconform)('leaves an overlay the manifest check still accepts', () => {
     const overlay = overlayCopy();
-    expect(run(scripts.versionRelease, [overlay, SHA]).status).toBe(0);
+    expect(run(scripts.versionRelease, [base(overlay), SHA]).status).toBe(0);
     const check = spawnSync('bash', [path.join(root, 'scripts/gke/check-manifests.sh')], {
       cwd: root,
       encoding: 'utf8',
-      env: { ...process.env, OVERLAY: overlay },
+      env: { ...process.env, OVERLAY: cluster(overlay) },
     });
     expect(check.stderr).not.toContain('FAIL');
     expect(check.status).toBe(0);
@@ -340,10 +344,10 @@ describe('version-release.sh', { timeout: 30_000 }, () => {
 
   it('refuses a malformed commit SHA without touching the overlay', () => {
     const overlay = overlayCopy();
-    const before = readFileSync(path.join(overlay, 'env.yaml'), 'utf8');
-    const result = run(scripts.versionRelease, [overlay, 'not-a-sha']);
+    const before = readFileSync(path.join(base(overlay), 'env.yaml'), 'utf8');
+    const result = run(scripts.versionRelease, [base(overlay), 'not-a-sha']);
     expect(result.status).toBe(1);
-    expect(readFileSync(path.join(overlay, 'env.yaml'), 'utf8')).toBe(before);
+    expect(readFileSync(path.join(base(overlay), 'env.yaml'), 'utf8')).toBe(before);
   });
 });
 

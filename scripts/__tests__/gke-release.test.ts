@@ -99,7 +99,7 @@ describe('gke-release workflow', () => {
     expect(workflow().env).toMatchObject({
       API_URL: 'https://api.cashight.nghuy.link',
       APP_URL: 'https://cashight.nghuy.link',
-      OVERLAY: 'deploy/gke',
+      OVERLAY: 'deploy/gke/base',
     });
   });
 
@@ -148,30 +148,30 @@ describe('gke-release workflow', () => {
     expect(stepIndex(image.steps, 'gcloud auth configure-docker asia-southeast1-docker.pkg.dev')).toBeGreaterThan(-1);
   });
 
-  it('connects to the cluster over its DNS endpoint', () => {
-    const creds = workflow().jobs.deploy.steps.find((s) => s.uses?.startsWith('google-github-actions/get-gke-credentials@'));
-    expect(creds?.with).toEqual({
-      cluster_name: 'cashight-v2-gke',
-      location: 'asia-southeast1',
-      use_dns_based_endpoint: true,
-    });
+  it('names no cluster: the folders in deploy/gke/clusters do', () => {
+    const body = text().replace(/docs\/superpowers\/\S+/g, '');
+    expect(body.match(/cashight-(?:\w+-)?gke[-\w]*/g)).toEqual(['cashight-gke-github-ci']);
+    expect(workflow().jobs.deploy.name).toBe('Deploy and verify (every cluster)');
   });
 
-  it('records, deploys the cashight-gcp workers, pins, applies and gates, in that order', () => {
+  it('installs the plugin kubectl signs in with', () => {
+    const steps = workflow().jobs.deploy.steps;
+    const setup = steps.find((s) => s.uses?.startsWith('google-github-actions/setup-gcloud@'));
+    expect(setup?.with).toEqual({ install_components: 'gke-gcloud-auth-plugin' });
+  });
+
+  it('records, deploys the workers, pins, deploys to every cluster and prunes, in that order', () => {
     const steps = workflow().jobs.deploy.steps;
     const order = [
-      'google-github-actions/get-gke-credentials@',
-      'record-revision.sh',
+      'google-github-actions/setup-gcloud@',
+      'release-clusters.sh record',
       'scripts/gke/deploy-workers.sh',
       'pin-image.sh',
-      'kubectl apply -k',
-      'kubectl rollout status deployment/cashight-api -n cashight --timeout=5m',
-      'scripts/gke/api-endpoint.sh',
-      'wait-revision.sh',
       'mint-smoke-token.sh',
-      'smoke-serverless.mjs',
-      'prune-config.sh',
-      'rollback.sh',
+      'release-clusters.sh deploy',
+      'release-clusters.sh prune',
+      'release-clusters.sh rollback',
+      'scripts/gke/rollback.sh',
     ].map((f) => stepIndex(steps, f));
     expect(order.every((i) => i >= 0), JSON.stringify(order)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -183,32 +183,35 @@ describe('gke-release workflow', () => {
     expect(workflow().jobs.deploy.env?.REPOSITORY).toBe('${{ vars.GKE_ARTIFACT_REPOSITORY }}/cashight-backend');
   });
 
-  it('checks /health and smoke through the Gateway address until DNS points at it', () => {
+  it('runs only the API checks, signed in, on each cluster', () => {
     const steps = workflow().jobs.deploy.steps;
-    const endpoint = steps[stepIndex(steps, 'scripts/gke/api-endpoint.sh')];
-    const output = `steps.${endpoint.id}.outputs.connect_to`;
-    expect(steps[stepIndex(steps, 'wait-revision.sh')].env?.CONNECT_TO).toContain(output);
-    const smoke = steps[stepIndex(steps, 'smoke-serverless.mjs')];
-    expect(smoke.env?.SMOKE_API_CONNECT_TO).toContain(output);
+    const deploy = steps[stepIndex(steps, 'release-clusters.sh deploy')];
+    const token = steps[stepIndex(steps, 'mint-smoke-token.sh')];
     // The web app is checked in the spa job, after its upload.
-    expect(smoke.env?.SMOKE_SCOPE).toBe('api');
-    expect(smoke.env?.SMOKE_EXPECT_AI_SUMMARY_DISABLED).toBe('true');
-    expect(smoke.env?.SMOKE_REQUIRE_NATIVE_AUTH).toBe('true');
+    // release-clusters.sh sets the scope, the address and the cost check.
+    expect(deploy.env).toEqual({
+      SMOKE_NATIVE_ACCESS_TOKEN: `\${{ steps.${token.id}.outputs.token }}`,
+      SMOKE_REQUIRE_NATIVE_AUTH: 'true',
+      SMOKE_EXPECT_AI_SUMMARY_DISABLED: 'true',
+    });
   });
 
   // A changed route hostname takes minutes to reach every Google front end;
   // the smoke tests start only after a minute of steady answers.
   it('waits for a minute of steady answers from the new revision, for up to 10 minutes', () => {
-    const steps = workflow().jobs.deploy.steps;
-    const wait = steps[stepIndex(steps, 'wait-revision.sh')];
-    expect(wait.env?.STABLE_CHECKS).toBe('12');
-    expect(wait.run).toMatch(/wait-revision\.sh "\$\{API_URL\}" "\$\{hash\}" 600$/m);
+    const script = readFileSync(path.join(root, 'scripts/gke/release-clusters.sh'), 'utf8');
+    expect(script).toContain('STABLE_CHECKS:-12');
+    expect(script).toContain('HEALTH_TIMEOUT:-600');
   });
 
-  it('rolls back on any failure, and prunes without failing the release', () => {
+  it('on any failure restores every cluster, then the Lambdas; pruning never fails a release', () => {
     const steps = workflow().jobs.deploy.steps;
-    expect(steps[stepIndex(steps, 'rollback.sh')].if).toBe('failure()');
-    const prune = steps[stepIndex(steps, 'prune-config.sh')];
+    const clusters = steps[stepIndex(steps, 'release-clusters.sh rollback')];
+    const lambdas = steps[stepIndex(steps, 'scripts/gke/rollback.sh')];
+    expect([clusters.if, lambdas.if]).toEqual(['failure()', 'failure()']);
+    const recorded = steps[stepIndex(steps, 'scripts/gke/deploy-workers.sh')].run!.match(/dist\/lambdas (\S+)/)![1];
+    expect(lambdas.run).toContain(`rollback.sh ${recorded}`);
+    const prune = steps[stepIndex(steps, 'release-clusters.sh prune')];
     expect(prune.if).toBeUndefined();
     expect(prune['continue-on-error']).toBe(true);
   });

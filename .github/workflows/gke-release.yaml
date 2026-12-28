@@ -10,9 +10,10 @@ name: GKE Release
 #            resolves its digest.
 #   deploy - deploys both cashight-gcp worker Lambdas and the shared auth guard
 #            (the Cognito pool's trigger, terraform/shared), applies
-#            deploy/gke pinned to the digest, then gates on rollout status, the
+#            deploy/gke pinned to the digest to every cluster in
+#            deploy/gke/clusters, then gates each on rollout status, the
 #            /health revision and the smoke suite's API checks. On any failure
-#            it rolls the Deployment and the Lambda aliases back and fails.
+#            it rolls every cluster and the Lambda aliases back and fails.
 #   spa    - builds the SPA with AI summaries off and deploys it, only after
 #            the API checks pass, then runs the smoke suite's web app checks.
 #            Harmless before go-live: nothing resolves to the distribution
@@ -60,7 +61,7 @@ env:
   AWS_REGION: ap-southeast-1
   API_URL: https://api.cashight.nghuy.link
   APP_URL: https://cashight.nghuy.link
-  OVERLAY: deploy/gke
+  OVERLAY: deploy/gke/base
 
 jobs:
   image:
@@ -118,7 +119,7 @@ jobs:
           echo "cashight-backend@${digest} (commit ${SHA})" >> "${GITHUB_STEP_SUMMARY}"
 
   deploy:
-    name: Deploy and verify (cashight-v2-gke)
+    name: Deploy and verify (every cluster)
     needs: image
     # The worker Lambdas are arm64; build them natively.
     runs-on: ubuntu-24.04-arm
@@ -175,25 +176,22 @@ jobs:
           workload_identity_provider: ${{ vars.GKE_WIF_PROVIDER }}
           service_account: ${{ vars.GKE_CI_SERVICE_ACCOUNT }}
 
-      # The control plane has no IP endpoint; CI's rights are the
-      # namespace-scoped RBAC of terraform/gke/kubernetes.tf.
-      - name: Connect to the cluster
-        uses: google-github-actions/get-gke-credentials@3da1e46a907576cefaa90c484278bb5b259dd395 # v3.0.0
+      # kubectl signs in to each cluster through this plugin.
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         with:
-          cluster_name: cashight-v2-gke
-          location: asia-southeast1
-          use_dns_based_endpoint: true
+          install_components: gke-gcloud-auth-plugin
 
-      # Before anything changes: the Deployment revision and both live alias
-      # versions, so rollback.sh restores exactly the pre-release state.
-      - name: Record the rollback state
-        run: |
-          set -euo pipefail
-          : > "${RUNNER_TEMP}/rollback-state"
-          bash scripts/gke/record-revision.sh "${RUNNER_TEMP}/rollback-state"
+      # Before anything changes: every cluster's Deployment revision, so a
+      # rollback restores exactly the pre-release state. The control planes have
+      # no IP endpoint; CI's rights are the namespace-scoped RBAC of
+      # kubernetes.tf in terraform/gke and terraform/cluster.
+      - name: Record the rollback state (every cluster)
+        run: bash scripts/gke/release-clusters.sh record "${RUNNER_TEMP}/clusters"
 
+      # Appends each live alias version to the state file before it changes any.
       - name: Deploy the worker Lambdas
-        run: bash scripts/gke/deploy-workers.sh dist/lambdas "${RUNNER_TEMP}/rollback-state"
+        run: bash scripts/gke/deploy-workers.sh dist/lambdas "${RUNNER_TEMP}/lambdas.state"
 
       # version-release.sh stamps the app-version annotation (every commit
       # makes a new ReplicaSet, so even a config-only release rolls a pod with
@@ -204,43 +202,6 @@ jobs:
           set -euo pipefail
           bash scripts/gke/pin-image.sh "${OVERLAY}" "${REPOSITORY}" "${DIGEST}" "${SHA}"
           bash scripts/gke/version-release.sh "${OVERLAY}" "${SHA}"
-
-      - name: Apply the overlay
-        run: kubectl apply -k "${OVERLAY}"
-
-      - name: Wait for the rollout
-        run: kubectl rollout status deployment/cashight-api -n cashight --timeout=5m
-
-      # Until go-live, api.cashight.nghuy.link has no record; the checks
-      # below then connect to the Gateway's static IP (connect_to), keeping
-      # the API hostname for TLS and the Host header.
-      - name: Find the API endpoint
-        id: endpoint
-        run: |
-          set -euo pipefail
-          connect_to=$(bash scripts/gke/api-endpoint.sh "${API_URL#https://}")
-          echo "connect_to=${connect_to}" >> "${GITHUB_OUTPUT}"
-          if [ -n "${connect_to}" ]; then
-            echo "::notice::${API_URL#https://} does not resolve to the Gateway yet; checked through ${connect_to}."
-          fi
-
-      # The newest ReplicaSet's pod-template hash; /health must report it,
-      # which proves the load balancer routes to the new pod and not the
-      # draining one. A changed route (a new hostname) reaches Google's front
-      # ends one by one over minutes, so it must report it for a minute in a
-      # row (12 x 5 s) before the smoke tests start.
-      - name: Wait for /health to report the new revision
-        env:
-          CONNECT_TO: ${{ steps.endpoint.outputs.connect_to }}
-          STABLE_CHECKS: '12'
-        run: |
-          set -euo pipefail
-          hash=$(kubectl get rs -n cashight -l app.kubernetes.io/name=cashight-api -o json |
-            jq -r '.items
-              | sort_by(.metadata.annotations["deployment.kubernetes.io/revision"] | tonumber)
-              | last | .metadata.labels["pod-template-hash"]')
-          echo "pod-template-hash ${hash} on cashight-v2-gke" >> "${GITHUB_STEP_SUMMARY}"
-          bash scripts/gke/wait-revision.sh "${API_URL}" "${hash}" 600
 
       - name: Mint smoke access token
         id: token
@@ -253,29 +214,31 @@ jobs:
           echo "::add-mask::${token}"
           echo "token=${token}" >> "${GITHUB_OUTPUT}"
 
-      # The web app checks run in the spa job, after the upload: here the
-      # distribution may still serve the previous build (or nothing, on the
-      # first release).
-      - name: Smoke tests (API)
-        run: node scripts/smoke-serverless.mjs
+      # One cluster after the other, the live one first; stops at the first
+      # failure. The web app checks run in the spa job, after the upload: here
+      # the distribution may still serve the previous build.
+      - name: Deploy and verify (every cluster)
+        run: bash scripts/gke/release-clusters.sh deploy "${RUNNER_TEMP}/clusters"
         env:
-          SMOKE_SCOPE: api
           SMOKE_NATIVE_ACCESS_TOKEN: ${{ steps.token.outputs.token }}
           SMOKE_REQUIRE_NATIVE_AUTH: 'true'
           SMOKE_EXPECT_AI_SUMMARY_DISABLED: 'true'
-          SMOKE_API_CONNECT_TO: ${{ steps.endpoint.outputs.connect_to }}
 
       # Keeps the ConfigMaps the retained ReplicaSets use; a failure here
       # does not fail a release that already passed its checks.
       - name: Prune unused release ConfigMaps
         continue-on-error: true
-        run: bash scripts/gke/prune-config.sh
+        run: bash scripts/gke/release-clusters.sh prune "${RUNNER_TEMP}/clusters"
 
-      # Any failure above: restore the recorded Deployment revision and alias
-      # versions, then fail the job (rollback.sh always exits 1).
-      - name: Roll back
+      # Any failure above: restore every cluster that changed, then the Lambda
+      # aliases they share. Both steps exit 1, and the second runs regardless.
+      - name: Roll back every cluster
         if: failure()
-        run: bash scripts/gke/rollback.sh "${RUNNER_TEMP}/rollback-state"
+        run: bash scripts/gke/release-clusters.sh rollback "${RUNNER_TEMP}/clusters"
+
+      - name: Roll back the Lambdas
+        if: failure()
+        run: bash scripts/gke/rollback.sh "${RUNNER_TEMP}/lambdas.state"
 
   spa:
     name: Frontend (cashight.nghuy.link)

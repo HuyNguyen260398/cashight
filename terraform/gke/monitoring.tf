@@ -108,7 +108,9 @@ resource "google_monitoring_alert_policy" "api_down" {
 # written "> 2.5" because increase() extrapolates and can return a fraction
 # just under 3.
 locals {
-  gke_pods = "cluster_name=\"${google_container_cluster.this.name}\",namespace_name=\"cashight\""
+  # One cluster, or several while a migration is under way.
+  gke_cluster_match = length(var.monitored_clusters) == 1 ? "=\"${var.monitored_clusters[0]}\"" : "=~\"${join("|", sort(var.monitored_clusters))}\""
+  gke_pods          = "cluster_name${local.gke_cluster_match},namespace_name=\"cashight\""
 
   gke_alerts = {
     "pod-restarting" = {

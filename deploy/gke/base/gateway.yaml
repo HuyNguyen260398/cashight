@@ -7,14 +7,12 @@ kind: Gateway
 metadata:
   name: cashight
   annotations:
-    # terraform -chdir=terraform/gke output -raw certificate_map_name
-    networking.gke.io/certmap: cashight-v2-gke
+    networking.gke.io/certmap: set-by-cluster
 spec:
   gatewayClassName: gke-l7-global-external-managed
   addresses:
-    # terraform -chdir=terraform/gke output -raw static_ip_name
     - type: NamedAddress
-      value: cashight-v2-gke-api
+      value: set-by-cluster
   listeners:
     - name: http
       protocol: HTTP

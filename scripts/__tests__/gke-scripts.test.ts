@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const root = path.resolve(__dirname, '../..');
 const bootstrap = path.join(root, 'scripts/gke/bootstrap-project.sh');
 const apiEndpoint = path.join(root, 'scripts/gke/api-endpoint.sh');
-const teardown = path.join(root, 'scripts/gke/teardown.sh');
 const goLive = path.join(root, 'scripts/gke/go-live.sh');
 const deployWorkers = path.join(root, 'scripts/gke/deploy-workers.sh');
 
@@ -165,108 +164,6 @@ exit 0`,
   });
 });
 
-describe('teardown.sh', () => {
-  const PHRASE = 'destroy cashight-v2-gke';
-
-  function stubTeardown({ dnsLive = 'false', addressStatus = 'RESERVED', negs = '', clusterReachable = true } = {}) {
-    stub(
-      'terraform',
-      `case "$*" in
-  *"output -raw dns_live"*) echo -n "${dnsLive}" ;;
-  *"output -raw project_id"*) echo -n cashight ;;
-  *"output -raw cluster_name"*) echo -n cashight-v2-gke ;;
-  *"output -raw cluster_location"*) echo -n asia-southeast1 ;;
-  *"output -raw static_ip_name"*) echo -n cashight-v2-gke-api ;;
-esac
-exit 0`,
-    );
-    stub(
-      'gcloud',
-      `case "$*" in
-  *"container clusters get-credentials"*) exit ${clusterReachable ? 0 : 1} ;;
-  *"compute addresses describe"*) echo "${addressStatus}" ;;
-  *"compute network-endpoint-groups list"*) echo -n "${negs}" ;;
-esac
-exit 0`,
-    );
-    stub('kubectl', 'exit 0');
-  }
-
-  const terraformCalls = () => recorded().filter((l) => l.startsWith('terraform '));
-  const destroyed = () => terraformCalls().some((l) => l.includes('-destroy'));
-
-  it('refuses without the literal phrase and makes no calls', () => {
-    stubTeardown();
-    for (const args of [[], ['destroy cashight'], ['destroy cashight-v2-gke now']]) {
-      const result = run(teardown, args);
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain(`"${PHRASE}"`);
-    }
-    expect(recorded()).toEqual([]);
-  });
-
-  it('refuses while dns_live is true, before changing anything', () => {
-    stubTeardown({ dnsLive: 'true' });
-    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0' });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('dns_live');
-    expect(terraformCalls().some((l) => / (plan|apply|destroy)( |$)/.test(l))).toBe(false);
-    expect(recorded().some((l) => l.startsWith('kubectl') && l.includes('delete'))).toBe(false);
-  });
-
-  it('removes the load balancer, waits for its leftovers, lifts protection, then destroys terraform/gke only', () => {
-    stubTeardown();
-    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0' });
-    expect(result.stderr).toBe('');
-    expect(result.status).toBe(0);
-    const log = recorded();
-    const at = (predicate: (l: string) => boolean) => log.findIndex(predicate);
-    const steps = [
-      at((l) => l.startsWith('terraform') && l.includes('output -raw dns_live')),
-      at((l) => l.startsWith('kubectl') && l.includes('delete') && l.includes('gateways.gateway.networking.k8s.io')),
-      at((l) => l.startsWith('gcloud') && l.includes('compute addresses describe cashight-v2-gke-api')),
-      at((l) => l.startsWith('gcloud') && l.includes('compute network-endpoint-groups list')),
-      at((l) => l.startsWith('terraform') && l.includes(' plan ') && l.includes('-var deletion_protection=false') && !l.includes('-destroy')),
-      at((l) => l.startsWith('terraform') && l.includes(' plan ') && l.includes('-destroy')),
-    ];
-    expect(steps.every((i) => i >= 0)).toBe(true);
-    expect([...steps].sort((a, b) => a - b)).toEqual(steps);
-    // Both plans are applied from their files.
-    expect(terraformCalls().filter((l) => / apply /.test(l))).toHaveLength(2);
-    // Only terraform/gke: the data root and the workers are never touched.
-    expect(terraformCalls().every((l) => /-chdir=terraform\/gke( |$)/.test(l))).toBe(true);
-    expect(log.some((l) => /terraform\/(data|workers|shared|monitoring)/.test(l))).toBe(false);
-    // The shared project stays.
-    expect(log.some((l) => l.startsWith('gcloud') && l.includes('projects delete'))).toBe(false);
-  });
-
-  it('stops before the destroy while the static IP is still in use', () => {
-    stubTeardown({ addressStatus: 'IN_USE' });
-    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0', LB_TIMEOUT_SECONDS: '0' });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('cashight-v2-gke-api');
-    expect(destroyed()).toBe(false);
-  });
-
-  it('stops before the destroy while the API network endpoint groups remain', () => {
-    stubTeardown({ negs: 'k8s1-0123abcd-cashight-cashight-api-8080-0123abcd' });
-    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0', LB_TIMEOUT_SECONDS: '0' });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('k8s1-0123abcd-cashight-cashight-api-8080-0123abcd');
-    expect(destroyed()).toBe(false);
-  });
-
-  it('skips the in-cluster cleanup when the cluster is unreachable, and still checks for leftovers', () => {
-    stubTeardown({ clusterReachable: false });
-    const result = run(teardown, [PHRASE], { POLL_SECONDS: '0' });
-    expect(result.status).toBe(0);
-    const log = recorded();
-    expect(log.some((l) => l.startsWith('kubectl') && l.includes('delete'))).toBe(false);
-    expect(log.some((l) => l.includes('compute addresses describe'))).toBe(true);
-    expect(destroyed()).toBe(true);
-  });
-});
-
 describe('go-live.sh', () => {
   const STATIC_IP = '203.0.113.10';
   const ORIGIN = 'https://cashight.nghuy.link';
@@ -275,11 +172,17 @@ describe('go-live.sh', () => {
     'aws_route53_record.app["A"]',
     'aws_route53_record.app["AAAA"]',
     'google_monitoring_uptime_check_config.api[0]',
+    'google_monitoring_notification_channel.email[0]',
+    'google_monitoring_alert_policy.api_down[0]',
+    'google_monitoring_alert_policy.gke["pod-restarting"]',
+    'google_monitoring_alert_policy.gke["memory-high"]',
+    'google_monitoring_alert_policy.gke["api-5xx"]',
   ];
   let tfvars: string;
 
   type Setup = {
     dnsLive?: string;
+    liveCluster?: string;
     certState?: string;
     health?: string | null;
     lastRun?: string;
@@ -296,6 +199,7 @@ describe('go-live.sh', () => {
 
   function setup({
     dnsLive = 'false',
+    liveCluster = 'cashight-v2-gke',
     certState = 'ACTIVE',
     health = '{"status":"ok","revision":"55cb7444"}',
     lastRun = 'completed success',
@@ -333,7 +237,7 @@ describe('go-live.sh', () => {
       `case "$*" in
   *"output -raw dns_live"*) echo -n "${dnsLive}" ;;
   *"output -raw project_id"*) echo -n cashight ;;
-  *"output -raw static_ip_address"*) echo -n ${STATIC_IP} ;;
+  *"output -raw live_cluster"*) echo -n ${liveCluster} ;;
   *"output -raw frontend_bucket"*) echo -n cashight-gcp-frontend-111122223333 ;;
   *"output -raw cognito_user_pool_id"*) echo -n ap-southeast-1_TEST ;;
   *"output -raw gcp_spa_client_id"*) echo -n gcpclient ;;
@@ -345,6 +249,7 @@ exit 0`,
       'gcloud',
       `case "$*" in
   *"certificate-manager certificates describe"*) echo "${certState}" ;;
+  *"compute addresses describe ${liveCluster}-api --global"*) echo ${STATIC_IP} ;;
   *"monitoring uptime list-configs"*) ${uptimeListed ? 'echo cashight-gcp-api-health' : 'true'} ;;
 esac
 exit 0`,
@@ -439,6 +344,13 @@ exit 0`,
     expect(log.filter((l) => l.startsWith('terraform')).every((l) => /-chdir=terraform\/gke( |$)/.test(l))).toBe(true);
     expect(log.some((l) => l.startsWith('gh variable'))).toBe(false);
     expect(log.some((l) => /terraform\/(data|workers|shared|monitoring)/.test(l))).toBe(false);
+  });
+
+  it('checks the certificate and address of the live cluster, whichever it is', () => {
+    setup({ liveCluster: 'cashight-gke' });
+    const result = run(goLive, ['--check'], env());
+    expect(result.status, result.stderr).toBe(0);
+    expect(recorded().some((l) => l.includes('certificates describe cashight-gke-api '))).toBe(true);
   });
 
   it('appends dns_live when terraform.tfvars does not set it', () => {

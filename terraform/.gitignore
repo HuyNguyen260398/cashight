@@ -6,3 +6,7 @@ backend.hcl
 # Saved plans embed prior state, including sensitive values. Never commit them.
 tfplan
 *.tfplan
+# One working directory per cluster (scripts/gke/apply-cluster.sh).
+.terraform-clusters/
+# Cluster settings hold names only.
+!cluster/clusters/*.tfvars

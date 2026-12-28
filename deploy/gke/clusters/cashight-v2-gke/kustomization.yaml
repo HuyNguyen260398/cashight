@@ -1,0 +1,34 @@
+# The API on cluster cashight-v2-gke. This folder's name is the cluster's name,
+# and its presence here is what makes a release deploy to that cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target:
+      kind: Deployment
+      name: cashight-api
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/env/1/name
+        value: AWS_ROLE_ARN
+      - op: replace
+        path: /spec/template/spec/containers/0/env/1/value
+        value: arn:aws:iam::010382427026:role/cashight-v2-gke-api
+  - target:
+      kind: Gateway
+      name: cashight
+    patch: |-
+      - op: replace
+        path: /metadata/annotations/networking.gke.io~1certmap
+        value: cashight-v2-gke
+      - op: replace
+        path: /spec/addresses/0/value
+        value: cashight-v2-gke-api
+  - target:
+      kind: GCPGatewayPolicy
+      name: cashight
+    patch: |-
+      - op: replace
+        path: /spec/default/sslPolicy
+        value: cashight-v2-gke-api
