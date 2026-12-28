@@ -223,3 +223,4 @@ If `<new>` caused a failure: switch back, fix it, and start the 7 days again.
 |---|---|---|---|---|
 | Certificate test (plan, Task 1) | 2026-12-28 13:25 | 40 min | Passed: two certificates shared one approval | One was `ACTIVE` after 5 minutes, the other after 40 |
 | New release account (plan, Task 9) | 2026-12-28 14:27 | 8 min | 6 added, 2 changed; a release passed with it | None |
+| Build | 2026-12-28 15:55 | 8 min | 19 added; certificate `ACTIVE` by the end; second plan clean; `prove-identity.sh` passed | Built before the planned date, with the owner's yes |
