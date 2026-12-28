@@ -15,14 +15,15 @@ concurrency:
 permissions:
   contents: read
 
-defaults:
-  run:
-    working-directory: terraform
-
 jobs:
+  # terraform/legacy/ is v1, retired but kept so it can be brought back
+  # (docs/v1-bring-back.md). This job also checks the format of every root.
   terraform:
     name: Format, Validate & Lint
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform/legacy
 
     steps:
       - name: Checkout
@@ -35,6 +36,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Terraform fmt (check)
+        working-directory: terraform
         run: terraform fmt -check -recursive -diff
 
       # -backend=false: validation needs no remote state / AWS credentials.
@@ -43,50 +45,6 @@ jobs:
 
       - name: Terraform validate
         run: terraform validate -no-color
-
-      - name: Setup TFLint
-        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
-        with:
-          tflint_version: latest
-
-      - name: TFLint
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          tflint --init
-          tflint --no-color -f compact
-
-  # terraform/grafana/ is its own root (Grafana Cloud alerts, dashboard,
-  # uptime check). CI never applies it: the Grafana tokens exist only on the
-  # workstation (docs/observability.md). Mock providers keep the tests offline.
-  grafana:
-    name: Grafana root - Format, Validate, Test & Lint
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: terraform/grafana
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: "1.15.2"
-          terraform_wrapper: false
-
-      - name: Terraform fmt (check)
-        run: terraform fmt -check -recursive -diff
-
-      - name: Terraform init (no backend)
-        run: terraform init -backend=false
-
-      - name: Terraform validate
-        run: terraform validate -no-color
-
-      - name: Terraform test
-        run: terraform test -no-color
 
       - name: Setup TFLint
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
@@ -144,60 +102,11 @@ jobs:
           tflint --init
           tflint --no-color -f compact
 
-  # terraform/v2/ holds the v2-only persistent resources (docs/v2-resources.md).
-  # Applied from the workstation only, like terraform/grafana/; mock providers
-  # keep the tests offline.
-  v2:
-    name: v2 root - Format, Validate, Test & Lint
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: terraform/v2
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: "1.15.2"
-          terraform_wrapper: false
-
-      - name: Terraform fmt (check)
-        run: terraform fmt -check -recursive -diff
-
-      - name: Terraform init (no backend)
-        run: terraform init -backend=false
-
-      - name: Terraform validate
-        run: terraform validate -no-color
-
-      - name: Terraform test
-        run: terraform test -no-color
-
-      - name: Setup TFLint
-        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
-        with:
-          tflint_version: latest
-
-      - name: TFLint
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          tflint --init
-          tflint --config "$PWD/.tflint.hcl"
-
-      - name: Checkov
-        run: |
-          pip install --disable-pip-version-check checkov==3.2.471
-          checkov -d . --config-file .checkov.yml
-
   # terraform/shared/ holds what GKE and the v1 app both use: the table, the
   # statements bucket, the Cognito pool and its auth guard, the state bucket and
   # KMS key. Applied through Infrastructure Deploy (root: terraform/shared);
   # mock providers keep the tests offline. No Checkov: these blocks moved
-  # unchanged from terraform/, which is not under Checkov either.
+  # unchanged from v1 (terraform/legacy/), which is not under Checkov either.
   shared:
     name: shared root - Format, Validate, Test & Lint
     runs-on: ubuntu-latest

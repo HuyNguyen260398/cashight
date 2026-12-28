@@ -47,7 +47,7 @@ export interface ApiServerOptions {
 }
 
 // Methods, headers and max-age mirror x-amazon-apigateway-cors in
-// terraform/api-openapi.yaml.tftpl; keep them in sync until API Gateway is
+// terraform/legacy/api-openapi.yaml.tftpl; keep them in sync until API Gateway is
 // removed. The origin is this deployment's single allowed origin (SEC-006).
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
@@ -170,9 +170,7 @@ export function createApiServer(options: ApiServerOptions): http.Server {
   // series for a route/status pair only appear with their first request, so
   // the first 5xx on every new pod would be lost. These four series exist at 0
   // from startup instead (startApiService flushes them before listening).
-  // The class goes in `outcome` because the collector's data-point allowlist
-  // (transform/allowlist in deploy/platform/config/addons/opentelemetry-collector.yaml)
-  // already keeps that key.
+  // The class goes in `outcome`, an attribute name the other metrics use too.
   const responses = otelMetrics.getMeter('cashight').createCounter('cashight.http.server.responses');
   for (const cls of STATUS_CLASSES) responses.add(0, { outcome: cls });
   const tracer = trace.getTracer('cashight');

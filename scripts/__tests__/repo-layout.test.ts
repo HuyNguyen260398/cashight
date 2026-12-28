@@ -1,0 +1,126 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// Pins the repository layout: one production stack (GKE), with nothing it runs
+// borrowed from a retired one
+// (docs/superpowers/specs/2026-12-27-gke-only-layout-design.md).
+const root = path.resolve(__dirname, '../..');
+const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
+
+// yq is already a release-script dependency; no YAML package in the repo.
+function yaml(file: string) {
+  const out = spawnSync('yq', ['-o=json', '.', path.join(root, file)], { encoding: 'utf8' });
+  if (out.status !== 0) throw new Error(out.stderr);
+  return JSON.parse(out.stdout);
+}
+
+describe('the release workflow', () => {
+  const file = '.github/workflows/v2-gke-release.yaml';
+  const paths: string[] = yaml(file).on.push.paths;
+  const called = [...new Set(read(file).match(/(?<=(?:bash|node) )scripts\/[\w./-]+/g))];
+
+  it('calls scripts', () => {
+    expect(called.length).toBeGreaterThan(8);
+  });
+
+  it('runs no script from a retired stack', () => {
+    expect(called.filter((s) => /^scripts\/(platform|v2|v2-minimal)\//.test(s))).toEqual([]);
+  });
+
+  it.each(called)('%s exists and triggers a release when it changes', (script) => {
+    expect(existsSync(path.join(root, script))).toBe(true);
+    const covered = paths.some((p) => (p.endsWith('/**') ? script.startsWith(p.slice(0, -2)) : p === script));
+    expect(covered).toBe(true);
+  });
+});
+
+function tracked(...pathspecs: string[]): string[] {
+  const out = spawnSync('git', ['ls-files', '--', ...pathspecs], { cwd: root, encoding: 'utf8' });
+  if (out.status !== 0) throw new Error(out.stderr);
+  return out.stdout.split('\n').filter(Boolean);
+}
+
+describe('v1 (terraform/legacy)', () => {
+  it('leaves no Terraform code directly in terraform/', () => {
+    expect(tracked('terraform').filter((f) => /^terraform\/[^/]+$/.test(f))).toEqual(['terraform/.gitignore']);
+    expect(tracked('terraform/tests')).toEqual([]);
+  });
+
+  it('keeps its state key, so it can be brought back', () => {
+    expect(read('terraform/legacy/backend.tf')).toMatch(/^\s*key\s*=\s*"cashight\/terraform\.tfstate"$/m);
+  });
+
+  // An apply there recreates v1; only its own guide may lead to one.
+  it('is entered by no guide except the one that brings it back', () => {
+    const guides = tracked('docs/*.md').filter((f) => !/^docs\/(superpowers|plans)\/|^docs\/v1-bring-back\.md$/.test(f));
+    expect(guides.length).toBeGreaterThan(10);
+    expect(guides.filter((f) => /cd terraform\/legacy|-chdir=terraform\/legacy/.test(read(f)))).toEqual([]);
+  });
+
+  // v1 is retired: a run started with the defaults must not recreate it.
+  it('is never the default of Infrastructure Deploy', () => {
+    const { root: input } = yaml('.github/workflows/infrastructure-deploy.yaml').on.workflow_dispatch.inputs;
+    expect(input.options).toEqual(['terraform/shared', 'terraform/legacy']);
+    expect(input.default).toBe('terraform/shared');
+  });
+});
+
+// Git keeps the EKS stacks: tag archive/eks.
+const RETIRED = [
+  'terraform/v2',
+  'terraform/v2-minimal',
+  'terraform/platform',
+  'terraform/platform-base',
+  'terraform/grafana',
+  'deploy/platform',
+  'deploy/workloads',
+  'deploy/cashight/base',
+  'deploy/cashight/overlays/v2',
+  'deploy/cashight/overlays/v2-minimal',
+  'scripts/platform',
+  'scripts/v2',
+  'scripts/v2-minimal',
+  'scripts/local/telemetry-drill.ts',
+  'scripts/local/telemetry-audit.ts',
+  'docs/platform.md',
+  'docs/v2-minimal.md',
+  'docs/v2-resources.md',
+  'docs/observability.md',
+];
+
+describe('the retired EKS stacks', () => {
+  it.each(RETIRED)('%s is deleted', (target) => {
+    expect(tracked(target)).toEqual([]);
+  });
+
+  it('leave one shared Terraform module', () => {
+    const modules = new Set(tracked('terraform/modules').map((f) => f.split('/')[2]));
+    expect([...modules]).toEqual(['cashight_api_access']);
+  });
+
+  it('are not named by any path in the code or CI', () => {
+    const names = RETIRED.map((t) => t.replaceAll('.', '\\.')).join('|');
+    const pattern = new RegExp(`(?<![\\w/-])(?:${names}|terraform/modules/platform_\\w+)(?![\\w-])`, 'g');
+    const found = tracked('.github', 'scripts', 'deploy', 'backend', 'terraform')
+      .filter((f) => f !== 'scripts/__tests__/repo-layout.test.ts')
+      .flatMap((f) => (read(f).match(pattern) ?? []).map((match) => `${f}: ${match}`));
+    expect(found).toEqual([]);
+  });
+});
+
+describe('Markdown links', () => {
+  const docs = tracked('CLAUDE.md', 'README.md', 'AGENTS.md', 'docs').filter((f) =>
+    /^(CLAUDE|README|AGENTS)\.md$|^docs\/((runbooks|codebase)\/)?[^/]+\.md$/.test(f),
+  );
+
+  it.each(docs)('%s links only to files that exist', (doc) => {
+    const text = read(doc).replace(/```[\s\S]*?```/g, '');
+    const broken = [...text.matchAll(/\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g)]
+      .map((m) => m[1].split('#')[0])
+      .filter((target) => target && !/^[a-z]+:/i.test(target))
+      .filter((target) => !existsSync(path.resolve(root, path.dirname(doc), decodeURI(target))));
+    expect(broken).toEqual([]);
+  });
+});

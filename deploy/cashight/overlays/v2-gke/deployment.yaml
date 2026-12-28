@@ -95,8 +95,8 @@ spec:
               port: http
             periodSeconds: 10
             failureThreshold: 3
-          # Autopilot bills the requests. Peak RSS on v2 minimal was 122 MiB
-          # (PDFs go straight to S3 and parse in Lambda); see docs/v2-minimal.md.
+          # Autopilot bills the requests. Peak RSS of the same API on an
+          # earlier stack was 122 MiB (PDFs go straight to S3 and parse in Lambda).
           resources:
             requests:
               cpu: 250m

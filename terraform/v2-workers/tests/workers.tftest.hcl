@@ -110,7 +110,7 @@ run "names" {
   }
 }
 
-# Sizing exactly as terraform/v2-minimal/workers.tf.
+# Memory, timeout and concurrency of both workers.
 run "sizing" {
   command = plan
 
@@ -223,8 +223,7 @@ run "grants" {
     values          = { arn = "arn:aws:logs:ap-southeast-1:111122223333:log-group:/aws/lambda/cashight-gcp-invoice-parser-worker" }
   }
 
-  # The sids of terraform/v2-minimal/workers.tf (from
-  # terraform/platform/workloads.tf), plus Logs.
+  # Exactly these grants.
   assert {
     condition = [for s in local.worker_statements.parser_worker : s.sid] == [
       "S3ReadDeleteUploads", "S3ReadWriteStatements", "DynamoDBAccess", "GetPdfPassword", "SQSConsume", "Logs",

@@ -559,7 +559,7 @@ run "frontend_security_headers" {
       aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].frame_options[0].frame_option == "DENY" &&
       aws_cloudfront_response_headers_policy.frontend.security_headers_config[0].referrer_policy[0].referrer_policy == "strict-origin"
     )
-    error_message = "HSTS with preload, DENY frames and a strict-origin referrer, as in terraform/v2/edge.tf"
+    error_message = "HSTS with preload, DENY frames and a strict-origin referrer"
   }
 
   # The whole policy: a missing host breaks sign-in, uploads or CSV exports,
@@ -654,7 +654,7 @@ run "dedicated_sign_in_client" {
     error_message = "authorization-code flow only"
   }
 
-  # Copied from v1's spa client (origin/main:terraform/cognito.tf).
+  # Copied from v1's spa client (origin/main:terraform/legacy/cognito.tf).
   assert {
     condition = (
       toset(aws_cognito_user_pool_client.gcp_spa.allowed_oauth_scopes) == toset(["openid", "email", "profile", "cashight/read", "cashight/write"]) &&

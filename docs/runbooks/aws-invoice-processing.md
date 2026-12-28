@@ -140,12 +140,11 @@ For a mismatch:
    variant. Do not weaken or bypass reconciliation.
 
 For queue backlog or DLQ messages, first fix the worker/configuration cause.
-Use Terraform outputs to resolve exact queue URLs:
+Resolve the exact queue URLs:
 
 ```bash
-cd terraform
-terraform output -raw invoice_parse_queue_url
-terraform output -raw invoice_parse_dlq_url
+terraform -chdir=terraform/v2-gke-data output -raw invoice_parse_queue_url
+aws sqs get-queue-url --queue-name cashight-gcp-invoice-parse-dlq --query QueueUrl --output text
 ```
 
 Then start an SQS redrive from the DLQ to its configured source queue using the
@@ -161,7 +160,7 @@ Redrive only after confirming messages reference
 ## Recovering an overwritten or deleted month
 
 The statements bucket has versioning enabled and expires noncurrent versions
-after 90 days. Resolve the bucket from `terraform output statements_bucket_name`
+after 90 days. Resolve the bucket from `terraform -chdir=terraform/shared output statements_bucket_name`
 and the exact monthly key from the known month. List versions without printing
 object contents:
 
@@ -187,10 +186,9 @@ pnpm test
 pnpm build
 pnpm exec playwright test tests/e2e/aws-billing-invoice.spec.ts
 pnpm security:scan-logs
-cd terraform
-terraform fmt -check -recursive
-terraform validate
-terraform test
+terraform fmt -check -recursive terraform
+terraform -chdir=terraform/v2-gke validate
+terraform -chdir=terraform/v2-gke test
 ```
 
 Run the production smoke with a short-lived native Cognito token and a

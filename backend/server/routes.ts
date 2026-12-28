@@ -1,6 +1,6 @@
 /**
  * The API route table, shared by the container HTTP server and the local dev
- * server. It mirrors terraform/api-openapi.yaml.tftpl: API Gateway used to do
+ * server. It mirrors terraform/legacy/api-openapi.yaml.tftpl: API Gateway used to do
  * this dispatch. The cost-explorer and invoices handlers own their own
  * method/subpath validation, so their entries are deliberately broad.
  */

@@ -1,4 +1,4 @@
-# Read by terraform/ (the v1 app) and the GKE roots through
+# Read by terraform/legacy/ (the v1 app) and the GKE roots through
 # terraform_remote_state "shared".
 output "table_name" {
   value = aws_dynamodb_table.cashight.name

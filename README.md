@@ -102,7 +102,7 @@ AI summary (off in production)
 The production runbook is [`docs/v2-gke.md`](./docs/v2-gke.md).
 
 > [!NOTE]
-> v1, the all-AWS serverless version (API Gateway and one Lambda per route), was retired on 2026-12-19. Its Terraform stays in `terraform/` so it can be recreated: see [`docs/v1-bring-back.md`](./docs/v1-bring-back.md). The pictures in [`docs/diagrams/`](./docs/diagrams/) show v1.
+> v1, the all-AWS serverless version (API Gateway and one Lambda per route), was retired on 2026-12-19. Its Terraform stays in `terraform/legacy/` so it can be recreated: see [`docs/v1-bring-back.md`](./docs/v1-bring-back.md). The pictures in [`docs/diagrams/`](./docs/diagrams/) show v1.
 
 ### Backend functions
 
@@ -187,7 +187,7 @@ Visit http://localhost:3000 and drop a TPBank or VIB statement PDF on the upload
 | Browser tests (Playwright)          | `pnpm test:e2e`                      |
 | Run the parser against a local PDF  | `pnpm tsx scripts/test-parser.ts`    |
 
-Provisioning and releasing are covered in [`docs/v2-gke.md`](./docs/v2-gke.md). Do not run `terraform apply` in `terraform/` itself: that recreates v1.
+Provisioning and releasing are covered in [`docs/v2-gke.md`](./docs/v2-gke.md). Do not run `terraform apply` in `terraform/legacy/`: that recreates v1.
 
 ### Environment variables
 
@@ -221,11 +221,11 @@ Backend values are read at runtime. In production the PDF password lives in **SS
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
 | `ci.yaml` | Pull request to `main` | Audit, typecheck, lint, unit tests, Lambda and frontend builds, container image checks, Playwright |
-| `platform-ci.yaml` | Pull request touching manifests, deploy scripts or workflows | Validate the Kubernetes manifests and deploy scripts |
+| `gke-ci.yaml` | Pull request touching manifests, release scripts or workflows | Validate the Kubernetes manifests and release scripts |
 | `tf-ci.yaml` | Pull request touching `terraform/**` | Format, validate, lint |
 | `v2-gke-release.yaml` | Push to `main` touching app or release files, or manual | Production release |
 
-`infrastructure-deploy.yaml` (manual) applies `terraform/shared`. The remaining release workflows belong to v1 and the test environments.
+`infrastructure-deploy.yaml` (manual) applies `terraform/shared`. `application-deploy.yaml` (manual) belongs to v1.
 
 The release runs in three stages:
 
@@ -259,14 +259,16 @@ GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy
 │   ├── categorize.ts       # Merchant → category rules
 │   ├── aggregations.ts     # Pure month/quarter/year rollups
 │   └── summary-payload.ts  # Anonymizer for the AI summary
-├── deploy/cashight/        # Kubernetes manifests (production: overlays/v2-gke)
-├── terraform/              # v1 (retired) at the root, plus one directory per stack:
+├── deploy/cashight/        # Kubernetes manifests (overlays/v2-gke)
+├── terraform/              # One directory per stack:
 │   ├── v2-gke/             #   cluster, load balancer, web app hosting, DNS
 │   ├── v2-gke-data/        #   upload buckets, queues, billing dataset
 │   ├── v2-workers/         #   parser Lambdas
-│   └── shared/             #   statements data, Cognito, secrets
+│   ├── shared/             #   statements data, Cognito, secrets, AWS budget
+│   └── legacy/             #   v1 (retired)
 ├── scripts/
 │   ├── local/              # Offline dev stack (fake S3 + DynamoDB)
+│   ├── gke/                # Release steps and manifest checks
 │   └── v2-gke/             # Production apply, go-live and teardown
 └── docs/                   # codebase/, plans/, runbooks/, deployment guides
 ```

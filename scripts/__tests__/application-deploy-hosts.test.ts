@@ -40,7 +40,7 @@ describe('application-deploy.yaml hostnames', () => {
   });
 
   it('terraform sets the same two values', () => {
-    const main = readFileSync(path.join(root, 'terraform/main.tf'), 'utf8');
+    const main = readFileSync(path.join(root, 'terraform/legacy/main.tf'), 'utf8');
     expect(main).toMatch(/v1_origin\s*=\s*"https:\/\/cashight-old\.nghuy\.link"/);
     expect(main).toMatch(/v1_api_origin\s*=\s*"https:\/\/api\.cashight-old\.nghuy\.link"/);
   });

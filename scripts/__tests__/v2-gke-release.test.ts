@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // rollback script it relies on.
 const root = path.resolve(__dirname, '../..');
 const workflowFile = path.join(root, '.github/workflows/v2-gke-release.yaml');
-const rollback = path.join(root, 'scripts/v2-minimal/rollback.sh');
+const rollback = path.join(root, 'scripts/gke/rollback.sh');
 
 interface Step {
   name?: string;
@@ -62,7 +62,7 @@ describe('v2-gke-release workflow', () => {
         'deploy/cashight/overlays/v2-gke/**',
         'scripts/v2-gke/**',
         'scripts/v2-workers/**',
-        'scripts/v2-minimal/**',
+        'scripts/gke/**',
         '.github/workflows/v2-gke-release.yaml',
       ]),
     );
@@ -178,8 +178,6 @@ describe('v2-gke-release workflow', () => {
     ].map((f) => stepIndex(steps, f));
     expect(order.every((i) => i >= 0), JSON.stringify(order)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(text()).not.toContain('scripts/v2-minimal/deploy-workers.sh');
-    expect(text()).not.toContain('scripts/v2-minimal/api-endpoint.sh');
   });
 
   it('pins the Artifact Registry image and versions the release in one step', () => {
@@ -300,7 +298,7 @@ describe('rollback.sh (cashight-gcp workers)', () => {
 
   it('also restores the shared auth guard, and no other function', () => {
     const state = path.join(dir, 'state');
-    writeFileSync(state, 'deployment=4\ncashight-auth-guard=7\ncashight-statements-api=9\n');
+    writeFileSync(state, 'deployment=4\ncashight-auth-guard=7\ncashight-statements-api=9\ncashight-v2-parser-worker=3\n');
     const result = spawnSync('bash', [rollback, state], {
       cwd: root,
       encoding: 'utf8',
@@ -310,5 +308,6 @@ describe('rollback.sh (cashight-gcp workers)', () => {
     const log = readFileSync(calls, 'utf8');
     expect(log).toContain('update-alias --function-name cashight-auth-guard --name live --function-version 7');
     expect(log).not.toContain('cashight-statements-api');
+    expect(log).not.toContain('cashight-v2-parser-worker');
   });
 });

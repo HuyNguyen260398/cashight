@@ -1,10 +1,9 @@
 # The AWS role the GKE release workflow assumes: deploy the web app to this
 # stack's bucket and distribution, read the smoke client's secret, and update
-# the two cashight-gcp worker Lambdas and the shared auth guard. Copied from terraform/v2/ci.tf's
-# cashight-v2-ci policy, minus ECR and EKS (images go to Artifact Registry),
-# scoped to this stack's own resources. cashight-v2-github-ci is not changed.
+# the two cashight-gcp worker Lambdas and the shared auth guard. Images go to
+# Artifact Registry, so there is no ECR grant.
 
-# Account-global, owned elsewhere; referenced, as in terraform/v2/ci.tf.
+# Account-global, owned elsewhere; referenced only.
 data "aws_iam_openid_connect_provider" "github" {
   url = "https://token.actions.githubusercontent.com"
 }

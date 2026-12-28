@@ -19,7 +19,7 @@ Reviewed 2026-12-25 against `main` and the production stack in [`docs/v2-gke.md`
 |-----------|---------------|-------|-----------------|---------------|
 | Unused modules from the Amplify app | The SSR routes that used them were removed | `lib/storage.ts`, `lib/gemini.ts`, `lib/server-secrets.ts`, `lib/auth-allowlist.ts`, `lib/security/*`, `instrumentation.ts`, `scripts/copy-pdf-worker.mjs`, `customHttp.yml` | Readers mistake dead code for the live path; tests cover code nobody runs | Remove, with their tests |
 | `lib/` re-exports `packages/domain` | Left from the extraction of the domain package | `lib/aggregations.ts`, `lib/parsers/tpbank.ts` and others | Two import paths for the same code | Import from `@cashight/domain` and delete the wrappers |
-| Several stacks in one repository | v1 and the EKS test environments are retired, but their code remains | `terraform/`, `terraform/v2*`, three deploy workflows | Easy to change or apply the wrong stack | Remove v1 and the test stacks once they are no longer wanted |
+| v1's code is kept | It is the documented fallback | `terraform/legacy/`, `application-deploy.yaml` | An apply there recreates v1 | Remove it once the fallback is no longer wanted |
 | No coverage measurement | Never configured | `vitest.config.ts` | Untested code goes unnoticed | Add `@vitest/coverage-v8` |
 
 ### 3) Security Concerns
@@ -50,12 +50,12 @@ Most-changed source files in the 90 days to 2026-12-25, excluding tests and lock
 | Area | Why fragile | Safe change strategy |
 |------|-------------|----------------------|
 | `backend/server/start-api.ts`, `http-server.ts` | Startup, draining, auth and routing for every request | Run the container checks in CI; watch the release smoke tests |
-| `.github/workflows/`, `scripts/v2-gke/` | A merge releases to production | Keep `scripts/platform/check-release-triggers.sh` passing |
+| `.github/workflows/`, `scripts/gke/`, `scripts/v2-gke/` | A merge releases to production | Keep `scripts/gke/check-release-triggers.sh` passing |
 | `terraform/shared/` | Holds the statements data and sign-in used by production | Plan first and use the workflow's `plan_check` guard |
 | AWS SDK packages | Mixed versions break type checking (#216) | Upgrade every `@aws-sdk/*` package together; Dependabot groups them since #246 |
 
 ### 7) Open Questions
 
-1. Should v1 and the test stacks be kept, now that GKE is production?
+1. Should v1 be kept, now that GKE is production?
 2. What is the rotation policy for the PDF password and the Google OAuth client secret?
 3. Will AI summaries be turned back on in production? If not, the summary code and the Gemini parameter can go.

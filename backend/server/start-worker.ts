@@ -9,7 +9,7 @@ import { startTelemetry } from './telemetry';
 
 type Environment = Record<string, string | undefined>;
 
-/** terraform/data.tf sets visibility_timeout_seconds = 360 on both queues. */
+/** terraform/legacy/data.tf sets visibility_timeout_seconds = 360 on both queues. */
 const QUEUE_VISIBILITY_TIMEOUT_SECONDS = 360;
 
 export function workerConfigFromEnv(env: Environment = process.env) {

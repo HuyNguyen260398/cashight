@@ -1,11 +1,9 @@
-# The merged Cashight API's IAM grants, shared by terraform/v2-minimal and
-# terraform/v2-gke so the two stacks cannot drift apart. Each root attaches
-# policy_json to its own role and passes its own data stores.
+# The merged Cashight API's IAM grants, used by terraform/v2-gke. The root
+# attaches policy_json to its own role and passes its own data stores.
 
 locals {
-  # Copied from terraform/platform/workloads.tf (local.workloads.api and
-  # local.workloads["aws-api"]): their union, minus both GetGeminiKey grants,
-  # as AI summaries are off in v2 minimal and on GKE (spec §5.4). Keep in sync.
+  # Both route sets of the merged API. No Gemini key grant: AI summaries are
+  # off on GKE.
   api_statements = [
     # api: uploads, upload-status, statements, dashboard, session-capabilities
     { sid = "S3PutUploads", actions = ["s3:PutObject"], resources = ["${var.uploads_bucket_arn}/uploads/*"] },

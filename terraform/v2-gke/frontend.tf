@@ -1,6 +1,4 @@
-# Web app hosting for the main web app name (local.app_hostname): a copy of the frontend half
-# of terraform/v2/edge.tf with this stack's own names, so a change to one stack
-# can never break the other. The bucket, certificate and distribution exist
+# Web app hosting for the main web app name (local.app_hostname). The bucket, certificate and distribution exist
 # from the first apply; the hostname's alias records wait for go-live
 # (dns_live, Task 11).
 
@@ -93,7 +91,7 @@ data "aws_cloudfront_cache_policy" "optimized" {
 }
 
 # ── Content-Security-Policy ──────────────────────────────────────────────────
-# v1's policy (terraform/edge.tf) with this stack's own hosts.
+# v1's policy (terraform/legacy/edge.tf) with this stack's own hosts.
 #
 # script-src and style-src 'unsafe-inline': the static export emits inline
 # bootstrap scripts that change every build, and Cloudscape and Highcharts set
@@ -185,7 +183,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   http_version        = "http2and3"
   aliases             = [local.app_hostname]
 
-  # No WAF ACL, as for v1 (terraform/edge.tf): the origin is a static S3 bucket
+  # No WAF ACL, as for v1 (terraform/legacy/edge.tf): the origin is a static S3 bucket
   # behind OAC, so managed rule groups buy very little for $5/mo plus rules.
 
   viewer_certificate {

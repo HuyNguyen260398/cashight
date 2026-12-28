@@ -10,11 +10,11 @@ on:
         options: [plan, apply]
         default: plan
       root:
-        description: "Terraform root: terraform (v1 app) or terraform/shared (what GKE and v1 share)"
+        description: "Terraform root: terraform/shared (what GKE and v1 share) or terraform/legacy (v1, retired: an apply creates it again)"
         required: true
         type: choice
-        options: [terraform, terraform/shared]
-        default: terraform
+        options: [terraform/shared, terraform/legacy]
+        default: terraform/shared
       plan_check:
         description: "Guard the plan: move (imports/forgets only) or retire (nothing shared destroyed); scripts/shared/check-plan.sh"
         required: true
