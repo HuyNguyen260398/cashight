@@ -16,7 +16,7 @@ Reviewed 2026-12-25.
 | `backend/server/` | Container HTTP server, token checks, worker loop, GCP cost API, `entrypoints/` |
 | `backend/shared/` | Cloud clients, records, storage keys, caching, logging |
 | `lib/` | Thin re-exports of the domain package, UI helpers, and unused code from the first version ([`CONCERNS.md`](./CONCERNS.md)) |
-| `deploy/cashight/` | Kubernetes manifests; production is `overlays/v2-gke` |
+| `deploy/gke/` | Kubernetes manifests |
 | `terraform/` | One root per stack, listed below |
 | `scripts/` | Builds, release and smoke scripts, migrations; `local/` is the offline stack |
 | `tests/e2e/` | Playwright specs |
@@ -28,10 +28,10 @@ Terraform roots:
 | Root | What it holds | In use |
 |------|---------------|--------|
 | `terraform/shared` | Statements data, Cognito, auth guard, secrets, state bucket, AWS account budget | Yes |
-| `terraform/v2-gke` | Cluster, load balancer, web app hosting, DNS, CI identities | Yes |
-| `terraform/v2-gke-data` | Upload and export buckets, queues, billing dataset | Yes |
-| `terraform/v2-workers` | Parser Lambdas | Yes |
-| `terraform/v2-gke-grafana` | Grafana dashboard | Yes |
+| `terraform/gke` | Cluster, load balancer, web app hosting, DNS, CI identities | Yes |
+| `terraform/data` | Upload and export buckets, queues, billing dataset | Yes |
+| `terraform/workers` | Parser Lambdas | Yes |
+| `terraform/monitoring` | Grafana dashboard | Yes |
 | `terraform/legacy` | v1, retired; an apply recreates it | No |
 
 ### 2) Entry Points
@@ -59,4 +59,4 @@ Terraform roots:
 
 ### 5) Evidence
 
-- `tsconfig.json`, `pnpm-workspace.yaml`, `backend/server/routes.ts`, `docs/v2-gke.md` §1
+- `tsconfig.json`, `pnpm-workspace.yaml`, `backend/server/routes.ts`, `docs/gke.md` §1

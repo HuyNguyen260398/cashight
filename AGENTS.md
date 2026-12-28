@@ -38,7 +38,7 @@ Any route importing `pdf-parse` must export `runtime = 'nodejs'`; Edge runtime b
 - `pnpm cleanup:legacy-buckets:dry-run`: preview legacy S3 bucket cleanup.
 - `pnpm cleanup:legacy-buckets`: delete legacy S3 buckets after explicit confirmation.
 - `terraform -chdir=terraform/<root> init`: initialize one Terraform root (one directory per stack; `terraform/legacy` is the retired v1).
-- `terraform -chdir=terraform/<root> plan`: review infrastructure changes. Applying is described in `docs/v2-gke.md`.
+- `terraform -chdir=terraform/<root> plan`: review infrastructure changes. Applying is described in `docs/gke.md`.
 
 `pnpm` is pinned to `11.2.2` via `packageManager` in `package.json`; keep Amplify and local usage aligned with that pin.
 

@@ -319,15 +319,15 @@ describe('AI summary disabled checks', () => {
   it('reaches the API through SMOKE_API_CONNECT_TO while keeping its hostname', async () => {
     const { output, seen } = await runSmoke({
       summaryStatus: 404,
-      apiHost: 'api.cashight-v2.invalid',
+      apiHost: 'api.cashight-test.invalid',
       env: { SMOKE_EXPECT_AI_SUMMARY_DISABLED: 'true', SMOKE_API_CONNECT_TO: '127.0.0.1' },
     });
     expect(output).toContain('✓ POST /summaries returns 404 (AI summary disabled)');
-    expect(seen.some((line) => line.startsWith('host api.cashight-v2.invalid:'))).toBe(true);
+    expect(seen.some((line) => line.startsWith('host api.cashight-test.invalid:'))).toBe(true);
   }, 30_000);
 });
 
-// v2-gke-release.yaml gates the API in its deploy job and checks the web app
+// gke-release.yaml gates the API in its deploy job and checks the web app
 // only after the spa job uploads it; before go-live neither hostname resolves,
 // so each scope connects through its own override.
 describe('SMOKE_SCOPE and SMOKE_APP_CONNECT_TO', () => {

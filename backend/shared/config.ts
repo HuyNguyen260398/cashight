@@ -18,7 +18,7 @@ export function backendRegion(environment: Environment = process.env): string {
 /**
  * AI summaries are on unless AI_SUMMARY_ENABLED is exactly "false", so v1 keeps
  * them without setting anything. The GKE stack turns them off
- * (deploy/cashight/overlays/v2-gke/env.yaml).
+ * (deploy/gke/env.yaml).
  */
 export function aiSummaryEnabled(environment: Environment = process.env): boolean {
   return environment.AI_SUMMARY_ENABLED !== 'false';

@@ -45,7 +45,7 @@ Workers expose no port. A worker that cannot make progress exits and is restarte
 |---|---|---|
 | `COGNITO_USER_POOL_ID` | yes | `terraform output` user pool id |
 | `COGNITO_CLIENT_IDS` | yes | Comma-separated app client ids allowed to call the API (SPA client, smoke client) |
-| `ALLOWED_ORIGIN` | no | The single browser origin allowed by CORS. Default `https://cashight.nghuy.link`. Must be one https origin with no path, trailing slash, port 443, wildcard or list; anything else stops the process at startup. See "Hostnames and rollout". |
+| `ALLOWED_ORIGIN` | no | The single browser origin allowed by CORS. Default `https://cashight.nghuy.link`. Must be one https origin with no path, trailing slash, port 443, wildcard or list; anything else stops the process at startup. See "Hostnames". |
 | `PORT` | no | Default `8080` |
 | `RATE_LIMIT_BURST`, `RATE_LIMIT_PER_SECOND` | no | Defaults `50` and `100`, per pod |
 | `SHUTDOWN_DELAY_MS` | no | Default `5000`. Drain time after readiness fails. |
@@ -90,27 +90,16 @@ AWS credentials come from the SDK default chain (on GKE, a
 projected service account token exchanged for the API role). Secrets are read from SSM at runtime; no secret is passed by
 environment variable.
 
-## Hostnames and rollout
+## Hostnames
 
-The container stack is rolled out beside the Lambda stack on its own hostname,
-then takes over the production name once the Lambda stack is retired. No
-hostname is compiled into the image except the default origin, so each stage
-is a configuration change.
+The web app is `https://cashight.nghuy.link` and the API is
+`https://api.cashight.nghuy.link`. No hostname is compiled into the image
+except the default origin, so moving to another name is a configuration change.
 
-| Stage | Frontend origin | API hostname | `ALLOWED_ORIGIN` on both API workloads |
-|---|---|---|---|
-| Parallel run and soak | `https://cashight-v2.nghuy.link` | `api.cashight-v2.nghuy.link` | `https://cashight-v2.nghuy.link` |
-| After the rename | `https://cashight.nghuy.link` | `api.cashight.nghuy.link` | unset, or `https://cashight.nghuy.link` |
-
-Each deployment allows exactly one origin (SEC-006). The Lambdas never set
-`ALLOWED_ORIGIN` and keep answering for `https://cashight.nghuy.link`.
-
-At the rename, the frontend build (`NEXT_PUBLIC_API_BASE_URL`,
-`NEXT_PUBLIC_APP_ORIGIN`), the DNS records and `ALLOWED_ORIGIN` must change
-together: a browser on one origin calling an API that allows the other gets a
-CORS failure on every request. The same Cognito user pool serves both stages,
-so `COGNITO_USER_POOL_ID` does not change; add the v2 app client id to
-`COGNITO_CLIENT_IDS` only if the v2 frontend gets its own client.
+Each deployment allows exactly one origin (SEC-006). When the name changes, the
+frontend build (`NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_APP_ORIGIN`), the DNS
+records and `ALLOWED_ORIGIN` must change together: a browser on one origin
+calling an API that allows another gets a CORS failure on every request.
 
 ## Telemetry
 

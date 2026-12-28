@@ -1,7 +1,7 @@
 # terraform/legacy/acm.tf — ACM TLS certificates
 #
 # Two certs, both for v1's names (main-domain plan Task 8: cashight.nghuy.link
-# and api.cashight.nghuy.link belong to the GKE stack, terraform/v2-gke):
+# and api.cashight.nghuy.link belong to the GKE stack, terraform/gke):
 #   1. CloudFront cert (us-east-1, MUST be global for CF) — cashight-old.nghuy.link
 #      and next.cashight.nghuy.link
 #   2. API Gateway Regional cert (ap-southeast-1)         — api.cashight-old.nghuy.link

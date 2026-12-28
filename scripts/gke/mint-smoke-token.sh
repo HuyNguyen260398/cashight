@@ -2,7 +2,7 @@
 # Prints a short-lived Cognito access token for the smoke suite, minted with
 # client credentials on the shared smoke client (the API requires the
 # cashight/* scopes, which Cognito grants only through OAuth). Used by
-# .github/workflows/v2-gke-release.yaml.
+# .github/workflows/gke-release.yaml.
 #
 # Reads COGNITO_SMOKE_CLIENT_ID and COGNITO_HOSTED_UI_DOMAIN from the environment, falling back to
 # `gh variable get`, and the client secret from the SSM parameter

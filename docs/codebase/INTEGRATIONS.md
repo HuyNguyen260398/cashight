@@ -27,7 +27,7 @@ Reviewed 2026-12-25.
 | S3 uploads bucket (`cashight-gcp-uploads-…`) | PDFs awaiting parsing | Deleted after parsing |
 | BigQuery `cashight_billing_export` | Google billing export | Data starts 2026-12-04 |
 
-The first two were created for v1 and are shared, so retiring v1 did not move any data ([`docs/v2-gke.md`](../v2-gke.md) §13).
+The first two were created for v1 and are shared, so retiring v1 did not move any data ([`docs/gke.md`](../gke.md) §13).
 
 ### 3) Secrets and Credentials Handling
 
@@ -47,9 +47,9 @@ The first two were created for v1 and are shared, so retiring v1 did not move an
 - **API:** structured JSON logs in Cloud Logging. **Workers:** CloudWatch Logs.
 - `sanitizeForLog()` in `backend/shared/observability.ts` drops sensitive fields.
 - An uptime check on the API emails the owner when it is down.
-- A Grafana Cloud dashboard and Google alerts watch the cluster ([`docs/v2-gke.md` §16](../v2-gke.md#16-monitoring)). No tracing in production.
+- A Grafana Cloud dashboard and Google alerts watch the cluster ([`docs/gke.md` §16](../gke.md#16-monitoring)). No tracing in production.
 
 ### 6) Evidence
 
 - `backend/shared/clients.ts`, `backend/server/jwt.ts`, `backend/server/gcp-cost-explorer-api/adapter.ts`
-- `terraform/shared/`, `terraform/v2-gke/`, `terraform/v2-gke-data/`, `terraform/v2-workers/`
+- `terraform/shared/`, `terraform/gke/`, `terraform/data/`, `terraform/workers/`

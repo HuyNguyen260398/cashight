@@ -20,10 +20,10 @@
  *   SMOKE_APP_CONNECT_TO — the same for APP_URL's hostname (e.g. the
  *     CloudFront domain), before the web app's DNS record exists
  *   SMOKE_EXPECT_AI_SUMMARY_DISABLED — set to true where AI summaries are off
- *     (v2 minimal); with a native token, asserts both summary routes answer 404
+ *     (GKE); with a native token, asserts both summary routes answer 404
  *   SMOKE_SCOPE — all (default), api or app: run only the API checks or only
  *     the web app checks, for a release that deploys the API and the web app
- *     in separate jobs (v2-gke-release.yaml)
+ *     in separate jobs (gke-release.yaml)
  *
  * Exit 0 = all checks passed
  * Exit 1 = one or more checks failed

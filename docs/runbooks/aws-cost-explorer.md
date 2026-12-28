@@ -38,7 +38,7 @@ authenticated production smoke query and alarm review both pass.
    fails deployment verification. Never paste the token into logs, issues,
    shell history, or the runbook.
 5. Apply Terraform changes and release as described in
-   [`docs/v2-gke.md`](../v2-gke.md). To run v1 again, follow
+   [`docs/gke.md`](../gke.md). To run v1 again, follow
    [`docs/v1-bring-back.md`](../v1-bring-back.md) instead.
 
 The `cashight-cost-explorer-api-role` policy is intentionally read-only. Its
@@ -165,7 +165,7 @@ Inspect configuration and metadata only; do not download production CSV files
 unless investigating an authorized user report.
 
 ```bash
-EXPORT_BUCKET=$(terraform -chdir=terraform/v2-gke-data output -raw cost_exports_bucket_name)
+EXPORT_BUCKET=$(terraform -chdir=terraform/data output -raw cost_exports_bucket_name)
 
 aws s3api get-public-access-block --bucket "$EXPORT_BUCKET"
 aws s3api get-bucket-encryption --bucket "$EXPORT_BUCKET"

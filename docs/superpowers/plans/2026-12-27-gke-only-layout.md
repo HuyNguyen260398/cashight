@@ -219,7 +219,7 @@ aws s3 cp "s3://cashight-tfstate/cashight/$old/terraform.tfstate" \
 
 - [ ] **Step 4: Compare** old and new. Expected for each: same lineage, serial, managed-resource count and SHA-256 of the content.
 - [ ] **Step 5: Copy** `terraform.tfvars` to `terraform/gke/` and `terraform/monitoring/`. `git status` must not list them.
-- [ ] **Step 6: `init`, then `plan -lock=false`** for each root, from the branch. Expected:
+- [ ] **Step 6: `terraform init -reconfigure`, then `plan -lock=false`** for each root, from the branch, only after Step 4 passed. The moved `.terraform` folders still name the old keys. Never use `-migrate-state`: it would bypass the checked copy. Expected:
 
 | Root | Plan |
 |---|---|

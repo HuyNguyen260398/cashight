@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Restores what a failed release changed, then fails the job. Called by
-# .github/workflows/v2-gke-release.yaml:
+# .github/workflows/gke-release.yaml:
 #   - deployment/cashight-api back to the revision record-revision.sh noted,
 #     if it moved (nothing to undo on the first deploy);
 #   - each worker's (and the auth guard's) `live` alias back to the version
@@ -40,7 +40,7 @@ fi
 aliases=0
 while IFS='=' read -r function version; do
   case "$function" in
-    # The parse workers (terraform/v2-workers) and the shared auth guard.
+    # The parse workers (terraform/workers) and the shared auth guard.
     cashight-gcp-* | cashight-auth-guard) ;;
     *) continue ;;
   esac

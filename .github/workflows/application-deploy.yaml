@@ -7,7 +7,7 @@ name: Application Deploy
 #
 # v1 (the AWS serverless app) deploys by dispatch only, with the ci_run_id
 # to deploy (any green CI run, including an older one to roll back). Merges
-# to main release the GKE stack instead (v2-gke-release.yaml); see
+# to main release the GKE stack instead (gke-release.yaml); see
 # docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md.
 # scripts/gke/check-release-triggers.sh keeps it that way.
 on:

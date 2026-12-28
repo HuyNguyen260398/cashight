@@ -21,7 +21,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 4. Persists statements to S3 keyed by `statements/{cardLast4}/{year}/{year}-{mm}.json`.
 5. Aggregates across statements for month / quarter / year views, with the period in the URL (`?period=quarter&year=2026&quarter=2`).
 6. Gates all access behind single-user authentication (Auth.js v5: Google + AWS Cognito, one allowlisted email), with an AWS-console-style UI built on the Cloudscape Design System (light/dark modes).
-7. Runs in production on GKE (v2): the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/v2-gke.md`](./docs/v2-gke.md)). Every merge to `main` releases it. v1 (the serverless app in `terraform/legacy/`) was retired on 2026-12-19; its code stays so it can be recreated (bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
+7. Runs in production on GKE: the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/gke.md`](./docs/gke.md)). Every merge to `main` releases it. v1 (the serverless app in `terraform/legacy/`) was retired on 2026-12-19; its code stays so it can be recreated (bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
 
 ## Commands
 
@@ -39,10 +39,10 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | Run a single vitest file | `pnpm test lib/__tests__/aggregations.test.ts` |
 | Terraform, v1 (from `terraform/legacy/`; retired, so an apply by Infrastructure Deploy creates it again) | `terraform init` / `terraform plan` / `terraform apply` — retire / bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md) |
 | Manifest and release-trigger checks | `bash scripts/gke/check-manifests.sh && bash scripts/gke/check-release-triggers.sh` |
-| Production (GKE): data root / apply / deploy | `terraform -chdir=terraform/v2-gke-data apply` · `bash scripts/v2-gke/apply.sh` (+ `terraform -chdir=terraform/v2-workers apply`) · `v2-gke-release.yaml` (every merge to `main`; v1's Application Deploy is dispatch-only) — see [`docs/v2-gke.md`](./docs/v2-gke.md) |
-| Production (GKE): Grafana dashboard | `terraform -chdir=terraform/v2-gke-grafana apply` — see [`docs/v2-gke.md` §16](./docs/v2-gke.md#16-monitoring) |
+| Production (GKE): data root / apply / deploy | `terraform -chdir=terraform/data apply` · `bash scripts/gke/apply.sh` (+ `terraform -chdir=terraform/workers apply`) · `gke-release.yaml` (every merge to `main`; v1's Application Deploy is dispatch-only) — see [`docs/gke.md`](./docs/gke.md) |
+| Production (GKE): Grafana dashboard | `terraform -chdir=terraform/monitoring apply` — see [`docs/gke.md` §16](./docs/gke.md#16-monitoring) |
 | Production (GKE): connect `kubectl` from a workstation | see [`docs/runbooks/gke-local-access.md`](./docs/runbooks/gke-local-access.md) |
-| Production (GKE): go-live / off DNS / teardown | `bash scripts/v2-gke/go-live.sh [--check]` · `dns_live = false` in `terraform/v2-gke/terraform.tfvars`, then `bash scripts/v2-gke/apply.sh` · `bash scripts/v2-gke/teardown.sh "destroy cashight-v2-gke"` (data root never destroyed) |
+| Production (GKE): go-live / off DNS / teardown | `bash scripts/gke/go-live.sh [--check]` · `dns_live = false` in `terraform/gke/terraform.tfvars`, then `bash scripts/gke/apply.sh` · `bash scripts/gke/teardown.sh "destroy cashight-v2-gke"` (data root never destroyed) |
 
 `pnpm` is pinned to `11.2.2` via `packageManager` in `package.json` so Amplify uses the same version — keep it in sync.
 

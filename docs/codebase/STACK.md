@@ -10,8 +10,8 @@ Reviewed 2026-12-25. Exact versions are in `package.json` and `pnpm-lock.yaml`; 
 |------|-------|----------|
 | Language | TypeScript 6, strict | `tsconfig.json` |
 | Web app | Next.js 16 static export, React 19 | `next.config.ts` |
-| API | Node 22 container, distroless, linux/amd64, on GKE Autopilot | `Dockerfile`, `deploy/cashight/overlays/v2-gke/` |
-| Workers | Node 22 Lambdas | `terraform/v2-workers/workers.tf` |
+| API | Node 22 container, distroless, linux/amd64, on GKE Autopilot | `Dockerfile`, `deploy/gke/` |
+| Workers | Node 22 Lambdas | `terraform/workers/workers.tf` |
 | CI | Node 24 | `.github/workflows/ci.yaml` |
 | Package manager | pnpm 11.2.2, pinned | `packageManager` in `package.json` |
 
@@ -57,8 +57,8 @@ pnpm build:lambdas && pnpm build:servers
 ### 5) Environment and Config
 
 - **Web app:** `NEXT_PUBLIC_*` values are baked in at build time, from GitHub repository variables in the release.
-- **API:** `deploy/cashight/overlays/v2-gke/env.yaml`. Every variable is described in [`docs/container-runtime.md`](../container-runtime.md).
-- **Workers:** environment set in `terraform/v2-workers/workers.tf`.
+- **API:** `deploy/gke/env.yaml`. Every variable is described in [`docs/container-runtime.md`](../container-runtime.md).
+- **Workers:** environment set in `terraform/workers/workers.tf`.
 - **Secrets:** SSM Parameter Store, read at runtime.
 - **Local:** `.env.local`; see `.env.example`.
 

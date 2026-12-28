@@ -58,7 +58,7 @@ describe('deployment function inventory', () => {
         'utf8',
       ),
       readFile(
-        path.join(projectRoot, 'scripts/v2-workers/deploy-workers.sh'),
+        path.join(projectRoot, 'scripts/gke/deploy-workers.sh'),
         'utf8',
       ),
     ]);

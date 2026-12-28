@@ -31,7 +31,7 @@ describe('allowedOriginFromEnv', () => {
     'https://cashight-test.nghuy.link/',
     'https://cashight-test.nghuy.link/signin',
     'https://cashight-test.nghuy.link:443',
-    'https://CASHIGHT-V2.nghuy.link',
+    'https://CASHIGHT-TEST.nghuy.link',
     'https://cashight.nghuy.link,https://cashight-test.nghuy.link',
     'https://cashight.nghuy.link https://cashight-test.nghuy.link',
   ])('refuses %j', (value) => {

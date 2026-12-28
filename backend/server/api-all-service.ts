@@ -15,7 +15,7 @@ import type { HandlerName } from './routes';
 type Environment = Record<string, string | undefined>;
 
 /**
- * The merged API used by v2 minimal: the `api` and `aws-api` route sets in one
+ * The merged API production runs on GKE: the `api` and `aws-api` route sets in one
  * process. With AI summaries off, the two summary routes are not registered
  * (so they answer 404) and the Gemini key is no longer required.
  */
