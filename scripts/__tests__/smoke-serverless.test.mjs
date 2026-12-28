@@ -89,6 +89,21 @@ describe('serverless Cost Explorer smoke validation', () => {
     });
   });
 
+  // Clusters share the cost cache, so after the first cluster's check the
+  // second one is answered from it.
+  it('accepts a cached first cost answer only when asked to, and still compares totals', () => {
+    const check = (secondTotal, options) =>
+      inspectCostExplorerSmokeResponses(
+        queryResponse('CACHE', '12.34'),
+        queryResponse('CACHE', secondTotal),
+        'short-lived-native-token',
+        options,
+      );
+    expect(() => check('12.34')).toThrow('first query source AWS');
+    expect(check('12.34', { acceptCachedFirst: true })).toEqual({ status: 'PASSED', total: '12.34' });
+    expect(() => check('99.99', { acceptCachedFirst: true })).toThrow('identical overview totals');
+  });
+
   // A SHA-256 hex digest is 64 random hex characters, so a run of twelve
   // decimal digits inside it happens in roughly one digest in six. That run is
   // flanked by letters, not by the separators an account ID sits between.
