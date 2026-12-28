@@ -40,7 +40,7 @@ locals {
   shared_statements_bucket_arn  = "arn:aws:s3:::${local.shared_statements_bucket_name}"
 
   tags = {
-    Environment = "v2-workers"
+    Environment = "gke-workers"
     ManagedBy   = "Terraform"
     Project     = "cashight"
   }

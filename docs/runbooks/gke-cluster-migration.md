@@ -209,7 +209,7 @@ If `<new>` caused a failure: switch back, fix it, and start the 7 days again.
 
 ## This move only
 
-`cashight-v2-gke` was built before `terraform/cluster` existed. It is part of `terraform/gke`, so three stages differ. The full steps, with the exact lists, are in the [plan](../superpowers/plans/2026-12-28-gke-cluster-migration.md).
+Done on 2026-12-28; a later move skips this section. `cashight-v2-gke` was built before `terraform/cluster` existed. It was part of `terraform/gke`, so three stages differed. The full steps, with the exact lists, are in the [plan](../superpowers/plans/2026-12-28-gke-cluster-migration.md).
 
 - **Before stage 1: prove the certificate** (plan, Task 1). Google normally uses one approval record per domain. The new approval uses one per project, so that a second certificate for the same name can exist. Temporary resources test this and are deleted again.
 - **Before stage 2: the new release account** (plan, Task 9). Set `live_cluster = "cashight-v2-gke"` in the local `terraform.tfvars`, apply `terraform/gke` (6 to add, 2 to change, 0 to destroy), then point the repository variable `GKE_CI_SERVICE_ACCOUNT` at the new account and run one release.
@@ -229,3 +229,5 @@ If `<new>` caused a failure: switch back, fix it, and start the 7 days again.
 | Switch | 2026-12-28 20:54 | 2 min | Smoke tests 16 of 16; sign-in and a statement upload worked | None |
 | Soak | 2026-12-28 20:56 | Ended the same day | No failed uptime probe and no 5xx seen until then | The owner chose to delete the old cluster without the 7 days |
 | Old cluster: load balancer deleted, protection lifted | 2026-12-28 21:49 | 10 min | Both done; the live API stayed healthy | Google took about 9 minutes to remove the load balancer |
+| Old cluster removed from the code (PR 289) | 2026-12-28 22:17 | 6 min | Release passed on `cashight-gke` alone | None |
+| Old cluster deleted | 2026-12-28 22:31 | 7 min | 19 destroyed, 2 alerts updated, as listed in the plan; no uptime probe failed | A trial plan wanted to create the web app bucket after a local DNS failure. Apply only a plan without errors that holds exactly the expected changes |

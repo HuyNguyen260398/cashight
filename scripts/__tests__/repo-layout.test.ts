@@ -149,25 +149,19 @@ describe('the Terraform roots', () => {
   });
 });
 
-// Names of things that exist in Google Cloud or AWS: the budget.
-const LIVE = ['cashight-v2-gke'];
-const LIVE_LABELS = ['v2-gke', 'v2-gke-data', 'v2-workers'];
-
 describe('the name v2', () => {
-  it('is left only in live resource names, labels and tags', () => {
+  it('is in no resource name, label or tag', () => {
     const found = tracked('terraform', 'scripts', 'deploy', '.github')
       .filter((f) => !f.startsWith('terraform/legacy/') && f !== 'scripts/__tests__/repo-layout.test.ts')
       .flatMap((f) => {
-        const text = read(f)
-          .replace(/docs\/superpowers\/[\w./-]+/g, '')
-          .replace(new RegExp(`nvironment\\s*=\\s*"(?:${LIVE_LABELS.join('|')})"`, 'g'), '');
-        return (text.match(/[\w-]*\bv2[-_][\w-]*/gi) ?? []).filter((name) => !LIVE.includes(name)).map((name) => `${f}: ${name}`);
+        const text = read(f).replace(/docs\/superpowers\/[\w./-]+/g, '');
+        return (text.match(/[\w-]*\bv2[-_][\w-]*/gi) ?? []).map((name) => `${f}: ${name}`);
       });
     expect([...new Set(found)]).toEqual([]);
   });
 
   it('is in no Terraform reference to the deleted EKS stack', () => {
     const files = tracked('terraform/*.tf').filter((f) => !f.startsWith('terraform/legacy/'));
-    expect(files.filter((f) => /cashight-v2(?!-gke)|cashight\/v2/i.test(read(f)))).toEqual([]);
+    expect(files.filter((f) => /cashight-v2|cashight\/v2/i.test(read(f)))).toEqual([]);
   });
 });

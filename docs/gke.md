@@ -4,14 +4,7 @@
 
 **Since 2026-12-17 it serves the main names** (`cashight.nghuy.link`, `api.cashight.nghuy.link`); until then it was `cashight-gcp.nghuy.link`, which no longer exists. v1 (the serverless app in `terraform/legacy/`) moved to `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`, and was retired on 2026-12-19 ([`v1-bring-back.md`](./v1-bring-back.md)).
 
-**Names that still say `v2`.** Folders, scripts and state keys were renamed on 2026-12-28. These live names stay for now:
-
-| Live name | What it is |
-|---|---|
-| `cashight-v2-gke` | Google budget |
-| `v2-gke`, `v2-gke-data`, `v2-workers` | `environment` labels and tags |
-
-The first cluster, `cashight-v2-gke`, was replaced by `cashight-gke` on 2026-12-28: [`runbooks/gke-cluster-migration.md`](./runbooks/gke-cluster-migration.md).
+**The name `v2`.** Nothing live uses it any more. Until 2026-12-28 the `environment` labels and tags were `v2-gke`, `v2-gke-data` and `v2-workers`; they are now `gke`, `gke-data` and `gke-workers`, so a cost report by tag has to include both across that date. The first cluster, `cashight-v2-gke`, was replaced by `cashight-gke` on 2026-12-28: [`runbooks/gke-cluster-migration.md`](./runbooks/gke-cluster-migration.md).
 
 **Earlier stacks.** The EKS stacks (v2 and v2 minimal) were test environments, deleted on 2026-12-26. Their code and guides are in Git under the tag `archive/eks`: `git show archive/eks:docs/platform.md`.
 
@@ -206,9 +199,9 @@ Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-
 
 The AWS side has its own budget, `cashight-account-monthly` ($50 a month over the whole account), in `terraform/shared/budget.tf`.
 
-`terraform/gke/budget.tf`, off unless `enable_budget = true`: a monthly budget `cashight-v2-gke` on the billing account, with alerts at 50, 90 and 100 % of actual spend, emailed to the billing account's administrators and users (no notification channel).
+`terraform/gke/budget.tf`, off unless `enable_budget = true`: a monthly budget `cashight-gke` on the billing account, with alerts at 50, 90 and 100 % of actual spend, emailed to the billing account's administrators and users (no notification channel).
 
-- **Filter: the whole project `cashight`,** net of credits (the free-tier credit offsets the cluster fee as on the bill). Not the `environment = v2-gke` label: the load balancer the Gateway controller creates carries no such label, so a label filter would leave out about half the bill. The project holds nothing else (checked 2026-12-06); if anything is ever added to it, the budget counts that too.
+- **Filter: the whole project `cashight`,** net of credits (the free-tier credit offsets the cluster fee as on the bill). Not the `environment = gke` label: the load balancer the Gateway controller creates carries no such label, so a label filter would leave out about half the bill. The project holds nothing else (checked 2026-12-06); if anything is ever added to it, the budget counts that too.
 - **Amount: 1,421,000 VND.** The billing account bills in VND and a budget's currency must match it. That is $55 at Google's rate of 25,834.5 VND per USD (2026-12-06), the two-pod worst case of §10; its dollar value moves with the rate. Review it with the first bill. Reviewed 2026-12-15: kept, about 35 % above the actual run rate of $40.77. Because the budget counts all credits, the welcome credit (about ₫7.5M left, expires 2027-03-02) keeps measured spend at ₫0 and no alert fires until that credit is used up or expires.
 - **To enable:** set `enable_budget = true` and `billing_account = "XXXXXX-XXXXXX-XXXXXX"` in `terraform/gke/terraform.tfvars` (never committed), then `bash scripts/gke/apply.sh`. Whoever applies needs Billing Account Costs Manager (or Administrator) on the billing account. The Budget API's quota is billed to `cashight` (provider alias `google.billing`, `user_project_override`).
 

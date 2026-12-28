@@ -21,7 +21,7 @@ resource "google_billing_budget" "this" {
   provider = google.billing
 
   billing_account = var.billing_account
-  display_name    = "cashight-v2-gke"
+  display_name    = "cashight-gke"
 
   budget_filter {
     projects               = ["projects/${data.google_project.this.number}"]
