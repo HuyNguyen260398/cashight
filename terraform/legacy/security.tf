@@ -1,4 +1,4 @@
-# terraform/security.tf — security alerting and IAM Access Analyzer
+# terraform/legacy/security.tf — security alerting and IAM Access Analyzer
 #
 # All $0/month: 2 alarms sit inside CloudWatch's free 10 standard alarms per
 # account (4 exist today, in us-east-1); SNS email is free under 1,000

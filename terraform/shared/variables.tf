@@ -1,4 +1,4 @@
-# Same names and defaults as terraform/variables.tf, so the moved blocks are
+# Same names and defaults as terraform/legacy/variables.tf, so the moved blocks are
 # byte-for-byte copies.
 variable "region" {
   type    = string

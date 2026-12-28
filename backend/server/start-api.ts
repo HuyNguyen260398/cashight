@@ -20,7 +20,7 @@ function integerFromEnv(env: Environment, name: string, fallback: number): numbe
 export function apiConfigFromEnv(env: Environment = process.env) {
   return {
     port: integerFromEnv(env, 'PORT', 8080),
-    // Defaults mirror the API Gateway stage throttle in terraform/api.tf.
+    // Defaults mirror the API Gateway stage throttle in terraform/legacy/api.tf.
     rateLimitBurst: integerFromEnv(env, 'RATE_LIMIT_BURST', 50),
     rateLimitPerSecond: integerFromEnv(env, 'RATE_LIMIT_PER_SECOND', 100),
     // Time for the load balancer to stop routing here after readiness fails.

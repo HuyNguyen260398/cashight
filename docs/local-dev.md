@@ -24,7 +24,7 @@ NEXT_PUBLIC_COGNITO_CLIENT_ID=<output of: terraform -chdir=terraform output -raw
 
 `frontend/auth/config.ts` exempts `http://localhost` / `http://127.0.0.1` from the HTTPS check it otherwise enforces on all `NEXT_PUBLIC_*` origins, so this value is accepted outside of test mode.
 
-The localhost callback/logout URLs live only on the dedicated `cashight-dev` app client (`terraform/cognito.tf`), not on the production `cashight-spa` client. Using the production client id from localhost fails at Cognito with `redirect_mismatch`. Both clients belong to the same user pool and authorisation is keyed by your user's `sub`, so you sign in as the same user with the same data.
+The localhost callback/logout URLs live only on the dedicated `cashight-dev` app client (`terraform/legacy/cognito.tf`), not on the production `cashight-spa` client. Using the production client id from localhost fails at Cognito with `redirect_mismatch`. Both clients belong to the same user pool and authorisation is keyed by your user's `sub`, so you sign in as the same user with the same data.
 
 > After changing any `NEXT_PUBLIC_*` variable, restart `pnpm dev` — Next.js inlines these at build/start time, not per-request.
 
@@ -40,7 +40,7 @@ has been blocked by CORS policy: ... 'Access-Control-Allow-Origin' header has a 
 ```
 
 ### Cause
-The prod API enforces **SEC-006**: every response (Lambda proxy responses in `backend/shared/api-response.ts`, and API Gateway's preflight/gateway-error responses in `terraform/api-openapi.yaml.tftpl`) hardcodes `Access-Control-Allow-Origin: https://cashight.nghuy.link`. This is a deliberate security control, not an oversight — it is intentionally locked to exactly one origin.
+The prod API enforces **SEC-006**: every response (Lambda proxy responses in `backend/shared/api-response.ts`, and API Gateway's preflight/gateway-error responses in `terraform/legacy/api-openapi.yaml.tftpl`) hardcodes `Access-Control-Allow-Origin: https://cashight.nghuy.link`. This is a deliberate security control, not an oversight — it is intentionally locked to exactly one origin.
 
 Loosening it to also allow `localhost` would mean editing both of those files and running `terraform apply` + redeploying all Lambdas to **production** just to support local testing. Instead:
 

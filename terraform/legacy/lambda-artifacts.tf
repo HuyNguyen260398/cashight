@@ -1,4 +1,4 @@
-# terraform/lambda-artifacts.tf — versioned private S3 bucket for Lambda deployment artifacts
+# terraform/legacy/lambda-artifacts.tf — versioned private S3 bucket for Lambda deployment artifacts
 
 resource "aws_s3_bucket" "artifacts" {
   bucket = "cashight-artifacts-${data.aws_caller_identity.current.account_id}"

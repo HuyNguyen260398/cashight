@@ -1,4 +1,4 @@
-# terraform/api.tf — REST API Gateway, WAF association, custom domain, Route 53
+# terraform/legacy/api.tf — REST API Gateway, WAF association, custom domain, Route 53
 # All Lambda permissions for API Gateway (SEC-008) are added here once the
 # execution ARN is known.
 

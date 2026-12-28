@@ -1,6 +1,6 @@
 # tests/auth_api_edge.tftest.hcl
 # Plan-mode assertions for Task 12: Cognito SPA client, API Gateway, CloudFront edge.
-# Run with: terraform test (from the terraform/ directory)
+# Run with: terraform test (from terraform/legacy/)
 
 # ── Overrides: stub computed ARNs so templatefile() body is plan-time-known ──
 # aws_api_gateway_rest_api.cashight.body is rendered by templatefile() using

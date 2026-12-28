@@ -1,6 +1,6 @@
 # The web app's sign-in client on the shared v1 user pool. v1's clients are
 # not edited (main's security hardening keeps other hosts off the prod `spa`
-# client). Settings copied from v1's `spa` client (terraform/cognito.tf on
+# client). Settings copied from v1's `spa` client (terraform/legacy/cognito.tf on
 # main); only the name and the two URL lists differ. Keep in sync.
 resource "aws_cognito_user_pool_client" "gcp_spa" {
   name         = "cashight-gcp-spa"

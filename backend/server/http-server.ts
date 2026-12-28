@@ -47,7 +47,7 @@ export interface ApiServerOptions {
 }
 
 // Methods, headers and max-age mirror x-amazon-apigateway-cors in
-// terraform/api-openapi.yaml.tftpl; keep them in sync until API Gateway is
+// terraform/legacy/api-openapi.yaml.tftpl; keep them in sync until API Gateway is
 // removed. The origin is this deployment's single allowed origin (SEC-006).
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,

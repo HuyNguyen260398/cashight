@@ -1,4 +1,4 @@
-# terraform/compute.tf — SSM parameters, Lambda IAM roles, functions, log groups, aliases
+# terraform/legacy/compute.tf — SSM parameters, Lambda IAM roles, functions, log groups, aliases
 
 # ── Placeholder zip (real artifacts are uploaded by CI) ──────────────────────
 

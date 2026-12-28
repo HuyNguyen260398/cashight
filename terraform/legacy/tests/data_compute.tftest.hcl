@@ -1,6 +1,6 @@
 # tests/data_compute.tftest.hcl
 # Assertions for DynamoDB, SQS, private buckets, and Lambda constraints.
-# Run with: terraform test (from the terraform/ directory)
+# Run with: terraform test (from terraform/legacy/)
 
 # Keep the export IAM resource plan-time-known so its exact object prefix can
 # be asserted without creating the bucket during a test run.

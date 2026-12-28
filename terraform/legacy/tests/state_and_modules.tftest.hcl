@@ -1,7 +1,7 @@
 # tests/state_and_modules.tftest.hcl
 # The v1 root takes everything it shares with GKE from terraform/shared's state
 # (plan Task 2). The state bucket, KMS key and their tests moved there too.
-# Run with: terraform test (from the terraform/ directory)
+# Run with: terraform test (from terraform/legacy/)
 
 # terraform/shared's outputs (plan Task 2), pinned so plans are offline-safe.
 override_data {

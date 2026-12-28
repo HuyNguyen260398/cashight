@@ -1,4 +1,4 @@
-# terraform/edge.tf — Static SPA hosting: S3 (private), OAC, CloudFront, Route 53
+# terraform/legacy/edge.tf — Static SPA hosting: S3 (private), OAC, CloudFront, Route 53
 #
 # SEC-007: The S3 bucket has no website endpoint. All access is via CloudFront
 # OAC only. TLS-only bucket policy + public access block enforced.

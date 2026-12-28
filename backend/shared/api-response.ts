@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 // SEC-006: CORS is locked to exactly one allowed origin per deployment. The
 // default is the production hostname and must stay in sync with
-// x-amazon-apigateway-cors in terraform/api-openapi.yaml.tftpl. API Gateway
+// x-amazon-apigateway-cors in terraform/legacy/api-openapi.yaml.tftpl. API Gateway
 // only injects this header for MOCK integrations (OPTIONS preflight); Lambda
 // proxy integrations must set it on every response themselves. The Lambdas
 // never set ALLOWED_ORIGIN, so they always use the default. A container

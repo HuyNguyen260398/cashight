@@ -1,4 +1,4 @@
-# terraform/acm.tf — ACM TLS certificates
+# terraform/legacy/acm.tf — ACM TLS certificates
 #
 # Two certs, both for v1's names (main-domain plan Task 8: cashight.nghuy.link
 # and api.cashight.nghuy.link belong to the GKE stack, terraform/v2-gke):

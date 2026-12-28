@@ -1,4 +1,4 @@
-# terraform/data.tf — DynamoDB table, uploads S3 bucket, SQS queues
+# terraform/legacy/data.tf — DynamoDB table, uploads S3 bucket, SQS queues
 
 # ── DynamoDB ─────────────────────────────────────────────────────────────────
 

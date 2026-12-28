@@ -2,7 +2,7 @@
 # Plan-mode assertions for the zero-cost security hardening
 # (docs/superpowers/specs/2026-11-28-zero-cost-security-hardening-design.md):
 # Cognito pool and clients, CSP, API throttling, alarms, Access Analyzer.
-# Run with: terraform test (from the terraform/ directory)
+# Run with: terraform test (from terraform/legacy/)
 
 # The spa client's callback list includes the CloudFront domain, which is
 # unknown at plan; pin it so the URL assertions can be evaluated.

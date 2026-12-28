@@ -92,7 +92,7 @@ run "pool_triggers_call_the_auth_guard" {
       output.gemini_parameter_name, output.gemini_parameter_arn,
       output.tfstate_bucket_arn, output.tfstate_kms_key_arn, output.github_infra_role_arn,
     ] : name != null && name != ""])
-    error_message = "Every output terraform/ and the GKE roots read must be set"
+    error_message = "Every output terraform/legacy/ and the GKE roots read must be set"
   }
 }
 

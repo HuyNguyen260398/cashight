@@ -35,3 +35,27 @@ describe('the release workflow', () => {
     expect(covered).toBe(true);
   });
 });
+
+function tracked(...pathspecs: string[]): string[] {
+  const out = spawnSync('git', ['ls-files', '--', ...pathspecs], { cwd: root, encoding: 'utf8' });
+  if (out.status !== 0) throw new Error(out.stderr);
+  return out.stdout.split('\n').filter(Boolean);
+}
+
+describe('v1 (terraform/legacy)', () => {
+  it('leaves no Terraform code directly in terraform/', () => {
+    expect(tracked('terraform').filter((f) => /^terraform\/[^/]+$/.test(f))).toEqual(['terraform/.gitignore']);
+    expect(tracked('terraform/tests')).toEqual([]);
+  });
+
+  it('keeps its state key, so it can be brought back', () => {
+    expect(read('terraform/legacy/backend.tf')).toMatch(/^\s*key\s*=\s*"cashight\/terraform\.tfstate"$/m);
+  });
+
+  // v1 is retired: a run started with the defaults must not recreate it.
+  it('is never the default of Infrastructure Deploy', () => {
+    const { root: input } = yaml('.github/workflows/infrastructure-deploy.yaml').on.workflow_dispatch.inputs;
+    expect(input.options).toEqual(['terraform/shared', 'terraform/legacy']);
+    expect(input.default).toBe('terraform/shared');
+  });
+});

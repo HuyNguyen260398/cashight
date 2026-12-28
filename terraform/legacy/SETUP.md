@@ -42,7 +42,7 @@ aws s3api put-public-access-block \
 After the state bucket exists:
 
 ```bash
-cd terraform
+cd terraform/legacy
 terraform init
 ```
 

@@ -15,14 +15,15 @@ concurrency:
 permissions:
   contents: read
 
-defaults:
-  run:
-    working-directory: terraform
-
 jobs:
+  # terraform/legacy/ is v1, retired but kept so it can be brought back
+  # (docs/v1-bring-back.md). This job also checks the format of every root.
   terraform:
     name: Format, Validate & Lint
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform/legacy
 
     steps:
       - name: Checkout
@@ -35,6 +36,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Terraform fmt (check)
+        working-directory: terraform
         run: terraform fmt -check -recursive -diff
 
       # -backend=false: validation needs no remote state / AWS credentials.
@@ -197,7 +199,7 @@ jobs:
   # statements bucket, the Cognito pool and its auth guard, the state bucket and
   # KMS key. Applied through Infrastructure Deploy (root: terraform/shared);
   # mock providers keep the tests offline. No Checkov: these blocks moved
-  # unchanged from terraform/, which is not under Checkov either.
+  # unchanged from v1 (terraform/legacy/), which is not under Checkov either.
   shared:
     name: shared root - Format, Validate, Test & Lint
     runs-on: ubuntu-latest

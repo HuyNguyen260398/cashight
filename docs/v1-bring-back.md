@@ -1,6 +1,6 @@
 # v1: retire and bring back
 
-v1 is the AWS serverless app in `terraform/` (API Gateway, 11 Lambdas, CloudFront). When it exists, it is served at `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`. Production is the GKE stack ([`v2-gke.md`](./v2-gke.md)). Plan: [Task 9](./superpowers/plans/2026-12-15-cashight-gke-main-domain.md).
+v1 is the AWS serverless app in `terraform/legacy/` (API Gateway, 11 Lambdas, CloudFront). When it exists, it is served at `https://cashight-old.nghuy.link` and `https://api.cashight-old.nghuy.link`. Production is the GKE stack ([`v2-gke.md`](./v2-gke.md)). Plan: [Task 9](./superpowers/plans/2026-12-15-cashight-gke-main-domain.md).
 
 **Status:** retired on 2026-12-19. The owner ended the soak early, after a TPBank and a VIB upload worked at `https://cashight.nghuy.link`. The bring-back steps have not been tested end to end.
 
@@ -11,9 +11,9 @@ v1 is the AWS serverless app in `terraform/` (API Gateway, 11 Lambdas, CloudFron
 | Statements, invoices, authorization records (table `cashight`, bucket `cashight-statements`) | `terraform/shared` | Kept; GKE uses them |
 | Cognito pool, Google sign-in, dev and smoke clients, auth guard Lambda | `terraform/shared` | Kept; GKE sign-in uses them |
 | SSM parameters, Terraform state bucket and KMS key, role `cashight-github-infra` | `terraform/shared` | Kept |
-| v1's Lambdas, CodeDeploy, API Gateway, CloudFront, certificates, DNS records, queues, the `cashight-spa` client, role `cashight-github-deploy` | `terraform/` | Deleted, recreated by Terraform |
-| v1's `uploads`, `cost-exports`, `frontend` and `artifacts` buckets | `terraform/` | Deleted with their contents: old web app builds, Lambda zips and release manifests |
-| v1's CloudWatch logs | `terraform/` | Deleted for good |
+| v1's Lambdas, CodeDeploy, API Gateway, CloudFront, certificates, DNS records, queues, the `cashight-spa` client, role `cashight-github-deploy` | `terraform/legacy/` | Deleted, recreated by Terraform |
+| v1's `uploads`, `cost-exports`, `frontend` and `artifacts` buckets | `terraform/legacy/` | Deleted with their contents: old web app builds, Lambda zips and release manifests |
+| v1's CloudWatch logs | `terraform/legacy/` | Deleted for good |
 
 No statement data has to be restored when v1 comes back.
 
@@ -24,8 +24,8 @@ Needs an admin `gh` login, approval rights on the `infrastructure` and `producti
 1. **Create the infrastructure.** Plan, read it, then apply:
 
    ```bash
-   gh workflow run infrastructure-deploy.yaml --ref main -f root=terraform -f action=plan -f plan_check=retire
-   gh workflow run infrastructure-deploy.yaml --ref main -f root=terraform -f action=apply -f plan_check=retire
+   gh workflow run infrastructure-deploy.yaml --ref main -f root=terraform/legacy -f action=plan -f plan_check=retire
+   gh workflow run infrastructure-deploy.yaml --ref main -f root=terraform/legacy -f action=apply -f plan_check=retire
    ```
 
    The plan must only add resources. If bucket creation says the name is taken or an operation is in progress, the name is not free yet after the deletion: wait and run it again.
@@ -36,9 +36,9 @@ Needs an admin `gh` login, approval rights on the `infrastructure` and `producti
 
    ```bash
    eval "$(aws configure export-credentials --format env)"
-   terraform -chdir=terraform init -input=false
-   gh variable set CLOUDFRONT_DISTRIBUTION_ID --body "$(terraform -chdir=terraform output -raw cloudfront_distribution_id)"
-   gh variable set COGNITO_SPA_CLIENT_ID --body "$(terraform -chdir=terraform output -raw cognito_spa_client_id)"
+   terraform -chdir=terraform/legacy init -input=false
+   gh variable set CLOUDFRONT_DISTRIBUTION_ID --body "$(terraform -chdir=terraform/legacy output -raw cloudfront_distribution_id)"
+   gh variable set COGNITO_SPA_CLIENT_ID --body "$(terraform -chdir=terraform/legacy output -raw cognito_spa_client_id)"
    ```
 
    The bucket names and role ARNs do not change. The v2 and v2 minimal builds also read `COGNITO_SPA_CLIENT_ID`.
@@ -74,9 +74,9 @@ Only on the owner's explicit go. Infrastructure Deploy has no destroy action, so
    ```bash
    eval "$(aws configure export-credentials --format env)"
    W=$(mktemp -d)
-   terraform -chdir=terraform init -input=false
-   terraform -chdir=terraform plan -destroy -out="$W/retire.plan"
-   terraform -chdir=terraform show -json "$W/retire.plan" > "$W/retire.json"
+   terraform -chdir=terraform/legacy init -input=false
+   terraform -chdir=terraform/legacy plan -destroy -out="$W/retire.plan"
+   terraform -chdir=terraform/legacy show -json "$W/retire.plan" > "$W/retire.json"
    bash scripts/shared/check-plan.sh retire "$W/retire.json"
    ```
 
@@ -104,7 +104,7 @@ Only on the owner's explicit go. Infrastructure Deploy has no destroy action, so
 
    Never add `cashight-statements`, `cashight-tfstate` or a `cashight-gcp-*` bucket to this list.
 
-3. **Destroy** with the checked plan: `terraform -chdir=terraform apply "$W/retire.plan"`. If it stops part-way, start again from step 1.
+3. **Destroy** with the checked plan: `terraform -chdir=terraform/legacy apply "$W/retire.plan"`. If it stops part-way, start again from step 1.
 
 4. **Check.**
    - `cashight-old.nghuy.link` no longer resolves.
@@ -115,4 +115,4 @@ Only on the owner's explicit go. Infrastructure Deploy has no destroy action, so
 
 5. Record the date in **Status** above, and update the v1 lines in `CLAUDE.md` and `v2-gke.md`.
 
-After retirement, running Infrastructure Deploy with `root=terraform` and `action=apply` creates v1 again. Keep `terraform/` and `application-deploy.yaml`: they are what brings it back.
+After retirement, running Infrastructure Deploy with `root=terraform/legacy` and `action=apply` creates v1 again. Keep `terraform/legacy/` and `application-deploy.yaml`: they are what brings it back.

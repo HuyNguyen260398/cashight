@@ -654,7 +654,7 @@ run "dedicated_sign_in_client" {
     error_message = "authorization-code flow only"
   }
 
-  # Copied from v1's spa client (origin/main:terraform/cognito.tf).
+  # Copied from v1's spa client (origin/main:terraform/legacy/cognito.tf).
   assert {
     condition = (
       toset(aws_cognito_user_pool_client.gcp_spa.allowed_oauth_scopes) == toset(["openid", "email", "profile", "cashight/read", "cashight/write"]) &&

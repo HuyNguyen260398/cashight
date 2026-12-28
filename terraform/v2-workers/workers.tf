@@ -22,7 +22,7 @@ data "archive_file" "worker_placeholder" {
 
 locals {
   pdf_password_param_name = "/cashight/prod/pdf-password"
-  # Shared with v1 and read-only here (terraform/compute.tf).
+  # Shared with v1 and read-only here (terraform/legacy/compute.tf).
   pdf_password_param_arn = "arn:aws:ssm:${var.aws_region}:${local.account_id}:parameter${local.pdf_password_param_name}"
 
   sqs_consume = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"]

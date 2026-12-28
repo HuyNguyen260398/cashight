@@ -12,7 +12,7 @@ unmodified; only what sits underneath it changes.
 
 | Production | Local |
 | --- | --- |
-| API Gateway | route table in `scripts/dev-server.ts` (same paths as `terraform/api-openapi.yaml.tftpl`) |
+| API Gateway | route table in `scripts/dev-server.ts` (same paths as `terraform/legacy/api-openapi.yaml.tftpl`) |
 | Cognito JWT authorizer | fixed claims for `DEV_AUTH_SUB` (default `local-dev-user`) — or real token verification, see [Real Cognito sign-in](#real-cognito-sign-in) |
 | S3 (uploads + statements) | `.local-data/objects/<bucket>/<key>` — real files on disk |
 | DynamoDB single table | `.local-data/table.json` |
@@ -84,7 +84,7 @@ instead of reaching a handler.
 
 Use the `cashight-dev` client id, not the production `cashight-spa` one: only
 the dev client lists `http://localhost:3000/auth/callback/` in its callback URLs
-(`terraform/cognito.tf`), so the production client fails at Cognito with
+(`terraform/legacy/cognito.tf`), so the production client fails at Cognito with
 `redirect_mismatch`. The dev server checks the token audience against this same
 variable, so no other setting changes.
 

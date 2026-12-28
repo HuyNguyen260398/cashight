@@ -1,6 +1,6 @@
 # Resources GKE and v1 both depend on (spec docs/superpowers/specs/
 # 2026-12-15-cashight-gke-main-domain-design.md §5 Phase 1). Never destroyed:
-# retiring v1 destroys terraform/ only.
+# retiring v1 destroys terraform/legacy/ only.
 terraform {
   backend "s3" {
     bucket       = "cashight-tfstate"
