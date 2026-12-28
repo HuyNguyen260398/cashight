@@ -128,13 +128,18 @@ describe('Markdown links', () => {
 describe('the Terraform roots', () => {
   it('are one plainly named folder per stack', () => {
     const folders = new Set(tracked('terraform').filter((f) => f.split('/').length > 2).map((f) => f.split('/')[1]));
-    expect([...folders].sort()).toEqual(['data', 'gke', 'legacy', 'modules', 'monitoring', 'shared', 'workers']);
+    expect([...folders].sort()).toEqual(['cluster', 'data', 'gke', 'legacy', 'modules', 'monitoring', 'shared', 'workers']);
   });
 
   // A key without its state would plan to create production a second time.
   it.each(['data', 'gke', 'monitoring', 'shared', 'workers'])('%s keeps its state under its own name', (folder) => {
     const [, key] = read(`terraform/${folder}/backend.tf`).match(/^\s*key\s*=\s*"([^"]+)"$/m) ?? [];
     expect(key).toBe(`cashight/${folder}/terraform.tfstate`);
+  });
+
+  // Each cluster has its own state; scripts/gke/apply-cluster.sh passes the key.
+  it('cluster names no state of its own', () => {
+    expect(read('terraform/cluster/backend.tf')).not.toMatch(/^\s*key\s*=/m);
   });
 
   it('read each other only through keys a root owns', () => {
