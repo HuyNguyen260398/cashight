@@ -38,7 +38,7 @@ spec:
       nodeSelector:
         kubernetes.io/arch: amd64
       # Prefer one pod per zone, so a zone outage leaves one serving. Soft:
-      # it never stops a pod from being scheduled.
+      # one zone being full never stops a release.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -46,6 +46,19 @@ spec:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: cashight-api
+        # Require two nodes, so losing one leaves a pod serving. Hard: with no
+        # room on a second node the new pod waits, and the release fails and
+        # rolls back while the old pods serve. minDomains makes it hold when
+        # only one node exists; matchLabelKeys counts each release by itself.
+        - maxSkew: 1
+          minDomains: 2
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: cashight-api
+          matchLabelKeys:
+            - pod-template-hash
       # SHUTDOWN_DELAY_MS 45 s + SHUTDOWN_HARD_DEADLINE_MS 30 s = 75 s, plus margin.
       terminationGracePeriodSeconds: 90
       securityContext:
