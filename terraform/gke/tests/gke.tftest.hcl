@@ -833,7 +833,7 @@ run "budget_on_the_whole_project" {
     condition = (
       length(google_billing_budget.this) == 1 &&
       google_billing_budget.this[0].billing_account == "000000-111111-222222" &&
-      google_billing_budget.this[0].display_name == "cashight-v2-gke"
+      google_billing_budget.this[0].display_name == "cashight-gke"
     )
     error_message = "one budget on the given billing account"
   }

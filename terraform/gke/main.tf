@@ -46,14 +46,14 @@ locals {
   api_hostname = "api.cashight.nghuy.link"
 
   labels = {
-    environment = "v2-gke"
+    environment = "gke"
     project     = "cashight"
     managed-by  = "terraform"
   }
 
   tags = {
     Project     = "cashight"
-    Environment = "v2-gke"
+    Environment = "gke"
     ManagedBy   = "Terraform"
   }
 

@@ -5,7 +5,7 @@ locals {
   gcp_origin = "https://cashight.nghuy.link"
   tags = {
     Project     = "cashight"
-    Environment = "v2-gke-data"
+    Environment = "gke-data"
     ManagedBy   = "Terraform"
   }
 }

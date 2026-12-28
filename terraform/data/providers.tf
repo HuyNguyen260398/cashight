@@ -13,7 +13,7 @@ provider "google" {
 
   default_labels = {
     project     = "cashight"
-    environment = "v2-gke-data"
+    environment = "gke-data"
     managed-by  = "terraform"
   }
 }
