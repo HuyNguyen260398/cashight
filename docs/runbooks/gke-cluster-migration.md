@@ -228,3 +228,4 @@ If `<new>` caused a failure: switch back, fix it, and start the 7 days again.
 | Pods required on two nodes (PR 287) | 2026-12-28 16:58 | 14 min | Passed; on each cluster two pods on two nodes in two zones | None |
 | Switch | 2026-12-28 20:54 | 2 min | Smoke tests 16 of 16; sign-in and a statement upload worked | None |
 | Soak | 2026-12-28 20:56 | Ended the same day | No failed uptime probe and no 5xx seen until then | The owner chose to delete the old cluster without the 7 days |
+| Old cluster: load balancer deleted, protection lifted | 2026-12-28 21:49 | 10 min | Both done; the live API stayed healthy | Google took about 9 minutes to remove the load balancer |
