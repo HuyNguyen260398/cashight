@@ -38,11 +38,6 @@ mock_provider "aws" {
   }
 }
 
-# budget.tf imports the live budget, and a mock provider cannot import.
-override_resource {
-  target = aws_budgets_budget.account_monthly
-}
-
 run "names_are_the_live_names" {
   command = plan
 

@@ -11,12 +11,6 @@ locals {
   }
 }
 
-# Adopts the live budget. Remove this block once it is applied.
-import {
-  to = aws_budgets_budget.account_monthly
-  id = "010382427026:cashight-account-monthly"
-}
-
 resource "aws_budgets_budget" "account_monthly" {
   name         = "${var.project_name}-account-monthly"
   budget_type  = "COST"
