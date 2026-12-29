@@ -25,3 +25,11 @@ resource "grafana_dashboard" "detail" {
   folder      = grafana_folder.gke.uid
   overwrite   = true
 }
+
+# Reads CloudWatch through a second data source made by hand, named
+# "CloudWatch". It signs in with the role in terraform/data, so no AWS key.
+resource "grafana_dashboard" "aws" {
+  config_json = replace(file("${path.module}/dashboards/cashight-aws.json"), "__DISTRIBUTION_ID__", var.cloudfront_distribution_id)
+  folder      = grafana_folder.gke.uid
+  overwrite   = true
+}

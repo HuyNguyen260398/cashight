@@ -101,7 +101,7 @@ AI summary (off in production)
   <img alt="Cloud Monitoring collects pod and load balancer metrics and probes the API every 60 seconds. It feeds the Grafana Cloud dashboards and Google alert policies that email the owner. API pods exchange a cluster token through AWS STS for the cashight-gke-api role, which reaches DynamoDB, S3 and Cost Explorer." src="./docs/diagrams/production/monitoring-access.png">
 </picture>
 
-The four dashboards are code, in [`terraform/monitoring/dashboards/`](./terraform/monitoring/dashboards/). The alerts are in `terraform/gke/monitoring.tf` and work without Grafana.
+The five dashboards are code, in [`terraform/monitoring/dashboards/`](./terraform/monitoring/dashboards/): four read Google Cloud Monitoring and one reads Amazon CloudWatch. The alerts work without Grafana. They are in `terraform/gke/monitoring.tf`, and in `terraform/data/alarms.tf` for uploads that get stuck.
 
 The production runbook is [`docs/gke.md`](./docs/gke.md).
 

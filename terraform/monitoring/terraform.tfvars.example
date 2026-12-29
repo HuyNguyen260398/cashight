@@ -2,3 +2,6 @@
 # docs/gke.md section 16. Never commit the real file.
 grafana_url  = "https://<stack>.grafana.net"
 grafana_auth = "<service account token>"
+
+# terraform -chdir=terraform/gke output -raw cloudfront_distribution_id
+cloudfront_distribution_id = "<distribution ID>"

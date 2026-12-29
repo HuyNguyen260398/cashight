@@ -307,12 +307,13 @@ Set the GitHub repository variable `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER` to `fa
 
 ## 16. Monitoring
 
-Designs: [the overview](./superpowers/specs/2026-12-26-gke-grafana-dashboard-design.md) and [the three detail dashboards](./superpowers/specs/2026-12-29-grafana-detail-dashboards-design.md). Monitoring adds $0/month: Google already collects these metrics for free, and Grafana Cloud Free only reads them. There is no Prometheus server or collector.
+Designs: [the overview](./superpowers/specs/2026-12-26-gke-grafana-dashboard-design.md), [the three detail dashboards](./superpowers/specs/2026-12-29-grafana-detail-dashboards-design.md) and [AWS](./superpowers/specs/2026-12-29-aws-monitoring-design.md). The Google side adds $0/month: Google already collects these metrics for free, and Grafana Cloud Free only reads them. AWS charges a little for each read (see *Cost watch*). There is no Prometheus server or collector.
 
 | Part | Where | Notes |
 |---|---|---|
-| Four dashboards | `terraform/monitoring` | One JSON file each in `dashboards/`. Edit them through a PR; the next apply overwrites changes saved in the browser |
+| Five dashboards | `terraform/monitoring` | One JSON file each in `dashboards/`. Edit them through a PR; the next apply overwrites changes saved in the browser |
 | Google access | `terraform/gke/grafana_reader.tf` | Service account `cashight-grafana-reader`, Monitoring Viewer only. Its key exists only in the Grafana data source |
+| AWS access | `terraform/data/grafana_reader.tf` | IAM role `cashight-grafana-reader`, which can only list and read CloudWatch metrics. Grafana assumes it with an external ID, so there is no AWS key |
 | Alerts | `terraform/gke/monitoring.tf` | Google alert policies, emailed to `alert_email` like the API-down alert (§9), so they work without Grafana |
 | Upload alarms | `terraform/data/alarms.tf` | CloudWatch alarms on the parse queues, emailed through the SNS topic `cashight-security-alerts` (`terraform/shared`) |
 
@@ -324,17 +325,18 @@ Start with the overview. The links at the top of each dashboard lead to the othe
 | Cashight API traffic | `cashight-traffic.json` | Is the API up, fast and error-free? How much of the 99.5% uptime target is left, and when does the certificate expire? |
 | Cashight workload | `cashight-workload.json` | What do the pods use, against what they reserve and what Google recommends? |
 | Cashight cluster | `cashight-cluster.json` | Are the nodes, scheduling and DNS healthy? |
+| Cashight AWS | `cashight-aws.json` | Are uploads being processed? Was a sign-in refused? Is the web app serving without errors? |
 
-The queries name the cluster `cashight-gke`. If a migration changes that name, change `cluster_name` in all four files and in `tests/`.
+The queries name the cluster `cashight-gke`. If a migration changes that name, change `cluster_name` in the four GKE files and in `tests/`.
 
-Request and latency figures cover everything the load balancer answers: the API, the uptime probes, and internet scanners hitting the redirect or unknown hosts, which can far outnumber API requests. The dashboards do not cover AWS; the upload alarms below watch the parse queues.
+Request and latency figures cover everything the load balancer answers: the API, the uptime probes, and internet scanners hitting the redirect or unknown hosts, which can far outnumber API requests. Only the AWS dashboard covers AWS. It opens on the last 7 days, because uploads are rare.
 
 ### First-time setup
 
 After the PR is merged, with both clouds' credentials (top of this guide):
 
 1. Preview the Google side: `terraform -chdir=terraform/gke plan`. Expect five creates: the service account, its role and three alert policies. Stop on anything else, above all a change to the cluster: the monitoring update of 2026-12-11 took over 10 minutes and restarted both API pods, with `/health` answering throughout. Then run `bash scripts/gke/apply.sh`, which plans again and applies **without asking**.
-2. Open the Grafana Cloud stack, or create a free one in Singapore. Under *Administration → Users and access → Service accounts*, create an account with role Admin and a token. Copy `terraform/monitoring/terraform.tfvars.example` to `terraform.tfvars` (gitignored) and fill in the URL and token.
+2. Open the Grafana Cloud stack, or create a free one in Singapore. Under *Administration → Users and access → Service accounts*, create an account with role Admin and a token. Copy `terraform/monitoring/terraform.tfvars.example` to `terraform.tfvars` (gitignored) and fill in the URL, the token and the CloudFront distribution ID.
 3. Create the Google key:
 
    ```bash
@@ -352,7 +354,7 @@ After the PR is merged, with both clouds' credentials (top of this guide):
    terraform -chdir=terraform/monitoring apply
    ```
 
-   Expect five creates: the folder and four dashboards. Every panel shows data; counts show 0 when there is nothing to report.
+   Expect six creates: the folder and five dashboards. Every panel shows data; counts show 0 when there is nothing to report. The AWS dashboard stays empty until its data source exists (next section).
 6. Test one email. In the Google Cloud console, open *Monitoring → Alerting*, edit the policy `cashight-gcp-memory-high` and select its condition:
    - Change the end of the query from `> 0.85` to `> 0.05`.
    - Click **Next**. **Retest window** is on this page, after the query; set it to the shortest option. Leave **Evaluation interval** at 1 minute, then save.
@@ -360,6 +362,23 @@ After the PR is merged, with both clouds' credentials (top of this guide):
    - Check that `terraform -chdir=terraform/gke plan` no longer lists the alert policy.
 
 Done on 2026-12-26 with the overview alone: all ten panels showed data, a second plan of the dashboard root showed no changes, and the test email arrived. The policy was restored and checked against the plan.
+
+### Connecting Grafana to AWS
+
+1. In Grafana, add a **CloudWatch** data source and name it exactly `CloudWatch`. Under **Authentication Provider**, choose **Grafana Assume Role**. The page shows Grafana's AWS account ID and your external ID.
+2. Put both in `terraform/data/terraform.tfvars` (gitignored; create it if needed). They stay out of the repository:
+
+   ```hcl
+   grafana_aws_account_id = "<Grafana's account ID>"
+   grafana_external_id    = "<external ID>"
+   ```
+
+3. Run `terraform -chdir=terraform/data plan`. Expect two creates, the role and its policy, then `apply`.
+4. Enter the role in **Assume Role ARN** and `ap-southeast-1` as the **Default Region**, then **Save & test**. The role's ARN: `terraform -chdir=terraform/data output -raw grafana_reader_role_arn`.
+
+The test also tries to read logs, which the role forbids. So it reports an error overall, and that is expected as long as its first line says the metrics API was queried successfully.
+
+To cut off Grafana's access, empty the two values and apply again: the role is deleted, and only the AWS dashboard stops.
 
 ### Alerts and first checks
 
@@ -401,3 +420,4 @@ If a key leaks, delete it first; only the dashboards stop.
 
 - Google bills Monitoring API reads above 1M time series a month ($0.50 per million). The dashboards refresh every 5 minutes for that reason. Check Billing Reports a week after setup (due about 2027-01-02).
 - Google plans to bill alerting from September 2027 at the earliest: $0.35 a month per metric reference, about $1 for these three, plus a small read charge. Review them then; Grafana-side alerts are the fallback.
+- AWS charges $0.01 per 1,000 metrics read. The AWS dashboard reads 17 every 5 minutes while it is open: about $0.12 a month at two hours a day, or $1.50 if it is never closed. The four upload alarms are free: AWS includes 10.

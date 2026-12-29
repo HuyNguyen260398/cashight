@@ -1,0 +1,916 @@
+{
+  "uid": "cashight-aws",
+  "title": "Cashight AWS",
+  "tags": [
+    "cashight",
+    "aws"
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Cashight",
+      "tags": [
+        "cashight"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "templating": {
+    "list": [
+      {
+        "type": "datasource",
+        "name": "cw",
+        "label": "Metrics",
+        "query": "cloudwatch",
+        "regex": "/^CloudWatch$/",
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Lost uploads waiting",
+      "description": "PDFs that failed three times. AWS deletes each one 14 days after it arrived. An email is sent at 1.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/SQS",
+          "metricName": "ApproximateNumberOfMessagesVisible",
+          "statistic": "Maximum",
+          "dimensions": {
+            "QueueName": [
+              "cashight-gcp-parse-dlq"
+            ]
+          },
+          "period": "300",
+          "label": "Statements",
+          "region": "ap-southeast-1"
+        },
+        {
+          "refId": "B",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/SQS",
+          "metricName": "ApproximateNumberOfMessagesVisible",
+          "statistic": "Maximum",
+          "dimensions": {
+            "QueueName": [
+              "cashight-gcp-invoice-parse-dlq"
+            ]
+          },
+          "period": "300",
+          "label": "Invoices",
+          "region": "ap-southeast-1"
+        }
+      ],
+      "timeFrom": "1h"
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Longest wait in a queue",
+      "description": "Age of the oldest PDF waiting for a worker. Three attempts take about 18 minutes. An email is sent at 30 minutes.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 600
+              },
+              {
+                "color": "red",
+                "value": 1800
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/SQS",
+          "metricName": "ApproximateAgeOfOldestMessage",
+          "statistic": "Maximum",
+          "dimensions": {
+            "QueueName": [
+              "cashight-gcp-parse"
+            ]
+          },
+          "period": "300",
+          "label": "Statements",
+          "region": "ap-southeast-1"
+        },
+        {
+          "refId": "B",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/SQS",
+          "metricName": "ApproximateAgeOfOldestMessage",
+          "statistic": "Maximum",
+          "dimensions": {
+            "QueueName": [
+              "cashight-gcp-invoice-parse"
+            ]
+          },
+          "period": "300",
+          "label": "Invoices",
+          "region": "ap-southeast-1"
+        }
+      ],
+      "timeFrom": "1h"
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Worker errors, 24 h",
+      "description": "Worker crashes and timeouts. A PDF that cannot be read does not count here: it goes to lost uploads.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "sum"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/Lambda",
+          "metricName": "Errors",
+          "statistic": "Sum",
+          "dimensions": {
+            "FunctionName": [
+              "cashight-gcp-parser-worker"
+            ]
+          },
+          "period": "3600",
+          "label": "Statements",
+          "region": "ap-southeast-1"
+        },
+        {
+          "refId": "B",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/Lambda",
+          "metricName": "Errors",
+          "statistic": "Sum",
+          "dimensions": {
+            "FunctionName": [
+              "cashight-gcp-invoice-parser-worker"
+            ]
+          },
+          "period": "3600",
+          "label": "Invoices",
+          "region": "ap-southeast-1"
+        }
+      ],
+      "timeFrom": "24h"
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Denied sign-ins, 24 h",
+      "description": "Sign-ins the guard refused because the account is not the owner's. Its own crashes count too.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "sum"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/Lambda",
+          "metricName": "Errors",
+          "statistic": "Sum",
+          "dimensions": {
+            "FunctionName": [
+              "cashight-auth-guard"
+            ]
+          },
+          "period": "3600",
+          "label": "Denied",
+          "region": "ap-southeast-1"
+        }
+      ],
+      "timeFrom": "24h"
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Files processed",
+      "description": "Worker runs per hour. A retry counts as another run.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/Lambda",
+          "metricName": "Invocations",
+          "statistic": "Sum",
+          "dimensions": {
+            "FunctionName": [
+              "cashight-gcp-parser-worker"
+            ]
+          },
+          "period": "3600",
+          "label": "Statements",
+          "region": "ap-southeast-1"
+        },
+        {
+          "refId": "B",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/Lambda",
+          "metricName": "Invocations",
+          "statistic": "Sum",
+          "dimensions": {
+            "FunctionName": [
+              "cashight-gcp-invoice-parser-worker"
+            ]
+          },
+          "period": "3600",
+          "label": "Invoices",
+          "region": "ap-southeast-1"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Slowest file",
+      "description": "Longest worker run in each hour.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/Lambda",
+          "metricName": "Duration",
+          "statistic": "Maximum",
+          "dimensions": {
+            "FunctionName": [
+              "cashight-gcp-parser-worker"
+            ]
+          },
+          "period": "3600",
+          "label": "Statements",
+          "region": "ap-southeast-1"
+        },
+        {
+          "refId": "B",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/Lambda",
+          "metricName": "Duration",
+          "statistic": "Maximum",
+          "dimensions": {
+            "FunctionName": [
+              "cashight-gcp-invoice-parser-worker"
+            ]
+          },
+          "period": "3600",
+          "label": "Invoices",
+          "region": "ap-southeast-1"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Queue depth",
+      "description": "PDFs waiting for a worker. Usually 0: a worker takes each one within seconds.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/SQS",
+          "metricName": "ApproximateNumberOfMessagesVisible",
+          "statistic": "Maximum",
+          "dimensions": {
+            "QueueName": [
+              "cashight-gcp-parse"
+            ]
+          },
+          "period": "300",
+          "label": "Statements",
+          "region": "ap-southeast-1"
+        },
+        {
+          "refId": "B",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/SQS",
+          "metricName": "ApproximateNumberOfMessagesVisible",
+          "statistic": "Maximum",
+          "dimensions": {
+            "QueueName": [
+              "cashight-gcp-invoice-parse"
+            ]
+          },
+          "period": "300",
+          "label": "Invoices",
+          "region": "ap-southeast-1"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Web requests",
+      "description": "Requests to the web app per hour, internet scanners included. The API is on the traffic dashboard.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/CloudFront",
+          "metricName": "Requests",
+          "statistic": "Sum",
+          "dimensions": {
+            "DistributionId": [
+              "__DISTRIBUTION_ID__"
+            ],
+            "Region": [
+              "Global"
+            ]
+          },
+          "period": "3600",
+          "label": "Requests",
+          "region": "us-east-1"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Web errors",
+      "description": "Share of web app requests answered with an error, per hour.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/CloudFront",
+          "metricName": "4xxErrorRate",
+          "statistic": "Average",
+          "dimensions": {
+            "DistributionId": [
+              "__DISTRIBUTION_ID__"
+            ],
+            "Region": [
+              "Global"
+            ]
+          },
+          "period": "3600",
+          "label": "4xx",
+          "region": "us-east-1"
+        },
+        {
+          "refId": "B",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/CloudFront",
+          "metricName": "5xxErrorRate",
+          "statistic": "Average",
+          "dimensions": {
+            "DistributionId": [
+              "__DISTRIBUTION_ID__"
+            ],
+            "Region": [
+              "Global"
+            ]
+          },
+          "period": "3600",
+          "label": "5xx",
+          "region": "us-east-1"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Web data sent",
+      "description": "Data the web app sent to browsers, per hour.",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "${cw}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "id": "",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${cw}"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "expression": "",
+          "namespace": "AWS/CloudFront",
+          "metricName": "BytesDownloaded",
+          "statistic": "Sum",
+          "dimensions": {
+            "DistributionId": [
+              "__DISTRIBUTION_ID__"
+            ],
+            "Region": [
+              "Global"
+            ]
+          },
+          "period": "3600",
+          "label": "Sent",
+          "region": "us-east-1"
+        }
+      ]
+    }
+  ]
+}
