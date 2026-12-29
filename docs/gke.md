@@ -314,6 +314,7 @@ Designs: [the overview](./superpowers/specs/2026-12-26-gke-grafana-dashboard-des
 | Four dashboards | `terraform/monitoring` | One JSON file each in `dashboards/`. Edit them through a PR; the next apply overwrites changes saved in the browser |
 | Google access | `terraform/gke/grafana_reader.tf` | Service account `cashight-grafana-reader`, Monitoring Viewer only. Its key exists only in the Grafana data source |
 | Alerts | `terraform/gke/monitoring.tf` | Google alert policies, emailed to `alert_email` like the API-down alert (§9), so they work without Grafana |
+| Upload alarms | `terraform/data/alarms.tf` | CloudWatch alarms on the parse queues, emailed through the SNS topic `cashight-security-alerts` (`terraform/shared`) |
 
 Start with the overview. The links at the top of each dashboard lead to the others:
 
@@ -326,7 +327,7 @@ Start with the overview. The links at the top of each dashboard lead to the othe
 
 The queries name the cluster `cashight-gke`. If a migration changes that name, change `cluster_name` in all four files and in `tests/`.
 
-Request and latency figures cover everything the load balancer answers: the API, the uptime probes, and internet scanners hitting the redirect or unknown hosts, which can far outnumber API requests. The AWS parse workers are not covered.
+Request and latency figures cover everything the load balancer answers: the API, the uptime probes, and internet scanners hitting the redirect or unknown hosts, which can far outnumber API requests. The dashboards do not cover AWS; the upload alarms below watch the parse queues.
 
 ### First-time setup
 
@@ -369,6 +370,24 @@ Done on 2026-12-26 with the overview alone: all ten panels showed data, a second
 | `cashight-gcp-api-5xx` | The load balancer answers about 3 or more 5xx in 10 minutes (sampled) | The load balancer log (§8), then the API pods' logs |
 
 Google samples the load balancer metric, so small counts are estimates: in 14 days of 4xx, a burst of 1–5 requests read as 0 or 8. One 5xx may send an email and a few may be missed; a sustained failure still alerts. The load balancer log (§8) has every request.
+
+The CloudWatch alarms watch uploads:
+
+| Alarm | Fires when | Check first |
+|---|---|---|
+| `cashight-gcp-parse-dlq-messages`, `cashight-gcp-invoice-parse-dlq-messages` | A PDF failed three times and is in the dead-letter queue, which deletes it after 14 days | The worker's log, `/aws/lambda/cashight-gcp-parser-worker` or `/aws/lambda/cashight-gcp-invoice-parser-worker` (kept 7 days, so look soon) |
+| `cashight-gcp-parse-stuck`, `cashight-gcp-invoice-parse-stuck` | A PDF has waited 30 minutes in the queue | Whether the worker still takes messages: `aws lambda list-event-source-mappings --function-name <worker>:live` should say `Enabled` |
+
+After fixing the cause, send the dead-letter messages back to the queue they came from:
+
+```bash
+QUEUE=cashight-gcp-parse   # or cashight-gcp-invoice-parse
+DLQ_URL=$(aws sqs get-queue-url --queue-name "$QUEUE-dlq" --query QueueUrl --output text)
+aws sqs start-message-move-task --source-arn "$(aws sqs get-queue-attributes --queue-url "$DLQ_URL" \
+  --attribute-names QueueArn --query Attributes.QueueArn --output text)"
+```
+
+The alarm goes back to OK by itself once the queue is empty. A file the app itself rejects, such as one from an unsupported bank, shows its error in the app and raises no alarm.
 
 ### Rotating the Google key
 

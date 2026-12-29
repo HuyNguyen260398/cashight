@@ -112,17 +112,13 @@ overwritten and S3 versioning retains the previous object for 90 days.
 
 ## Monitoring and incident triage
 
-Watch these alarms together:
+Two alarms email the owner; the first checks are in [`docs/gke.md` §16](../gke.md#16-monitoring):
 
-- `cashight-aws-invoices-api-errors`
-- `cashight-aws-invoice-summary-api-errors`
-- `cashight-invoice-parser-worker-errors`
-- `cashight-invoice-parser-worker-duration`
-- `cashight-invoice-parser-worker-throttles`
-- `cashight-invoice-total-mismatch`
-- `cashight-invoice-parse-queue-age`
-- `cashight-invoice-parse-dlq-messages`
-- `cashight-invoice-parser-missing-invocations`
+- `cashight-gcp-invoice-parse-dlq-messages`: an invoice failed three times.
+- `cashight-gcp-invoice-parse-stuck`: an invoice has waited 30 minutes in the queue.
+
+The Google alert `cashight-gcp-api-5xx` covers errors of the whole API. Nothing
+alerts on a total mismatch: look for it in the job record and the logs.
 
 Safe investigation fields are request/job IDs, object key, job state, error
 code, parser ID/version, counts, totals, SHA-256, timing, and `accountLast4`.
