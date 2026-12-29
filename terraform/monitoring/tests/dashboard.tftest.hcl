@@ -4,8 +4,9 @@
 mock_provider "grafana" {}
 
 variables {
-  grafana_url  = "https://x.grafana.net"
-  grafana_auth = "x"
+  grafana_url                = "https://x.grafana.net"
+  grafana_auth               = "x"
+  cloudfront_distribution_id = "EXAMPLE123"
 }
 
 # Applied against the mock so the folder uid is known.
