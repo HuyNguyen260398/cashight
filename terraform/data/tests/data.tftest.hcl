@@ -5,6 +5,10 @@ mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
   }
+
+  mock_data "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:ap-southeast-1:111122223333:cashight-security-alerts" }
+  }
 }
 
 override_data {
@@ -273,5 +277,61 @@ run "billing_export_dataset" {
       google_bigquery_dataset.billing_export.default_partition_expiration_ms == null
     )
     error_message = "US multi-region (backfilled), never emptied, never expiring"
+  }
+}
+
+# ── Queue alarms ─────────────────────────────────────────────────────────────
+
+run "dlq_alarms" {
+  command = plan
+
+  assert {
+    condition = (
+      { for k, a in aws_cloudwatch_metric_alarm.dlq : a.alarm_name => a.dimensions.QueueName } == {
+        "cashight-gcp-parse-dlq-messages"         = "cashight-gcp-parse-dlq"
+        "cashight-gcp-invoice-parse-dlq-messages" = "cashight-gcp-invoice-parse-dlq"
+      } &&
+      alltrue([
+        for a in values(aws_cloudwatch_metric_alarm.dlq) :
+        a.namespace == "AWS/SQS" && a.metric_name == "ApproximateNumberOfMessagesVisible" &&
+        a.statistic == "Maximum" && a.period == 300 && a.evaluation_periods == 1 &&
+        a.threshold == 1 && a.comparison_operator == "GreaterThanOrEqualToThreshold"
+      ])
+    )
+    error_message = "one message in either dead-letter queue raises an alarm"
+  }
+}
+
+run "stuck_alarms" {
+  command = plan
+
+  assert {
+    condition = (
+      { for k, a in aws_cloudwatch_metric_alarm.queue_stuck : a.alarm_name => a.dimensions.QueueName } == {
+        "cashight-gcp-parse-stuck"         = "cashight-gcp-parse"
+        "cashight-gcp-invoice-parse-stuck" = "cashight-gcp-invoice-parse"
+      } &&
+      alltrue([
+        for a in values(aws_cloudwatch_metric_alarm.queue_stuck) :
+        a.namespace == "AWS/SQS" && a.metric_name == "ApproximateAgeOfOldestMessage" &&
+        a.statistic == "Maximum" && a.period == 300 && a.evaluation_periods == 1 &&
+        a.threshold == 1800 && a.comparison_operator == "GreaterThanOrEqualToThreshold"
+      ])
+    )
+    error_message = "a message waiting 30 minutes in either parse queue raises an alarm"
+  }
+}
+
+# The 20 alarms removed on 2026-08-15 had no action, so they told nobody.
+run "alarms_email_and_stay_quiet" {
+  command = plan
+
+  assert {
+    condition = data.aws_sns_topic.alerts.name == "cashight-security-alerts" && alltrue([
+      for a in concat(values(aws_cloudwatch_metric_alarm.dlq), values(aws_cloudwatch_metric_alarm.queue_stuck)) :
+      a.alarm_actions == toset(["arn:aws:sns:ap-southeast-1:111122223333:cashight-security-alerts"]) &&
+      a.treat_missing_data == "notBreaching"
+    ])
+    error_message = "every alarm emails the owner, and a quiet queue raises none"
   }
 }
