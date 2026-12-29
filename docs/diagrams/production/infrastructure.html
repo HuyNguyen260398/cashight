@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cashight production infrastructure</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', system-ui, sans-serif; background: #fafafa; color: #161616; padding: 3rem 2rem; }
+.frame { max-width: 1200px; width: 100%; margin: 0 auto; }
+.diagram-container { width: 100%; overflow-x: auto; }
+h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 1.5rem; }
+svg { width: 100%; min-width: 960px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+<h1>Cashight production infrastructure</h1>
+<div class="diagram-container">
+<svg viewBox="0 0 960 568" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="infrastructure-title infrastructure-desc">
+<title id="infrastructure-title">Cashight production infrastructure</title>
+<desc id="infrastructure-desc">The browser loads the web app from CloudFront, signs in with Cognito, uploads PDFs to S3 and calls an API on GKE Autopilot, which reaches the statement data on AWS with short-lived credentials.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c5c5c"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0b63e5"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#067a48"/></marker>
+<marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#5c5c5c" stroke-width="1.2"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#fafafa"/>
+<!-- zones -->
+<rect x="40" y="152" width="616" height="344" fill="rgba(22,22,22,0.02)" stroke="rgba(22,22,22,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="56" y="169" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">AWS</text>
+<rect x="704" y="152" width="216" height="344" fill="rgba(22,22,22,0.02)" stroke="rgba(22,22,22,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="720" y="169" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">GOOGLE CLOUD</text>
+<!-- connectors -->
+<path d="M 144,96 V 192" fill="none" stroke="#067a48" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 348,96 V 192" fill="none" stroke="#067a48" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 552,96 V 192" fill="none" stroke="#067a48" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 816,96 V 192" fill="none" stroke="#067a48" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 144,256 V 304" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 348,256 V 304" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 552,256 V 304" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 816,256 V 304" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 348,368 V 416" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 552,368 V 416" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 816,368 V 416" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 728,336 H 688 Q 680,336 680,344 V 440 Q 680,448 672,448 H 640" fill="none" stroke="#0b63e5" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+<!-- labels -->
+<rect x="152" y="120" width="48" height="12" fill="#fafafa"/>
+<text x="176" y="129" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">WEB APP</text>
+<rect x="356" y="120" width="48" height="12" fill="#fafafa"/>
+<text x="380" y="129" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SIGN-IN</text>
+<rect x="560" y="120" width="64" height="12" fill="#fafafa"/>
+<text x="592" y="129" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PDF UPLOAD</text>
+<rect x="824" y="120" width="58" height="12" fill="#fafafa"/>
+<text x="853" y="129" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">API CALLS</text>
+<!-- nodes -->
+<rect x="40" y="40" width="880" height="56" fill="#fafafa"/>
+<rect x="40" y="40" width="880" height="56" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="48" y="54" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">CLIENT</text>
+<text x="480" y="69" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Browser</text>
+<text x="480" y="85" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">static web app · one allowlisted user</text>
+<rect x="56" y="192" width="176" height="64" fill="#fafafa"/>
+<rect x="56" y="192" width="176" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="64" y="206" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">CDN</text>
+<text x="144" y="225" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">CloudFront</text>
+<text x="144" y="241" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">cashight.nghuy.link</text>
+<rect x="56" y="304" width="176" height="64" fill="#fafafa"/>
+<rect x="56" y="304" width="176" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="64" y="318" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">BUCKET</text>
+<text x="144" y="337" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">S3 web files</text>
+<text x="144" y="353" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">private · static export</text>
+<rect x="260" y="192" width="176" height="64" fill="#fafafa"/>
+<rect x="260" y="192" width="176" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="268" y="206" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">IDENTITY</text>
+<text x="348" y="225" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Cognito</text>
+<text x="348" y="241" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">PKCE · Google sign-in</text>
+<rect x="260" y="304" width="176" height="64" fill="#fafafa"/>
+<rect x="260" y="304" width="176" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="268" y="318" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">LAMBDA</text>
+<text x="348" y="337" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">auth-guard</text>
+<text x="348" y="353" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">checks the email allowlist</text>
+<rect x="464" y="192" width="176" height="64" fill="#fafafa"/>
+<rect x="464" y="192" width="176" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="472" y="206" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">BUCKET + QUEUES</text>
+<text x="552" y="225" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">S3 uploads → SQS</text>
+<text x="552" y="241" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">PDFs kept for 1 day</text>
+<rect x="464" y="304" width="176" height="64" fill="#fafafa"/>
+<rect x="464" y="304" width="176" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="472" y="318" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">LAMBDA</text>
+<text x="552" y="337" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Parser workers</text>
+<text x="552" y="353" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">statements · AWS invoices</text>
+<rect x="56" y="416" width="584" height="64" fill="#fafafa"/>
+<rect x="56" y="416" width="584" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="64" y="430" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">DATA</text>
+<text x="348" y="449" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">DynamoDB + S3 statements</text>
+<text x="348" y="465" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">access records, jobs, metadata, cache · parsed statement JSON</text>
+<rect x="728" y="192" width="176" height="64" fill="#fafafa"/>
+<rect x="728" y="192" width="176" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="736" y="206" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">EDGE</text>
+<text x="816" y="225" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Load balancer</text>
+<text x="816" y="241" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">api.cashight.nghuy.link</text>
+<rect x="728" y="304" width="176" height="64" fill="#fafafa"/>
+<rect x="728" y="304" width="176" height="64" fill="#eaf1fd" stroke="#0b63e5" stroke-width="1"/>
+<text x="736" y="318" fill="#0b63e5" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">GKE AUTOPILOT</text>
+<text x="816" y="337" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">cashight-api ×2</text>
+<text x="816" y="353" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">checks every token</text>
+<rect x="728" y="416" width="176" height="64" fill="#fafafa"/>
+<rect x="728" y="416" width="176" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="736" y="430" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">DATASET</text>
+<text x="816" y="449" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">BigQuery</text>
+<text x="816" y="465" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Google billing export</text>
+<line x1="40" y1="520" x2="920" y2="520" stroke="rgba(22,22,22,0.12)" stroke-width="0.8"/>
+<line x1="40" y1="540" x2="64" y2="540" stroke="#067a48" stroke-width="1.2"/>
+<text x="72" y="543" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">From the browser, HTTPS</text>
+<line x1="232" y1="540" x2="256" y2="540" stroke="#5c5c5c" stroke-width="1.2"/>
+<text x="264" y="543" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Inside one cloud</text>
+<line x1="385" y1="540" x2="409" y2="540" stroke="#0b63e5" stroke-width="1.2"/>
+<text x="417" y="543" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Google to AWS, short-lived credentials</text>
+</svg>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monitoring and access to AWS</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', system-ui, sans-serif; background: #121212; color: #ececec; padding: 3rem 2rem; }
+.frame { max-width: 1200px; width: 100%; margin: 0 auto; }
+.diagram-container { width: 100%; overflow-x: auto; }
+h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 1.5rem; }
+svg { width: 100%; min-width: 960px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+<h1>Monitoring and access to AWS</h1>
+<div class="diagram-container">
+<svg viewBox="0 0 960 472" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="monitoring-access-dark-title monitoring-access-dark-desc">
+<title id="monitoring-access-dark-title">Monitoring and access to AWS</title>
+<desc id="monitoring-access-dark-desc">Cloud Monitoring collects metrics and probes the API, feeding a Grafana Cloud dashboard and email alerts; API pods exchange a cluster token through AWS STS for a role that can reach the data.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#a3a3a3"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c9aff"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3ccb7f"/></marker>
+<marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#a3a3a3" stroke-width="1.2"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#121212"/>
+<!-- zones -->
+<rect x="248" y="40" width="672" height="224" fill="rgba(236,236,236,0.02)" stroke="rgba(236,236,236,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="264" y="57" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">MONITORING</text>
+<rect x="248" y="288" width="672" height="112" fill="rgba(236,236,236,0.02)" stroke="rgba(236,236,236,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="264" y="305" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">ACCESS TO AWS · NO STORED KEYS</text>
+<!-- connectors -->
+<path d="M 184,128 H 264" fill="none" stroke="#a3a3a3" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 264,192 H 184" fill="none" stroke="#3ccb7f" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 184,352 H 264" fill="none" stroke="#5c9aff" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+<path d="M 456,112 H 488" fill="none" stroke="#a3a3a3" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 456,208 H 488" fill="none" stroke="#a3a3a3" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 680,112 H 712" fill="none" stroke="#3ccb7f" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 680,208 H 712" fill="none" stroke="#3ccb7f" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 456,352 H 488" fill="none" stroke="#5c9aff" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+<path d="M 680,352 H 712" fill="none" stroke="#5c9aff" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+<!-- labels -->
+<rect x="192" y="108" width="48" height="12" fill="#121212"/>
+<text x="216" y="117" fill="#8a8a8a" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">METRICS</text>
+<rect x="198" y="172" width="36" height="12" fill="#121212"/>
+<text x="216" y="181" fill="#3ccb7f" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PROBE</text>
+<rect x="198" y="332" width="36" height="12" fill="#121212"/>
+<text x="216" y="341" fill="#5c9aff" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">TOKEN</text>
+<!-- nodes -->
+<rect x="40" y="40" width="144" height="360" fill="#121212"/>
+<rect x="40" y="40" width="144" height="360" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="48" y="54" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">GKE AUTOPILOT</text>
+<text x="112" y="210" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">cashight-api ×2</text>
+<text x="112" y="226" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">behind the</text>
+<text x="112" y="240" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Google load balancer</text>
+<rect x="264" y="80" width="192" height="160" fill="#121212"/>
+<rect x="264" y="80" width="192" height="160" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="272" y="94" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">GOOGLE CLOUD</text>
+<text x="360" y="150" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Cloud Monitoring</text>
+<text x="360" y="166" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">pod + load balancer metrics</text>
+<text x="360" y="180" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/health probe every 60 s</text>
+<rect x="488" y="80" width="192" height="64" fill="#121212"/>
+<rect x="488" y="80" width="192" height="64" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="496" y="94" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">GRAFANA CLOUD</text>
+<text x="584" y="113" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Dashboard</text>
+<text x="584" y="129" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">10 panels · read-only key</text>
+<rect x="488" y="176" width="192" height="64" fill="#121212"/>
+<rect x="488" y="176" width="192" height="64" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="496" y="190" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">GOOGLE CLOUD</text>
+<text x="584" y="209" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Alert policies</text>
+<text x="584" y="225" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">down · restarts · memory · 5xx</text>
+<rect x="712" y="80" width="192" height="160" fill="#121212"/>
+<rect x="712" y="80" width="192" height="160" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="720" y="94" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">PERSON</text>
+<text x="808" y="150" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Owner</text>
+<text x="808" y="166" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">opens the dashboard</text>
+<text x="808" y="180" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">gets alert emails</text>
+<rect x="264" y="320" width="192" height="64" fill="#121212"/>
+<rect x="264" y="320" width="192" height="64" fill="#1a2333" stroke="#5c9aff" stroke-width="1"/>
+<text x="272" y="334" fill="#5c9aff" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">AWS</text>
+<text x="360" y="353" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">STS</text>
+<text x="360" y="369" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">trusts the cluster's issuer</text>
+<rect x="488" y="320" width="192" height="64" fill="#121212"/>
+<rect x="488" y="320" width="192" height="64" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="496" y="334" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">IAM ROLE</text>
+<text x="584" y="353" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">cashight-gke-api</text>
+<text x="584" y="369" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">short-lived credentials</text>
+<rect x="712" y="320" width="192" height="64" fill="#121212"/>
+<rect x="712" y="320" width="192" height="64" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="720" y="334" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">AWS</text>
+<text x="808" y="353" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Data and billing</text>
+<text x="808" y="369" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">DynamoDB · S3 · Cost Explorer</text>
+<line x1="40" y1="424" x2="920" y2="424" stroke="rgba(236,236,236,0.12)" stroke-width="0.8"/>
+<line x1="40" y1="444" x2="64" y2="444" stroke="#a3a3a3" stroke-width="1.2"/>
+<text x="72" y="447" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Metrics</text>
+<line x1="143" y1="444" x2="167" y2="444" stroke="#3ccb7f" stroke-width="1.2"/>
+<text x="175" y="447" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Probe, dashboard and email</text>
+<line x1="352" y1="444" x2="376" y2="444" stroke="#5c9aff" stroke-width="1.2"/>
+<text x="384" y="447" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">How a pod gets AWS access</text>
+</svg>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How a release reaches production</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', system-ui, sans-serif; background: #121212; color: #ececec; padding: 3rem 2rem; }
+.frame { max-width: 1200px; width: 100%; margin: 0 auto; }
+.diagram-container { width: 100%; overflow-x: auto; }
+h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 1.5rem; }
+svg { width: 100%; min-width: 960px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+<h1>How a release reaches production</h1>
+<div class="diagram-container">
+<svg viewBox="0 0 960 456" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="release-pipeline-dark-title release-pipeline-dark-desc">
+<title id="release-pipeline-dark-title">How a release reaches production</title>
+<desc id="release-pipeline-dark-desc">A merge to main builds the API image, deploys it to GKE with the Lambda functions, verifies both and then publishes the web app; a failure while deploying rolls the API and the functions back.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#a3a3a3"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c9aff"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3ccb7f"/></marker>
+<marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#a3a3a3" stroke-width="1.2"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#121212"/>
+<!-- zones -->
+<rect x="40" y="40" width="880" height="144" fill="rgba(236,236,236,0.02)" stroke="rgba(236,236,236,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="56" y="57" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">GITHUB ACTIONS · KEYLESS SIGN-IN TO BOTH CLOUDS</text>
+<rect x="40" y="264" width="432" height="120" fill="rgba(236,236,236,0.02)" stroke="rgba(236,236,236,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="56" y="281" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">GOOGLE CLOUD</text>
+<rect x="488" y="264" width="432" height="120" fill="rgba(236,236,236,0.02)" stroke="rgba(236,236,236,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="504" y="281" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">AWS</text>
+<!-- connectors -->
+<path d="M 240,124 H 272" fill="none" stroke="#a3a3a3" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 456,124 H 504" fill="none" stroke="#a3a3a3" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 688,124 H 720" fill="none" stroke="#a3a3a3" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 340,164 V 208 Q 340,216 332,216 H 156 Q 148,216 148,224 V 304" fill="none" stroke="#3ccb7f" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 565,164 V 232 Q 565,240 557,240 H 372 Q 364,240 364,248 V 304" fill="none" stroke="#5c9aff" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+<path d="M 627,164 V 304" fill="none" stroke="#3ccb7f" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 812,164 V 304" fill="none" stroke="#3ccb7f" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 240,336 H 272" fill="none" stroke="#a3a3a3" stroke-width="1.2" marker-end="url(#arrow)"/>
+<!-- labels -->
+<rect x="212" y="196" width="64" height="12" fill="#121212"/>
+<text x="244" y="205" fill="#8a8a8a" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PUSH IMAGE</text>
+<rect x="406" y="220" width="52" height="12" fill="#121212"/>
+<text x="432" y="229" fill="#5c9aff" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ROLL OUT</text>
+<rect x="635" y="216" width="76" height="12" fill="#121212"/>
+<text x="673" y="225" fill="#8a8a8a" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NEW VERSIONS</text>
+<rect x="820" y="216" width="42" height="12" fill="#121212"/>
+<text x="841" y="225" fill="#8a8a8a" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">UPLOAD</text>
+<!-- nodes -->
+<rect x="56" y="76" width="184" height="88" fill="#121212"/>
+<rect x="56" y="76" width="184" height="88" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="64" y="90" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">TRIGGER</text>
+<text x="148" y="110" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Merge to main</text>
+<text x="148" y="126" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">app or release files</text>
+<text x="148" y="140" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">docs only: no release</text>
+<rect x="272" y="76" width="184" height="88" fill="#121212"/>
+<rect x="272" y="76" width="184" height="88" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="280" y="90" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">JOB 1</text>
+<text x="364" y="110" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Build API image</text>
+<text x="364" y="126" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">linux/amd64</text>
+<text x="364" y="140" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">pinned by digest</text>
+<rect x="504" y="76" width="184" height="88" fill="#121212"/>
+<rect x="504" y="76" width="184" height="88" fill="#1a2333" stroke="#5c9aff" stroke-width="1"/>
+<text x="512" y="90" fill="#5c9aff" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">JOB 2</text>
+<text x="596" y="110" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Deploy and verify</text>
+<text x="596" y="126" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">rollout + API smoke tests</text>
+<text x="596" y="140" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">any failure rolls back</text>
+<rect x="720" y="76" width="184" height="88" fill="#121212"/>
+<rect x="720" y="76" width="184" height="88" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="728" y="90" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">JOB 3</text>
+<text x="812" y="110" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Publish web app</text>
+<text x="812" y="126" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">static export</text>
+<text x="812" y="140" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">web app smoke tests</text>
+<rect x="56" y="304" width="184" height="64" fill="#121212"/>
+<rect x="56" y="304" width="184" height="64" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="64" y="318" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">REGISTRY</text>
+<text x="148" y="337" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Artifact Registry</text>
+<text x="148" y="353" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">cashight-backend</text>
+<rect x="272" y="304" width="184" height="64" fill="#121212"/>
+<rect x="272" y="304" width="184" height="64" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="280" y="318" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">GKE AUTOPILOT</text>
+<text x="364" y="337" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">cashight-api ×2</text>
+<text x="364" y="353" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">pulls the new image</text>
+<rect x="504" y="304" width="184" height="64" fill="#121212"/>
+<rect x="504" y="304" width="184" height="64" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="512" y="318" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">LAMBDA</text>
+<text x="596" y="337" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Workers + auth-guard</text>
+<text x="596" y="353" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">live alias moves</text>
+<rect x="720" y="304" width="184" height="64" fill="#121212"/>
+<rect x="720" y="304" width="184" height="64" fill="#1c1c1c" stroke="#a3a3a3" stroke-width="1"/>
+<text x="728" y="318" fill="#8a8a8a" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">WEB</text>
+<text x="812" y="337" fill="#ececec" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">S3 + CloudFront</text>
+<text x="812" y="353" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">cache invalidated</text>
+<line x1="40" y1="408" x2="920" y2="408" stroke="rgba(236,236,236,0.12)" stroke-width="0.8"/>
+<line x1="40" y1="428" x2="64" y2="428" stroke="#a3a3a3" stroke-width="1.2"/>
+<text x="72" y="431" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Next step</text>
+<line x1="154" y1="428" x2="178" y2="428" stroke="#3ccb7f" stroke-width="1.2"/>
+<text x="186" y="431" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Publishes to a cloud</text>
+<line x1="330" y1="428" x2="354" y2="428" stroke="#5c9aff" stroke-width="1.2"/>
+<text x="362" y="431" fill="#a3a3a3" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">API rollout, replaces one pod at a time</text>
+</svg>
+</div>
+</div>
+</body>
+</html>
