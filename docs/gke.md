@@ -307,13 +307,24 @@ Set the GitHub repository variable `NEXT_PUBLIC_ENABLE_GCP_COST_EXPLORER` to `fa
 
 ## 16. Monitoring
 
-Design: [`2026-12-26-gke-grafana-dashboard-design.md`](./superpowers/specs/2026-12-26-gke-grafana-dashboard-design.md). It adds $0/month: Google already collects these metrics for free, and Grafana Cloud Free only reads them. There is no Prometheus server or collector.
+Designs: [the overview](./superpowers/specs/2026-12-26-gke-grafana-dashboard-design.md) and [the three detail dashboards](./superpowers/specs/2026-12-29-grafana-detail-dashboards-design.md). Monitoring adds $0/month: Google already collects these metrics for free, and Grafana Cloud Free only reads them. There is no Prometheus server or collector.
 
 | Part | Where | Notes |
 |---|---|---|
-| Dashboard "Cashight GKE" | `terraform/monitoring` | Ten panels. Edit `dashboards/cashight-gke.json` through a PR; the next apply overwrites changes saved in the browser |
+| Four dashboards | `terraform/monitoring` | One JSON file each in `dashboards/`. Edit them through a PR; the next apply overwrites changes saved in the browser |
 | Google access | `terraform/gke/grafana_reader.tf` | Service account `cashight-grafana-reader`, Monitoring Viewer only. Its key exists only in the Grafana data source |
 | Alerts | `terraform/gke/monitoring.tf` | Google alert policies, emailed to `alert_email` like the API-down alert (§9), so they work without Grafana |
+
+Start with the overview. The links at the top of each dashboard lead to the others:
+
+| Dashboard | File | Answers |
+|---|---|---|
+| Cashight GKE | `cashight-gke.json` | Is anything wrong? |
+| Cashight API traffic | `cashight-traffic.json` | Is the API up, fast and error-free? How much of the 99.5% uptime target is left, and when does the certificate expire? |
+| Cashight workload | `cashight-workload.json` | What do the pods use, against what they reserve and what Google recommends? |
+| Cashight cluster | `cashight-cluster.json` | Are the nodes, scheduling and DNS healthy? |
+
+The queries name the cluster `cashight-gke`. If a migration changes that name, change `cluster_name` in all four files and in `tests/`.
 
 Request and latency figures cover everything the load balancer answers: the API, the uptime probes, and internet scanners hitting the redirect or unknown hosts, which can far outnumber API requests. The AWS parse workers are not covered.
 
@@ -333,21 +344,21 @@ After the PR is merged, with both clouds' credentials (top of this guide):
    ```
 
 4. In Grafana, add a **Google Cloud Monitoring** data source. Name it exactly `Google Cloud Monitoring`, choose **Google JWT File**, upload the key, then **Save & test**. Then delete the local copy: `rm -r "$KEY_DIR"`.
-5. Apply the dashboard:
+5. Apply the dashboards:
 
    ```bash
    terraform -chdir=terraform/monitoring init
    terraform -chdir=terraform/monitoring apply
    ```
 
-   Expect two creates. Every panel shows data; "5xx, 24 h" shows 0 when there were none.
+   Expect five creates: the folder and four dashboards. Every panel shows data; counts show 0 when there is nothing to report.
 6. Test one email. In the Google Cloud console, open *Monitoring → Alerting*, edit the policy `cashight-gcp-memory-high` and select its condition:
    - Change the end of the query from `> 0.85` to `> 0.05`.
    - Click **Next**. **Retest window** is on this page, after the query; set it to the shortest option. Leave **Evaluation interval** at 1 minute, then save.
    - When the email arrives, set the query back to `> 0.85` and **Retest window** back to **10 min** by hand, or run `bash scripts/gke/apply.sh`.
    - Check that `terraform -chdir=terraform/gke plan` no longer lists the alert policy.
 
-Done on 2026-12-26: all ten panels showed data, a second plan of the dashboard root showed no changes, and the test email arrived. The policy was restored and checked against the plan.
+Done on 2026-12-26 with the overview alone: all ten panels showed data, a second plan of the dashboard root showed no changes, and the test email arrived. The policy was restored and checked against the plan.
 
 ### Alerts and first checks
 
@@ -365,9 +376,9 @@ Google samples the load balancer metric, so small counts are estimates: in 14 da
 2. Upload it in the data source, then **Save & test** and delete the local copy.
 3. List the keys with `gcloud iam service-accounts keys list --managed-by=user --project cashight --iam-account <email>` and delete the old one with `gcloud iam service-accounts keys delete <key id>` and the same options, without `--managed-by`.
 
-If a key leaks, delete it first; only the dashboard stops.
+If a key leaks, delete it first; only the dashboards stop.
 
 ### Cost watch
 
-- Google bills Monitoring API reads above 1M time series a month ($0.50 per million). The dashboard refreshes every 5 minutes for that reason. Check Billing Reports a week after setup (due about 2027-01-02).
+- Google bills Monitoring API reads above 1M time series a month ($0.50 per million). The dashboards refresh every 5 minutes for that reason. Check Billing Reports a week after setup (due about 2027-01-02).
 - Google plans to bill alerting from September 2027 at the earliest: $0.35 a month per metric reference, about $1 for these three, plus a small read charge. Review them then; Grafana-side alerts are the fallback.

@@ -11,3 +11,17 @@ resource "grafana_dashboard" "gke" {
   folder      = grafana_folder.gke.uid
   overwrite   = true
 }
+
+# One file each in dashboards/, named after the dashboard's uid. They answer
+# what the overview above cannot, and link to it through the tag cashight.
+locals {
+  detail_dashboards = toset(["cashight-cluster", "cashight-traffic", "cashight-workload"])
+}
+
+resource "grafana_dashboard" "detail" {
+  for_each = local.detail_dashboards
+
+  config_json = file("${path.module}/dashboards/${each.key}.json")
+  folder      = grafana_folder.gke.uid
+  overwrite   = true
+}

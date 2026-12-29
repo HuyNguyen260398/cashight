@@ -5,6 +5,19 @@
     "cashight",
     "gke"
   ],
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Cashight",
+      "tags": [
+        "cashight"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
   "timezone": "browser",
   "schemaVersion": 39,
   "refresh": "5m",
