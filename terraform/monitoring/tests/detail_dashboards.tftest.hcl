@@ -142,3 +142,26 @@ run "traffic_panels" {
     error_message = "the ten panels of the design"
   }
 }
+
+run "workload_panels" {
+  command = plan
+
+  assert {
+    condition = toset([for p in jsondecode(grafana_dashboard.detail["cashight-workload"].config_json).panels : p.title]) == toset([
+      "CPU request per pod", "CPU Google recommends", "Memory request per pod", "Memory Google recommends",
+      "CPU used by pod", "Memory used by pod", "Time spent waiting for CPU", "Time spent waiting for memory",
+      "Local disk used by pod",
+    ])
+    error_message = "the nine panels of the design"
+  }
+
+  # Old and new pods overlap during a release, so a sum would double.
+  assert {
+    condition = alltrue(flatten([
+      for p in jsondecode(grafana_dashboard.detail["cashight-workload"].config_json).panels : [
+        for t in p.targets : !strcontains(t.promQLQuery.expr, "sum(kubernetes_io:container_cpu_request_cores")
+      ]
+    ]))
+    error_message = "the request per pod is a max, never a sum"
+  }
+}

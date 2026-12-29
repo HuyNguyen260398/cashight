@@ -1,0 +1,708 @@
+{
+  "uid": "cashight-workload",
+  "title": "Cashight workload",
+  "tags": [
+    "cashight",
+    "gke"
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Cashight",
+      "tags": [
+        "cashight"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "templating": {
+    "list": [
+      {
+        "type": "datasource",
+        "name": "gcm",
+        "label": "Metrics",
+        "query": "stackdriver",
+        "regex": "/^Google Cloud Monitoring$/",
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "CPU request per pod",
+      "description": "Cores each pod reserves. Autopilot bills this, not the use.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max(kubernetes_io:container_cpu_request_cores{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "CPU Google recommends",
+      "description": "Google's recommended cores per pod, from past use. Autopilot has its own minimum, which may be higher.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max(kubernetes_io:autoscaler_container_cpu_per_replica_recommended_request_cores{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Memory request per pod",
+      "description": "Memory each pod reserves. Autopilot bills this, not the use.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max(kubernetes_io:container_memory_request_bytes{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Memory Google recommends",
+      "description": "Google's recommended memory per pod, from past use.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max(kubernetes_io:autoscaler_container_memory_per_replica_recommended_request_bytes{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "CPU used by pod",
+      "description": "Cores in use, on a logarithmic scale. Dashed: the request and what Google recommends.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "scaleDistribution": {
+              "type": "log",
+              "log": 10
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${__field.labels.pod_name}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Request"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Recommended"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "sum by (pod_name) (rate(kubernetes_io:container_cpu_core_usage_time{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"}[5m]))",
+            "step": "$__interval"
+          }
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max(kubernetes_io:container_cpu_request_cores{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
+            "step": "$__interval"
+          }
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max(kubernetes_io:autoscaler_container_cpu_per_replica_recommended_request_cores{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Memory used by pod",
+      "description": "Memory that cannot be reclaimed. A pod that reaches its limit, which equals the request, is restarted. Dashed: the request and what Google recommends.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${__field.labels.pod_name}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Request"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Recommended"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "sum by (pod_name) (kubernetes_io:container_memory_used_bytes{cluster_name=\"cashight-gke\",namespace_name=\"cashight\",memory_type=\"non-evictable\"})",
+            "step": "$__interval"
+          }
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max(kubernetes_io:container_memory_request_bytes{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
+            "step": "$__interval"
+          }
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max(kubernetes_io:autoscaler_container_memory_per_replica_recommended_request_bytes{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Time spent waiting for CPU",
+      "description": "Share of time a process in the pod waited for CPU. High values mean the pod needs more.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "displayName": "${__field.labels.pod_name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "sum by (pod_name) (rate(kubernetes_io:pod_cpu_pressure_some_total_stall_time_seconds{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"}[5m]))",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Time spent waiting for memory",
+      "description": "Share of time a process in the pod waited for memory.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "displayName": "${__field.labels.pod_name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "sum by (pod_name) (rate(kubernetes_io:pod_memory_pressure_some_total_stall_time_seconds{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"}[5m]))",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Local disk used by pod",
+      "description": "Logs and temporary files on the node.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "displayName": "${__field.labels.pod_name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max by (pod_name) (kubernetes_io:pod_ephemeral_storage_used_bytes{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    }
+  ]
+}
