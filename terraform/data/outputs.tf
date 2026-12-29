@@ -62,3 +62,8 @@ output "billing_export_dataset_id" {
   description = "Dataset for the API pod's read-only billing grant."
   value       = google_bigquery_dataset.billing_export.dataset_id
 }
+
+output "grafana_reader_role_arn" {
+  description = "Role ARN to enter in Grafana's CloudWatch data source."
+  value       = one(aws_iam_role.grafana_reader[*].arn)
+}

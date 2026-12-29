@@ -335,3 +335,66 @@ run "alarms_email_and_stay_quiet" {
     error_message = "every alarm emails the owner, and a quiet queue raises none"
   }
 }
+
+# ── Grafana's read-only role ─────────────────────────────────────────────────
+
+run "no_grafana_role_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_iam_role.grafana_reader) == 0 && length(aws_iam_role_policy.grafana_reader) == 0 && output.grafana_reader_role_arn == null
+    error_message = "without Grafana's two values there is no role"
+  }
+}
+
+# A role without the external ID would let in every Grafana Cloud customer.
+run "no_grafana_role_without_an_external_id" {
+  command = plan
+
+  variables {
+    grafana_aws_account_id = "444455556666"
+  }
+
+  assert {
+    condition     = length(aws_iam_role.grafana_reader) == 0
+    error_message = "the account ID alone creates no role"
+  }
+}
+
+run "grafana_role_reads_metrics_only" {
+  command = plan
+
+  variables {
+    grafana_aws_account_id = "444455556666"
+    grafana_external_id    = "example-external-id"
+  }
+
+  assert {
+    condition = (
+      aws_iam_role.grafana_reader[0].name == "cashight-grafana-reader" &&
+      length(jsondecode(aws_iam_role_policy.grafana_reader[0].policy).Statement) == 1 &&
+      jsondecode(aws_iam_role_policy.grafana_reader[0].policy).Statement[0].Effect == "Allow" &&
+      toset(jsondecode(aws_iam_role_policy.grafana_reader[0].policy).Statement[0].Action) == toset(["cloudwatch:GetMetricData", "cloudwatch:ListMetrics"])
+    )
+    error_message = "Grafana may list and read metrics, and nothing else"
+  }
+}
+
+run "grafana_role_needs_our_external_id" {
+  command = plan
+
+  variables {
+    grafana_aws_account_id = "444455556666"
+    grafana_external_id    = "example-external-id"
+  }
+
+  assert {
+    condition = (
+      length(jsondecode(aws_iam_role.grafana_reader[0].assume_role_policy).Statement) == 1 &&
+      jsondecode(aws_iam_role.grafana_reader[0].assume_role_policy).Statement[0].Action == "sts:AssumeRole" &&
+      jsondecode(aws_iam_role.grafana_reader[0].assume_role_policy).Statement[0].Principal == { AWS = "arn:aws:iam::444455556666:root" } &&
+      jsondecode(aws_iam_role.grafana_reader[0].assume_role_policy).Statement[0].Condition == { StringEquals = { "sts:ExternalId" = "example-external-id" } }
+    )
+    error_message = "only Grafana's account, and only with our external ID"
+  }
+}
