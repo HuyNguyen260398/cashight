@@ -1,6 +1,6 @@
 # Architecture Diagrams
 
-Mermaid diagrams of production as of 2026-12-25. GitHub renders them; edit the text to change them. The older pictures in [`docs/diagrams/`](../diagrams/) show v1, which was retired on 2026-12-19.
+Mermaid diagrams of production as of 2026-12-25. GitHub renders them; edit the text to change them. The README uses pictures of the same stack from [`docs/diagrams/production/`](../diagrams/production/). The other files in [`docs/diagrams/`](../diagrams/) show v1, which was retired on 2026-12-19.
 
 ## 1. System architecture
 

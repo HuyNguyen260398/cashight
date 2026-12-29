@@ -58,33 +58,28 @@ Cashight is a **static SPA, an API on Kubernetes, and two queue-driven workers**
 
 Pure domain logic lives in `packages/domain/`, shared by the browser bundle and the backend.
 
-```
-Browser ── cashight.nghuy.link ───── CloudFront → S3 (static web app)
-   │
-   ├────── Cognito (Authorization Code + PKCE)
-   │
-   └────── api.cashight.nghuy.link ─ Google load balancer → GKE Autopilot: cashight-api ×2
-                                        ├─ AWS: DynamoDB, S3, Cost Explorer
-                                        └─ Google: BigQuery billing export
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/diagrams/production/infrastructure-dark.png">
+  <img alt="Production infrastructure. On AWS: CloudFront serves the web app, Cognito signs the user in, and uploads go through S3 and SQS to parser Lambdas that write to DynamoDB and S3. On Google Cloud: a load balancer and two API pods on GKE Autopilot, which reach the AWS data and the BigQuery billing export." src="./docs/diagrams/production/infrastructure.png">
+</picture>
 
-uploads bucket → SQS → parser-worker / invoice-parser-worker (Lambda) → S3 + DynamoDB
-```
+Not drawn: Route 53 (DNS), SSM Parameter Store (the PDF password), the cost export bucket and AWS Cost Explorer, which the API also queries.
+
+### Statement upload
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/diagrams/production/upload-flow-dark.png">
+  <img alt="Upload sequence. The browser asks the API for a presigned URL and uploads the PDF straight to S3. A queue message starts the parser worker, which claims the job, reads the PDF, masks the card number, validates, saves the statement and deletes the PDF. The browser polls the job until it finishes." src="./docs/diagrams/production/upload-flow.png">
+</picture>
+
+- The browser sends the PDF's SHA-256 digest first, so the presigned URL accepts only that file.
+- A PDF that cannot be parsed ends the job as `FAILED` with an error code.
+- A month that is already stored ends as `CONFLICT`, unless the upload was sent with `force`.
+- Statements are stored at `users/{workspace}/statements/{last4}/{year}/{year}-{mm}.json`.
+
+### Reading data
 
 ```
-PDF upload (browser SPA)
-  → SHA-256 digest (crypto.subtle)
-  → POST /uploads        → DynamoDB PENDING_UPLOAD job + presigned S3 URL
-  → PUT PDF to presigned URL             (checksum-pinned, 5-min expiry)
-  → S3 notification → SQS → parser-worker (Lambda)
-      → validate magic bytes
-      → extract text, detect the bank    (tries each configured password)
-      → TPBank or VIB parser             (PAN masked here)
-      → categorize() + normalizeMerchant()
-      → StatementSchema.parse()          (Zod boundary)
-      → S3 PutObject   users/{workspace}/statements/{last4}/{year}/{year}-{mm}.json
-      → DynamoDB PROCESSING → SUCCEEDED  (conditional write)
-  → browser polls GET /uploads/{jobId} until terminal state
-
 Dashboard
   → GET /dashboard?period=month&year=2026&month=5&bank=TPB
       → DynamoDB query for the year's statement metadata
@@ -99,10 +94,19 @@ AI summary (off in production)
   → summary text → browser
 ```
 
+### Monitoring and access
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/diagrams/production/monitoring-access-dark.png">
+  <img alt="Cloud Monitoring collects pod and load balancer metrics and probes the API every 60 seconds. It feeds a Grafana Cloud dashboard and Google alert policies that email the owner. API pods exchange a cluster token through AWS STS for the cashight-gke-api role, which reaches DynamoDB, S3 and Cost Explorer." src="./docs/diagrams/production/monitoring-access.png">
+</picture>
+
+The dashboard is code: [`terraform/monitoring/dashboards/cashight-gke.json`](./terraform/monitoring/dashboards/cashight-gke.json). The alerts are in `terraform/gke/monitoring.tf` and work without Grafana.
+
 The production runbook is [`docs/gke.md`](./docs/gke.md).
 
 > [!NOTE]
-> v1, the all-AWS serverless version (API Gateway and one Lambda per route), was retired on 2026-12-19. Its Terraform stays in `terraform/legacy/` so it can be recreated: see [`docs/v1-bring-back.md`](./docs/v1-bring-back.md). The pictures in [`docs/diagrams/`](./docs/diagrams/) show v1.
+> v1, the all-AWS serverless version (API Gateway and one Lambda per route), was retired on 2026-12-19. Its Terraform stays in `terraform/legacy/` so it can be recreated: see [`docs/v1-bring-back.md`](./docs/v1-bring-back.md). The pictures above come from [`docs/diagrams/production/`](./docs/diagrams/production/); the other files in `docs/diagrams/` show v1.
 
 ### Backend functions
 
@@ -228,6 +232,11 @@ Backend values are read at runtime. In production the PDF password lives in **SS
 `infrastructure-deploy.yaml` (manual) applies `terraform/shared`. `application-deploy.yaml` (manual) belongs to v1.
 
 The release runs in three stages:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/diagrams/production/release-pipeline-dark.png">
+  <img alt="A merge to main starts three GitHub Actions jobs: build the API image and push it to Artifact Registry; deploy the API to GKE and new versions of the Lambdas, then verify; and publish the web app to S3 and CloudFront." src="./docs/diagrams/production/release-pipeline.png">
+</picture>
 
 1. Build the API image and push it to Artifact Registry.
 2. Update the worker Lambdas, roll out the API, then run smoke tests. A failure rolls both back.
