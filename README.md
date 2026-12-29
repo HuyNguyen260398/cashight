@@ -98,10 +98,10 @@ AI summary (off in production)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/diagrams/production/monitoring-access-dark.png">
-  <img alt="Cloud Monitoring collects pod and load balancer metrics and probes the API every 60 seconds. It feeds a Grafana Cloud dashboard and Google alert policies that email the owner. API pods exchange a cluster token through AWS STS for the cashight-gke-api role, which reaches DynamoDB, S3 and Cost Explorer." src="./docs/diagrams/production/monitoring-access.png">
+  <img alt="Cloud Monitoring collects pod and load balancer metrics and probes the API every 60 seconds. It feeds the Grafana Cloud dashboards and Google alert policies that email the owner. API pods exchange a cluster token through AWS STS for the cashight-gke-api role, which reaches DynamoDB, S3 and Cost Explorer." src="./docs/diagrams/production/monitoring-access.png">
 </picture>
 
-The dashboard is code: [`terraform/monitoring/dashboards/cashight-gke.json`](./terraform/monitoring/dashboards/cashight-gke.json). The alerts are in `terraform/gke/monitoring.tf` and work without Grafana.
+The four dashboards are code, in [`terraform/monitoring/dashboards/`](./terraform/monitoring/dashboards/). The alerts are in `terraform/gke/monitoring.tf` and work without Grafana.
 
 The production runbook is [`docs/gke.md`](./docs/gke.md).
 
@@ -274,7 +274,7 @@ GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy
 │   ├── gke/                #   web app hosting, DNS, release accounts, first cluster
 │   ├── data/               #   upload buckets, queues, billing dataset
 │   ├── workers/            #   parser Lambdas
-│   ├── monitoring/         #   Grafana dashboard
+│   ├── monitoring/         #   Grafana dashboards
 │   ├── shared/             #   statements data, Cognito, secrets, AWS budget
 │   └── legacy/             #   v1 (retired)
 ├── scripts/

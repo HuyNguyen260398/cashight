@@ -40,7 +40,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | Terraform, v1 (from `terraform/legacy/`; retired, so an apply by Infrastructure Deploy creates it again) | `terraform init` / `terraform plan` / `terraform apply` — retire / bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md) |
 | Manifest and release-trigger checks | `bash scripts/gke/check-manifests.sh && bash scripts/gke/check-release-triggers.sh` |
 | Production (GKE): data root / apply / deploy | `terraform -chdir=terraform/data apply` · `bash scripts/gke/apply.sh` (+ `terraform -chdir=terraform/workers apply`) · `gke-release.yaml` (every merge to `main`; v1's Application Deploy is dispatch-only) — see [`docs/gke.md`](./docs/gke.md) |
-| Production (GKE): Grafana dashboard | `terraform -chdir=terraform/monitoring apply` — see [`docs/gke.md` §16](./docs/gke.md#16-monitoring) |
+| Production (GKE): Grafana dashboards | `terraform -chdir=terraform/monitoring apply` — see [`docs/gke.md` §16](./docs/gke.md#16-monitoring) |
 | Production (GKE): connect `kubectl` from a workstation | see [`docs/runbooks/gke-local-access.md`](./docs/runbooks/gke-local-access.md) |
 | Production (GKE): go-live / off DNS | `bash scripts/gke/go-live.sh [--check]` · `dns_live = false` in `terraform/gke/terraform.tfvars`, then `bash scripts/gke/apply.sh` |
 | Production (GKE): build / switch to / delete a cluster | `bash scripts/gke/apply-cluster.sh <name> [--plan-only]` · `bash scripts/gke/switch-cluster.sh <name> [--check \| --emergency]` · `bash scripts/gke/delete-cluster.sh "destroy <name>"` — follow [`docs/runbooks/gke-cluster-migration.md`](./docs/runbooks/gke-cluster-migration.md); a release deploys to every folder in `deploy/gke/clusters` |
