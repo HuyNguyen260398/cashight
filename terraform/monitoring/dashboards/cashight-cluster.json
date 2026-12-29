@@ -1,0 +1,646 @@
+{
+  "uid": "cashight-cluster",
+  "title": "Cashight cluster",
+  "tags": [
+    "cashight",
+    "gke"
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Cashight",
+      "tags": [
+        "cashight"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "templating": {
+    "list": [
+      {
+        "type": "datasource",
+        "name": "gcm",
+        "label": "Metrics",
+        "query": "stackdriver",
+        "regex": "/^Google Cloud Monitoring$/",
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Nodes ready",
+      "description": "The API needs two nodes: its two pods never share one.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "sum(kubernetes_io:node_status_condition{cluster_name=\"cashight-gke\",condition=\"Ready\",status=\"True\"}) or vector(0)",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Node problems",
+      "description": "Nodes reporting memory, disk or process pressure, or no network.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "sum(kubernetes_io:node_status_condition{cluster_name=\"cashight-gke\",condition=~\"MemoryPressure|DiskPressure|PIDPressure|NetworkUnavailable\",status=\"True\"}) or vector(0)",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Failed node requests, 24 h",
+      "description": "Times Google could not add a node, usually because the zone had no capacity. A problem only if pods are waiting.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "sum(increase(kubernetes_io:autoscaler_cluster_node_provisioning_failed_attempts_count_per_ccc{cluster_name=\"cashight-gke\"}[1d])) or vector(0)",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Kubernetes version",
+      "description": "Upgraded by Google through the release channel.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__field.labels.cluster_version}",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "kubernetes_io:cluster_version{cluster_name=\"cashight-gke\"}",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Node CPU and memory",
+      "description": "Share of each node's allocatable CPU and memory in use.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "CPU ${__field.labels.node_name}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Memory ${__field.labels.node_name}"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max by (node_name) (kubernetes_io:node_cpu_allocatable_utilization{cluster_name=\"cashight-gke\"})",
+            "step": "$__interval"
+          }
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max by (node_name) (kubernetes_io:node_memory_allocatable_utilization{cluster_name=\"cashight-gke\",memory_type=\"non-evictable\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Node disk used",
+      "description": "Share of each node's local disk in use.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "displayName": "${__field.labels.node_name}",
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max by (node_name) (kubernetes_io:node_ephemeral_storage_used_bytes{cluster_name=\"cashight-gke\"} / kubernetes_io:node_ephemeral_storage_total_bytes{cluster_name=\"cashight-gke\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "CPU requested by namespace",
+      "description": "Cores reserved. kube-system is Google's own and is not billed.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "displayName": "${__field.labels.namespace_name}",
+          "custom": {
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "sum by (namespace_name) (kubernetes_io:container_cpu_request_cores{cluster_name=\"cashight-gke\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Pods waiting for a node",
+      "description": "Pods the autoscaler sees as pending, by what it is doing about them.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "displayName": "${__field.labels.reason}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "max by (reason) (kubernetes_io:autoscaler_cluster_pending_pods_per_ccc{cluster_name=\"cashight-gke\"})",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Failed node requests by reason",
+      "description": "Failed attempts to add a node, per hour.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "displayName": "${__field.labels.reason}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "sum by (reason) (increase(kubernetes_io:autoscaler_cluster_node_provisioning_failed_attempts_count_per_ccc{cluster_name=\"cashight-gke\"}[1h]))",
+            "step": "$__interval"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "DNS latency p95",
+      "description": "Lookups through each node's DNS cache.",
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${gcm}"
+      },
+      "interval": "1m",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "displayName": "p95"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${gcm}"
+          },
+          "queryType": "promQL",
+          "promQLQuery": {
+            "projectName": "cashight",
+            "expr": "histogram_quantile(0.95, sum by (le) (rate(kubernetes_io:networking_dns_node_local_dns_dns_request_latencies_bucket{cluster_name=\"cashight-gke\"}[5m])))",
+            "step": "$__interval"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -15,7 +15,7 @@ resource "grafana_dashboard" "gke" {
 # One file each in dashboards/, named after the dashboard's uid. They answer
 # what the overview above cannot, and link to it through the tag cashight.
 locals {
-  detail_dashboards = toset(["cashight-traffic", "cashight-workload"])
+  detail_dashboards = toset(["cashight-cluster", "cashight-traffic", "cashight-workload"])
 }
 
 resource "grafana_dashboard" "detail" {

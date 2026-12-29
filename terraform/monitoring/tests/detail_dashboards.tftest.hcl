@@ -165,3 +165,16 @@ run "workload_panels" {
     error_message = "the request per pod is a max, never a sum"
   }
 }
+
+run "cluster_panels" {
+  command = plan
+
+  assert {
+    condition = toset([for p in jsondecode(grafana_dashboard.detail["cashight-cluster"].config_json).panels : p.title]) == toset([
+      "Nodes ready", "Node problems", "Failed node requests, 24 h", "Kubernetes version",
+      "Node CPU and memory", "Node disk used", "CPU requested by namespace",
+      "Pods waiting for a node", "Failed node requests by reason", "DNS latency p95",
+    ])
+    error_message = "the ten panels of the design"
+  }
+}
