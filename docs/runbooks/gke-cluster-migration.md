@@ -28,7 +28,7 @@ The steps that only the first move needs (`cashight-v2-gke` to `cashight-gke`) a
 
 Every command runs from the repository root on `main`, with both clouds' credentials ([`gke.md`](../gke.md)) and `gh` signed in.
 
-1. **Check the quotas.** A second cluster needs about 200 GB of SSD, one network and one static address:
+1. **Check the quotas.** A second cluster needs one network, one static address and at least 500 GB of free SSD. Each node has a 100 GB disk: a cluster runs on two or three nodes, and a release can need one more in each cluster:
 
    ```bash
    gcloud compute regions describe asia-southeast1 --project cashight --format json |
@@ -38,6 +38,8 @@ Every command runs from the repository root on `main`, with both clouds' credent
    ```
 
    On 2026-12-28, with one cluster: SSD 200 of 500 GB, networks 2 of 5, static addresses 1 of 8, addresses in use 2 of 8.
+
+   **500 GB of SSD is too little for two clusters.** On 2026-12-28 they reached it with five nodes, and a release could not add a sixth (`Quota 'SSD_TOTAL_GB' exceeded`, shown in the console as "Can't scale up due to exceeded quota"). Before building, ask Google to raise `SSD_TOTAL_GB` in `asia-southeast1` to 1,000 GB (console: **IAM & Admin → Quotas & System Limits**), and wait until the command above shows the new limit. A higher limit costs nothing by itself.
 
 2. **Check that nothing is half done.** The latest release is green, and `terraform/gke` plans no changes:
 
