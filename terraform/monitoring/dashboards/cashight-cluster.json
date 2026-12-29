@@ -435,7 +435,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "CPU requested by namespace",
-      "description": "Cores reserved. kube-system is Google's own and is not billed.",
+      "description": "Cores reserved. kube-system is Google's own. Its placeholder pods, which only hold spare capacity, are left out.",
       "datasource": {
         "type": "stackdriver",
         "uid": "${gcm}"
@@ -483,7 +483,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "sum by (namespace_name) (kubernetes_io:container_cpu_request_cores{cluster_name=\"cashight-gke\"})",
+            "expr": "sum by (namespace_name) (kubernetes_io:container_cpu_request_cores{cluster_name=\"cashight-gke\",pod_name!~\"gke-system-balloon.*\"})",
             "step": "$__interval"
           }
         }

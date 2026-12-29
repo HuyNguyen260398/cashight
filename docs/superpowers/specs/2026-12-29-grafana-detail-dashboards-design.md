@@ -28,7 +28,7 @@ The dashboard "Cashight GKE" says whether something is wrong. Three small dashbo
 
 ## Decisions
 
-- **Uptime target 99.5% over 30 days** (builder's call, the owner may change it). It allows about 3.6 hours of failure a month. On 2026-12-29 the measured figure was 99.87%, leaving 74% of the budget.
+- **Uptime target 99.5% over 30 days** (builder's call, the owner may change it). It allows about 3.6 hours of failure a month. On 2026-12-29 the production address, probed since 2026-12-17, stood at 99.92%, leaving 84% of the budget.
 - Uptime is the average of the six probe regions, so one failing region counts as a sixth of an outage.
 - Request and latency figures include the uptime probes and internet scanners, as on the overview. Backend latency is drawn beside total latency because distant probes raise the total.
 - The error budget uses uptime, not 5xx: Google samples the load balancer metric, so small 5xx counts are estimates.

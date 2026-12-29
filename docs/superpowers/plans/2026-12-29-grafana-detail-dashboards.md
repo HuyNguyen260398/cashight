@@ -6,7 +6,7 @@
 
 **Architecture:** Each dashboard is a JSON file in `terraform/monitoring/dashboards/`, published by one `grafana_dashboard.detail` resource with `for_each`. The existing `grafana_dashboard.gke` and its address stay as they are. Links between dashboards use the shared tag `cashight`.
 
-**Queries:** All 31 were run against the live project on 2026-12-29 and returned data.
+**Queries:** All were run against the live project on 2026-12-29 and returned data. The final review corrected six of the choices below; the tables hold the corrected queries.
 
 **Tech Stack:** Terraform 1.11+, provider `grafana/grafana` 4.47, PromQL on Google Cloud Monitoring.
 
@@ -63,17 +63,17 @@
 
 | Panel | Type, unit | Query |
 |---|---|---|
-| Uptime, 30 d | stat, percentunit, 2 decimals; red, yellow from 0.995, green from 0.998 | `avg(avg_over_time(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource="uptime_url"}[30d]))` |
-| Error budget left (99.5%) | stat, percentunit; red, yellow from 0.25, green from 0.5 | `1 - (1 - avg(avg_over_time(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource="uptime_url"}[30d]))) / 0.005` |
-| Certificate, days left | stat, 0 decimals; red, yellow from 7, green from 21 | `min(monitoring_googleapis_com:uptime_check_time_until_ssl_cert_expires{monitored_resource="uptime_url"})` |
-| Errors logged, 24 h | stat, 0 decimals; green, yellow from 1, red from 10 | `sum(increase(logging_googleapis_com:log_entry_count{monitored_resource="k8s_container",cluster_name="cashight-gke",namespace_name="cashight",severity=~"ERROR\|CRITICAL\|ALERT\|EMERGENCY"}[1d])) or vector(0)` |
-| Probe result by region | timeseries, 0 to 1 | `avg by (checker_location) (monitoring_googleapis_com:uptime_check_check_passed{monitored_resource="uptime_url"})` |
-| Probe latency by region | timeseries, ms | `avg by (checker_location) (monitoring_googleapis_com:uptime_check_request_latency{monitored_resource="uptime_url"})` |
+| Uptime, 30 d | stat, percentunit, 2 decimals; red, yellow from 0.995, green from 0.998 | `avg(avg_over_time(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource="uptime_url",host="api.cashight.nghuy.link"}[30d]))` |
+| Error budget left (99.5%) | stat, percentunit; red, yellow from 0.25, green from 0.5 | `1 - (1 - avg(avg_over_time(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource="uptime_url",host="api.cashight.nghuy.link"}[30d]))) / 0.005` |
+| Certificate, days left | stat, 0 decimals; red, yellow from 7, green from 21 | `min(monitoring_googleapis_com:uptime_check_time_until_ssl_cert_expires{monitored_resource="uptime_url",host="api.cashight.nghuy.link"})` |
+| Errors logged, 24 h | stat, 0 decimals; green, yellow from 1, red from 10 | `sum(increase(logging_googleapis_com:log_entry_count{monitored_resource="k8s_container",cluster_name="cashight-gke",namespace_name="cashight",container_name="app",severity=~"ERROR\|CRITICAL\|ALERT\|EMERGENCY"}[1d])) or vector(0)` |
+| Probe result by region | timeseries, 0 to 1 | `avg by (checker_location) (monitoring_googleapis_com:uptime_check_check_passed{monitored_resource="uptime_url",host="api.cashight.nghuy.link"})` |
+| Probe latency by region | timeseries, ms | `avg by (checker_location) (monitoring_googleapis_com:uptime_check_request_latency{monitored_resource="uptime_url",host="api.cashight.nghuy.link"})` |
 | Requests by status code | timeseries, short, stacked | `sum by (response_code) (increase(loadbalancing_googleapis_com:https_request_count[5m]))` |
 | Latency p95: total and backend | timeseries, ms, target A "total" | `histogram_quantile(0.95, sum by (le) (rate(loadbalancing_googleapis_com:https_total_latencies_bucket[5m])))` |
 | (same panel) | target B "backend" | `histogram_quantile(0.95, sum by (le) (rate(loadbalancing_googleapis_com:https_backend_latencies_bucket[5m])))` |
 | 5xx share, 1 h | timeseries, percentunit, min 0 | `(sum(increase(loadbalancing_googleapis_com:https_request_count{response_code_class="500"}[1h])) or vector(0)) / sum(increase(loadbalancing_googleapis_com:https_request_count[1h]))` |
-| Requests by country, 24 h | bargauge, short | `topk(10, sum by (client_country) (increase(loadbalancing_googleapis_com:https_request_count[1d])))` |
+| Requests by country, 24 h | bargauge, short | `topk(10, sum by (client_country) (increase(loadbalancing_googleapis_com:https_request_count[1d] @ end())))` |
 
 - [ ] **Step 5: Run the tests** as in Step 2, plus `terraform -chdir=terraform/monitoring fmt -check -recursive`. Expected: PASS, including the existing `dashboard.tftest.hcl`.
 
@@ -102,8 +102,8 @@
 | Memory Google recommends | stat, bytes | `max(kubernetes_io:autoscaler_container_memory_per_replica_recommended_request_bytes{cluster_name="cashight-gke",namespace_name="cashight"})` |
 | CPU used by pod | timeseries, cores, log scale base 10; targets B and C are the first two stats' queries | `sum by (pod_name) (rate(kubernetes_io:container_cpu_core_usage_time{cluster_name="cashight-gke",namespace_name="cashight"}[5m]))` |
 | Memory used by pod | timeseries, bytes; targets B and C are the memory stats' queries | `sum by (pod_name) (kubernetes_io:container_memory_used_bytes{cluster_name="cashight-gke",namespace_name="cashight",memory_type="non-evictable"})` |
-| Time spent waiting for CPU | timeseries, percentunit | `sum by (pod_name) (rate(kubernetes_io:pod_cpu_pressure_some_total_stall_time_seconds{cluster_name="cashight-gke",namespace_name="cashight"}[5m]))` |
-| Time spent waiting for memory | timeseries, percentunit | `sum by (pod_name) (rate(kubernetes_io:pod_memory_pressure_some_total_stall_time_seconds{cluster_name="cashight-gke",namespace_name="cashight"}[5m]))` |
+| Time spent waiting for CPU | timeseries, percentunit | `max by (pod_name) (kubernetes_io:pod_cpu_pressure_some_total_stall_time_seconds{cluster_name="cashight-gke",namespace_name="cashight"})` |
+| Time spent waiting for memory | timeseries, percentunit | `max by (pod_name) (kubernetes_io:pod_memory_pressure_some_total_stall_time_seconds{cluster_name="cashight-gke",namespace_name="cashight"})` |
 | Local disk used by pod | timeseries, bytes | `max by (pod_name) (kubernetes_io:pod_ephemeral_storage_used_bytes{cluster_name="cashight-gke",namespace_name="cashight"})` |
 
 - [ ] **Step 4: Run the tests and `fmt -check`.** Expected: PASS.
@@ -134,7 +134,7 @@
 | Node CPU and memory | timeseries, percentunit; target A | `max by (node_name) (kubernetes_io:node_cpu_allocatable_utilization{cluster_name="cashight-gke"})` |
 | (same panel) | target B | `max by (node_name) (kubernetes_io:node_memory_allocatable_utilization{cluster_name="cashight-gke",memory_type="non-evictable"})` |
 | Node disk used | timeseries, percentunit | `max by (node_name) (kubernetes_io:node_ephemeral_storage_used_bytes{cluster_name="cashight-gke"} / kubernetes_io:node_ephemeral_storage_total_bytes{cluster_name="cashight-gke"})` |
-| CPU requested by namespace | timeseries, cores, stacked | `sum by (namespace_name) (kubernetes_io:container_cpu_request_cores{cluster_name="cashight-gke"})` |
+| CPU requested by namespace | timeseries, cores, stacked | `sum by (namespace_name) (kubernetes_io:container_cpu_request_cores{cluster_name="cashight-gke",pod_name!~"gke-system-balloon.*"})` |
 | Pods waiting for a node | timeseries, short | `max by (reason) (kubernetes_io:autoscaler_cluster_pending_pods_per_ccc{cluster_name="cashight-gke"})` |
 | Failed node requests by reason | timeseries, short | `sum by (reason) (increase(kubernetes_io:autoscaler_cluster_node_provisioning_failed_attempts_count_per_ccc{cluster_name="cashight-gke"}[1h]))` |
 | DNS latency p95 | timeseries, s | `histogram_quantile(0.95, sum by (le) (rate(kubernetes_io:networking_dns_node_local_dns_dns_request_latencies_bucket{cluster_name="cashight-gke"}[5m])))` |

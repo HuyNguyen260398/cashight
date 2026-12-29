@@ -44,7 +44,7 @@
       "id": 1,
       "type": "stat",
       "title": "Uptime, 30 d",
-      "description": "Average result of the /health probes from six regions. Target: 99.5%.",
+      "description": "Average result of the /health probes of the production address from six regions. Target: 99.5%. Probed since 2026-12-17, so the window is shorter until 2027-01-16.",
       "datasource": {
         "type": "stackdriver",
         "uid": "${gcm}"
@@ -102,7 +102,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "avg(avg_over_time(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource=\"uptime_url\"}[30d]))",
+            "expr": "avg(avg_over_time(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource=\"uptime_url\",host=\"api.cashight.nghuy.link\"}[30d]))",
             "step": "$__interval"
           }
         }
@@ -170,7 +170,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "1 - (1 - avg(avg_over_time(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource=\"uptime_url\"}[30d]))) / 0.005",
+            "expr": "1 - (1 - avg(avg_over_time(monitoring_googleapis_com:uptime_check_check_passed{monitored_resource=\"uptime_url\",host=\"api.cashight.nghuy.link\"}[30d]))) / 0.005",
             "step": "$__interval"
           }
         }
@@ -238,7 +238,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "min(monitoring_googleapis_com:uptime_check_time_until_ssl_cert_expires{monitored_resource=\"uptime_url\"})",
+            "expr": "min(monitoring_googleapis_com:uptime_check_time_until_ssl_cert_expires{monitored_resource=\"uptime_url\",host=\"api.cashight.nghuy.link\"})",
             "step": "$__interval"
           }
         }
@@ -248,7 +248,7 @@
       "id": 4,
       "type": "stat",
       "title": "Errors logged, 24 h",
-      "description": "Log entries of level ERROR or worse from the API pods.",
+      "description": "Log entries of level ERROR or worse from the API container.",
       "datasource": {
         "type": "stackdriver",
         "uid": "${gcm}"
@@ -306,7 +306,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "sum(increase(logging_googleapis_com:log_entry_count{monitored_resource=\"k8s_container\",cluster_name=\"cashight-gke\",namespace_name=\"cashight\",severity=~\"ERROR|CRITICAL|ALERT|EMERGENCY\"}[1d])) or vector(0)",
+            "expr": "sum(increase(logging_googleapis_com:log_entry_count{monitored_resource=\"k8s_container\",cluster_name=\"cashight-gke\",namespace_name=\"cashight\",container_name=\"app\",severity=~\"ERROR|CRITICAL|ALERT|EMERGENCY\"}[1d])) or vector(0)",
             "step": "$__interval"
           }
         }
@@ -358,7 +358,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "avg by (checker_location) (monitoring_googleapis_com:uptime_check_check_passed{monitored_resource=\"uptime_url\"})",
+            "expr": "avg by (checker_location) (monitoring_googleapis_com:uptime_check_check_passed{monitored_resource=\"uptime_url\",host=\"api.cashight.nghuy.link\"})",
             "step": "$__interval"
           }
         }
@@ -409,7 +409,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "avg by (checker_location) (monitoring_googleapis_com:uptime_check_request_latency{monitored_resource=\"uptime_url\"})",
+            "expr": "avg by (checker_location) (monitoring_googleapis_com:uptime_check_request_latency{monitored_resource=\"uptime_url\",host=\"api.cashight.nghuy.link\"})",
             "step": "$__interval"
           }
         }
@@ -616,7 +616,7 @@
       "id": 10,
       "type": "bargauge",
       "title": "Requests by country, 24 h",
-      "description": "Where requests come from, by country code. Includes the uptime probes and scanners.",
+      "description": "The ten countries with the most requests in the last 24 hours. Includes the uptime probes and scanners.",
       "datasource": {
         "type": "stackdriver",
         "uid": "${gcm}"
@@ -668,7 +668,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "topk(10, sum by (client_country) (increase(loadbalancing_googleapis_com:https_request_count[1d])))",
+            "expr": "topk(10, sum by (client_country) (increase(loadbalancing_googleapis_com:https_request_count[1d] @ end())))",
             "step": "$__interval"
           }
         }

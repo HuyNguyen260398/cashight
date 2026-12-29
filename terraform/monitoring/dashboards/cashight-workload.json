@@ -555,7 +555,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Time spent waiting for CPU",
-      "description": "Share of time a process in the pod waited for CPU. High values mean the pod needs more.",
+      "description": "Share of time at least one process in the pod waited for CPU. High values mean the pod needs more.",
       "datasource": {
         "type": "stackdriver",
         "uid": "${gcm}"
@@ -596,7 +596,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "sum by (pod_name) (rate(kubernetes_io:pod_cpu_pressure_some_total_stall_time_seconds{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"}[5m]))",
+            "expr": "max by (pod_name) (kubernetes_io:pod_cpu_pressure_some_total_stall_time_seconds{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
             "step": "$__interval"
           }
         }
@@ -606,7 +606,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Time spent waiting for memory",
-      "description": "Share of time a process in the pod waited for memory.",
+      "description": "Share of time at least one process in the pod waited for memory.",
       "datasource": {
         "type": "stackdriver",
         "uid": "${gcm}"
@@ -647,7 +647,7 @@
           "queryType": "promQL",
           "promQLQuery": {
             "projectName": "cashight",
-            "expr": "sum by (pod_name) (rate(kubernetes_io:pod_memory_pressure_some_total_stall_time_seconds{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"}[5m]))",
+            "expr": "max by (pod_name) (kubernetes_io:pod_memory_pressure_some_total_stall_time_seconds{cluster_name=\"cashight-gke\",namespace_name=\"cashight\"})",
             "step": "$__interval"
           }
         }

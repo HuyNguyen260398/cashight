@@ -71,7 +71,7 @@ run "only_free_metrics" {
 
   assert {
     condition = alltrue(flatten([
-      for d in values(grafana_dashboard.detail) : [
+      for d in concat(values(grafana_dashboard.detail), [grafana_dashboard.gke]) : [
         for p in jsondecode(d.config_json).panels : [
           for t in p.targets :
           length(regexall("prometheus_googleapis_com:|\\bkube_|\\bnode_[a-z_]+_(seconds|bytes)_total", t.promQLQuery.expr)) == 0 &&
@@ -176,5 +176,97 @@ run "cluster_panels" {
       "Pods waiting for a node", "Failed node requests by reason", "DNS latency p95",
     ])
     error_message = "the ten panels of the design"
+  }
+}
+
+# Google's *_pressure_* metrics are gauges from 0 to 1 despite their names, so
+# a rate would show almost 0 for a pod that waits all the time.
+run "waiting_is_already_a_share" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for d in values(grafana_dashboard.detail) : [
+        for p in jsondecode(d.config_json).panels : [
+          for t in p.targets :
+          !strcontains(t.promQLQuery.expr, "rate(")
+          if strcontains(t.promQLQuery.expr, "_pressure_")
+        ]
+      ]
+    ]))
+    error_message = "a pressure metric is read as it is, without rate()"
+  }
+}
+
+# The 30-day window can still hold a check of a retired address.
+run "uptime_is_production_only" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for d in values(grafana_dashboard.detail) : [
+        for p in jsondecode(d.config_json).panels : [
+          for t in p.targets :
+          length(regexall("uptime_check_", t.promQLQuery.expr)) == length(regexall("host=\"api.cashight.nghuy.link\"", t.promQLQuery.expr))
+          if strcontains(t.promQLQuery.expr, "uptime_check_")
+        ]
+      ]
+    ]))
+    error_message = "every uptime query is limited to the production address"
+  }
+}
+
+# One-off pods run in the same namespace.
+run "errors_are_the_apis" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for d in values(grafana_dashboard.detail) : [
+        for p in jsondecode(d.config_json).panels : [
+          for t in p.targets :
+          strcontains(t.promQLQuery.expr, "container_name=\"app\"")
+          if strcontains(t.promQLQuery.expr, "log_entry_count")
+        ]
+      ]
+    ]))
+    error_message = "error logs count the API container only"
+  }
+}
+
+# topk ranks again at every step, so without @ end() the panel gathers every
+# country that was in the top 10 at any moment.
+run "countries_are_ranked_once" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for d in values(grafana_dashboard.detail) : [
+        for p in jsondecode(d.config_json).panels : [
+          for t in p.targets :
+          strcontains(t.promQLQuery.expr, "@ end()")
+          if strcontains(t.promQLQuery.expr, "topk(")
+        ]
+      ]
+    ]))
+    error_message = "requests by country are ranked once, at the end of the range"
+  }
+}
+
+# Google's gke-system-balloon pods only hold capacity: 12 of its 13.4 cores.
+run "no_placeholder_pods" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for d in values(grafana_dashboard.detail) : [
+        for p in jsondecode(d.config_json).panels : [
+          for t in p.targets :
+          strcontains(t.promQLQuery.expr, "pod_name!~\"gke-system-balloon.*\"")
+          if strcontains(t.promQLQuery.expr, "sum by (namespace_name)")
+        ]
+      ]
+    ]))
+    error_message = "placeholder pods are left out of the comparison"
   }
 }
