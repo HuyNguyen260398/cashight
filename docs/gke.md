@@ -70,6 +70,8 @@ bash scripts/gke/prove-identity.sh <name>        # the gate before the first dep
 terraform -chdir=terraform/workers init && terraform -chdir=terraform/workers apply
 ```
 
+**When both folders change, apply `terraform/gke` first:** `terraform/cluster` reads its outputs, for example the certificate approvals and the sign-in client of Argo CD's name (§9).
+
 `apply.sh` never touches the data root, the workers or `terraform/cluster`. `apply-cluster.sh` applies without asking, and refuses a plan that destroys or replaces anything. `apply.sh` fetches credentials over the DNS-based control-plane endpoint (`gcloud container clusters get-credentials cashight-gke --location asia-southeast1 --project cashight --dns-endpoint`); the IP endpoint is disabled. To connect without applying anything, see [`runbooks/gke-local-access.md`](./runbooks/gke-local-access.md). `prove-identity.sh` runs a Pod as `cashight/cashight-api` with the projected token and expects it to assume `<name>-api`, then the same Pod as `default` and expects `AccessDenied`; it exits 0 only when both hold. Re-running any of these is safe. After go-live `terraform.tfvars` holds `dns_live = true`, and `apply.sh` keeps the records.
 
 ## 4. Deploy and how the gate works
@@ -123,7 +125,7 @@ It refuses unless the API certificate is `ACTIVE`, `/health` answers `ok` throug
 
 ## 7. Delete a cluster, or everything
 
-**One cluster:** `bash scripts/gke/delete-cluster.sh "destroy <name>"`. It refuses the live cluster and one that releases still deploy to, deletes the load balancer, waits until the static IP is free, lifts the deletion protection and destroys that cluster's state only. Follow the [migration runbook](./runbooks/gke-cluster-migration.md#6-delete-the-old-cluster).
+**One cluster:** `bash scripts/gke/delete-cluster.sh "destroy <name>"`. It refuses the live cluster and one that releases still deploy to, deletes the load balancers of the API and of Argo CD, waits until both static IPs are free, lifts the deletion protection and destroys that cluster's state only. Follow the [migration runbook](./runbooks/gke-cluster-migration.md#6-delete-the-old-cluster).
 
 **The whole stack.** No script does this, so that nothing can do it by accident. By hand, reading every plan before applying it:
 
@@ -159,6 +161,22 @@ gcloud iam workload-identity-pools providers undelete cashight --workload-identi
 - **Shared data (since 2026-12-10).** Statements, AWS invoices, upload jobs, authorization records and Cost Explorer caches live in v1's table `cashight` and bucket `cashight-statements`, which the API role and the two worker roles can read and write (§13). Teardown removes only those grants, never v1's data. Also shared with v1 or the account: v1's Cognito user pool (this stack adds its own client `cashight-gcp-spa` and uses the smoke client; no v1 client is edited), v1's SSM parameter `/cashight/prod/pdf-password` (read-only, parser worker), the Route 53 zone `nghuy.link.` (distinct records), the account's GitHub OIDC provider, and the AWS account.
 - **Domains and origins (since 2026-12-17).** `cashight.nghuy.link`: CloudFront alias (A and AAAA) to the web app distribution, with the `us-east-1` ACM certificate `aws_acm_certificate.frontend_main`. `api.cashight.nghuy.link`: A record (TTL 60) to the live cluster's static IP, Google-managed certificate `cashight-gke-api`. The ACM validation CNAME for `cashight.nghuy.link` is the same record v1's old certificate used; `terraform/gke` manages it and v1 only forgot it. The hostnames are `local.app_hostname` / `local.api_hostname` in `terraform/gke/main.tf`. The origin `https://cashight.nghuy.link` is configured in four places, plus the release build (`NEXT_PUBLIC_APP_ORIGIN`, `NEXT_PUBLIC_API_BASE_URL`); `scripts/gke/check-manifests.sh` fails unless the overlay, the route and the build agree: the API's `ALLOWED_ORIGIN` (overlay ConfigMap), the CORS rules of the uploads and cost-exports buckets (data root), and the callback and sign-out URLs of `cashight-gcp-spa`. The API accepts tokens only from `cashight-gcp-spa` and the smoke client (`COGNITO_CLIENT_IDS`); a v1 token is answered 401.
 - **API-down alert (added 2026-12-07).** `cashight-gcp-api-health` runs every 60 s from six regions. The alert policy `cashight-gcp-api-down` emails `alert_email` (set in the gitignored `terraform.tfvars`) when more than one region fails for a minute, so one region's blip does not page, and closes itself 30 minutes after recovery. Its email names the runbook sections to start from. It exists only with `dns_live` and a non-empty `alert_email`, and costs nothing: alerting is not billed before September 2027, and policies on uptime metrics are exempt from the announced charges (Google Cloud Observability pricing, checked 2026-12-07).
+- **Argo CD's name (code since 2026-12-30; live only after its [rollout](./superpowers/plans/2026-12-30-argocd-domain.md#rollout-each-apply-needs-its-own-yes)).** `argocd.cashight.nghuy.link` has a Gateway, address and certificate of its own, so nothing about it can touch the API's. Google's Identity-Aware Proxy (IAP) stands in front: a visitor signs in with Google, and only the one account in `argocd_user_email` gets through to Argo CD's own login. Design: [`2026-12-30-argocd-domain-design.md`](./superpowers/specs/2026-12-30-argocd-domain-design.md).
+
+  | Setting | Where | Effect |
+  |---|---|---|
+  | `argocd_user_email` | `terraform/gke/terraform.tfvars`, never committed | Who gets in; empty means nobody |
+  | `argocd_iap_client_id` | `terraform/gke/argocd_access.tf` | The sign-in client. Not secret |
+  | `argocd_public` | `terraform/cluster/clusters/<name>.tfvars` | Opens the entry point on that cluster |
+  | `argocd_dns_live` | `terraform/gke/terraform.tfvars` | Makes the DNS record, which follows `live_cluster` |
+
+  - **Is it closed to strangers?** `bash scripts/gke/check-argocd-access.sh` tries to get in without a sign-in and fails if anything but Google answers. Every release runs it, in a job of its own that rolls nothing back.
+  - **Close it.** Set `argocd_public = false` and run `bash scripts/gke/apply-cluster.sh <name> --allow-destroy 'helm_release.argocd_access[0]'`. The sign-in policy and its Secret stay on purpose, so the sign-in works until the load balancer is gone. In an emergency, `kubectl -n argocd delete gateway argocd` starts closing it without waiting for Terraform (Google needs some minutes); then do the same in Terraform. Reach Argo CD [through the tunnel](./runbooks/gke-local-access.md#open-argo-cd) meanwhile.
+  - **New client secret.** Copy it in the Cloud console and store it with the command below, which does not show it. Then add 1 to `argocd_iap_secret_revision` in `terraform/cluster/argocd_access.tf` and apply that folder. Never paste it into a file, a chat or a pull request.
+
+    ```bash
+    pbpaste | tr -d '\n' | gcloud secrets versions add cashight-argocd-iap-client --project cashight --data-file=-
+    ```
 - **TLS.** The API accepts TLS 1.2 and newer only: `google_compute_ssl_policy.api` (`RESTRICTED` profile), put on the Gateway by `gcpgatewaypolicy.yaml`. The web app has the same minimum through CloudFront's `TLSv1.2_2021`.
 - **Content-Security-Policy.** CloudFront sends v1's policy with this stack's hosts (`local.csp` in `terraform/gke/frontend.tf`). The page may connect only to the API, Cognito and this stack's uploads and cost-exports buckets, so **a new host the browser calls must be added there first**. Inline scripts stay allowed because the static export's change every build. One `eval` violation per signed-in page is expected in the browser's Issues panel: Zod probes for `eval` and falls back when it is blocked.
 
@@ -197,6 +215,8 @@ Singapore, USD per month. Basis: 730 h, two `cashight-api` pods (one until 2026-
 **Run-rate review (2026-12-15).** Billing Reports for project `cashight`, Dec 12–14 (the first full days after the Prometheus trim), grouped by SKU, with promotional credits (the welcome credit) switched off so the figures are what is paid once that credit is gone. Billing data lagged by a few hours (about 70 of 72 hours present), so each line is projected per hour x 730 h. The Google run rate is **≈ $40.77/month**, under the $45 stop line: **two API replicas stay**. Both formerly unverified IP lines are 0 (neither SKU appears on the bill). The uptime check is not billed (25,918 checks, ₫0). Gross of every credit the stack would cost about $132/month; the free-tier credits on the cluster fee, the Private Service Connect endpoint and Network Intelligence Center make up the difference, so a second cluster on the billing account would add the $73 cluster fee back. AWS (Cost Explorer, tag `Environment` = `v2-gke`, `v2-gke-data` or `v2-workers`, same days) is about $0.0001 for the three days.
 
 **Argo CD (decided 2026-12-30).** It adds an estimated $17.00 a month, so the Google subtotal is expected to be about $58. The review line moves from $45 to $60: above it, reduce Argo CD's pod sizes or turn parts off. Design: [`2026-12-30-gitops-argocd-design.md`](./superpowers/specs/2026-12-30-gitops-argocd-design.md).
+
+**Argo CD's name (decided 2026-12-30).** Expected to add $0: IAP is free for this use, and the first 5 forwarding rules share one price (2 now, 3 with it). Two clusters side by side have 6, so one more at $0.01 an hour. Its address costs about $7 a month while no Gateway uses it, so do not leave `argocd_public` off for long. To confirm on the first bill.
 
 ## 11. Google budget
 

@@ -1,6 +1,6 @@
 # Argo CD at argocd.cashight.nghuy.link, behind Google sign-in
 
-**Status:** approved by the owner, 2026-12-30. Plan: [`2026-12-30-argocd-domain.md`](../plans/2026-12-30-argocd-domain.md), which also settles two details differently (its "Decisions").
+**Status:** approved by the owner, 2026-12-30. Plan: [`2026-12-30-argocd-domain.md`](../plans/2026-12-30-argocd-domain.md), whose "Decisions" are worked in below.
 **Changes:** [`2026-12-30-gitops-argocd-design.md`](./2026-12-30-gitops-argocd-design.md), "Access": Argo CD gets a public address, on the condition below.
 
 ## Goal
@@ -43,7 +43,7 @@ browser ─► argocd.cashight.nghuy.link ─► Google load balancer ─► IAP
 
 The Gateway, route and policies come from a small Helm chart in `terraform/cluster/charts/argocd-access`, installed by Terraform. Plain Terraform Kubernetes objects of these kinds cannot be planned before the cluster exists, which would break building a new one.
 
-`argocd_domain` in the cluster's `.tfvars` turns it on; empty, the default, creates none of this.
+`argocd_public` in the cluster's `.tfvars` opens it; `false` is the default. The address and certificate are always there, because the apply script never destroys Google objects. Closing it leaves the sign-in policy and its Secret, so Argo CD is never open while Google takes the load balancer down.
 
 ## Private values
 
@@ -99,7 +99,7 @@ Each stops for the owner's yes.
 |---|---|---|
 | 1. Code, by pull request | Tests and a fresh review pass; merging changes nothing live | Do not apply |
 | 2. Owner's console steps; apply `terraform/gke` | Name approval, role and secret exist | Remove them |
-| 3. Apply `terraform/cluster` | From outside: no sign-in leads to Google; the API is untouched | `argocd_domain = ""` |
+| 3. Apply `terraform/cluster` | From outside: no sign-in leads to Google; the API is untouched | `argocd_public = false` |
 | 4. DNS record | The owner signs in and sees Argo CD; another Google account is refused | Remove the record |
 
 **Order with the GitOps plan:** independent of it. The view-only application (stage 2 there) can be applied before, during or after this.

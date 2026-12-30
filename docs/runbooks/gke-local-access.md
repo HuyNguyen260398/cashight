@@ -128,6 +128,29 @@ The image has no shell, so `exec ... -- sh` fails. Run Node by its full path:
 kubectl -n cashight exec deploy/cashight-api -- /nodejs/bin/node -e 'console.log(process.version)'
 ```
 
+## Open Argo CD
+
+**By name:** <https://argocd.cashight.nghuy.link>, once it is live
+([`gke.md` §9](../gke.md#9-security-notes-and-domains)). Sign in with Google,
+then with Argo CD's own `admin` login.
+
+**Through the tunnel:** works without the name, its DNS record or Google's
+sign-in page, and is the only way for the `argocd` command line:
+
+```bash
+kubectl -n argocd port-forward svc/argocd-server 8443:443
+```
+
+Then open <https://localhost:8443>. The browser warns about the certificate,
+because Argo CD made it itself; that is expected here, and only here.
+
+| At the name you see | Meaning |
+|---|---|
+| "You don't have access" | Wrong Google account, or `argocd_user_email` is empty. A new role can take some minutes |
+| `redirect_uri_mismatch` | The sign-in client lacks the return address `https://iap.googleapis.com/v1/oauth/clientIds/<client ID>:handleRedirect` |
+| A 502 | Argo CD's pod is not healthy: `kubectl -n argocd get pods` |
+| Argo CD's login, with no Google sign-in before it | You may be signed in to Google already. Run `bash scripts/gke/check-argocd-access.sh`; if it fails, close the entry point (`gke.md` §9) |
+
 ## Stay safe
 
 - **Check the context first:** `kubectl config current-context`. In scripts,

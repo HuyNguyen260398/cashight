@@ -83,7 +83,7 @@ Flux was compared first. It is lighter (about $8 to $10 a month), but it is not 
 | **Total** | | | **17.00** |
 
 - These sizes are estimates. Memory limits are twice the requests, and stage 2 measures real use. Dex and the ApplicationSet controller are off.
-- **Access.** No public address: `kubectl port-forward`. (A name behind Google sign-in is proposed in [`2026-12-30-argocd-domain-design.md`](./2026-12-30-argocd-domain-design.md).) The generated admin password is replaced, kept in the owner's password manager, and its initial Secret deleted.
+- **Access.** No public address: `kubectl port-forward`. (Changed the same day: a name behind Google sign-in, approved in [`2026-12-30-argocd-domain-design.md`](./2026-12-30-argocd-domain-design.md).) The generated admin password is replaced, kept in the owner's password manager, and its initial Secret deleted.
 - **Rights.** Argo CD may read the whole cluster but write only in `cashight` and `argocd`; the chart's default is full cluster admin. The project `cashight` allows only this repository, only the `cashight` namespace and only the kinds in `deploy/gke/base`. Network policies are on.
 - **Terraform keeps** the namespace, its LimitRange and all RBAC. Argo CD owns only what is in `manifests.yaml`.
 
