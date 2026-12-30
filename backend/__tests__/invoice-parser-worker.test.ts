@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AwsInvoice } from '@cashight/domain/aws-invoices';
 import {
   InvoiceTotalMismatchError,
+  KNOWN_AWS_INVOICE_PARSER_ID,
+  KNOWN_AWS_INVOICE_PARSER_VERSION,
   UnsupportedAwsInvoiceError,
 } from '@cashight/domain/parsers/aws-invoice';
 
@@ -41,8 +43,9 @@ const invoice: AwsInvoice = {
     },
   ],
   source: {
-    parserId: 'aws-inc-consolidated-usd',
-    parserVersion: 1,
+    // The live parser's own values, so a version bump cannot break retries unseen.
+    parserId: KNOWN_AWS_INVOICE_PARSER_ID,
+    parserVersion: KNOWN_AWS_INVOICE_PARSER_VERSION,
     sha256: SHA256,
     uploadedAt: '2026-08-03T12:00:00.000Z',
   },
@@ -233,6 +236,40 @@ describe('invoice parser job', () => {
     expect(deps.transitionToTerminal).toHaveBeenCalledWith(JOB_ID, 'SUCCEEDED', {
       yearMonth: '2026-07',
     });
+  });
+
+  it('finishes a retry whose invoice and metadata were already saved', async () => {
+    deps = makeDeps({
+      claimJob: vi.fn().mockResolvedValue('resume'),
+      getMetadata: vi.fn().mockResolvedValue({ yearMonth: '2026-07', ...invoice.source }),
+      getDestinationInvoice: vi.fn().mockResolvedValue(invoice),
+    });
+
+    await createInvoiceProcessJob(deps)(KEY, CLAIM_ID);
+
+    expect(deps.transitionToTerminal).toHaveBeenCalledExactlyOnceWith(JOB_ID, 'SUCCEEDED', {
+      yearMonth: '2026-07',
+    });
+    expect(deps.writeInvoice).not.toHaveBeenCalled();
+    expect(deps.deletePdf).toHaveBeenCalledWith(KEY);
+  });
+
+  it('still asks before replacing when the same PDF is uploaded again', async () => {
+    deps = makeDeps({
+      getMetadata: vi.fn().mockResolvedValue({
+        yearMonth: '2026-07',
+        ...invoice.source,
+        uploadedAt: '2026-08-02T12:00:00.000Z',
+      }),
+    });
+
+    await createInvoiceProcessJob(deps)(KEY, CLAIM_ID);
+
+    expect(deps.transitionToTerminal).toHaveBeenCalledExactlyOnceWith(JOB_ID, 'CONFLICT', {
+      errorCode: 'INVOICE_CONFLICT',
+      conflict: { year: 2026, month: 7 },
+    });
+    expect(deps.writeInvoice).not.toHaveBeenCalled();
   });
 });
 
