@@ -18,7 +18,8 @@ import { statementDashboardHref } from '@/frontend/lib/dashboard-routes';
 import { bankShortName, type BankCode } from '@/lib/banks';
 import { PAGINATION_LABELS } from './table-labels';
 import { descendingFirst } from './table-sorting';
-import { CardList } from './mobile/card-list';
+import { formatInvoiceMonth } from './aws-invoices/invoice-format';
+import { HistoryList } from './mobile/history-list';
 import { SortSelect } from './mobile/sort-select';
 import { useIsPhone } from '@/frontend/lib/device';
 
@@ -70,7 +71,7 @@ export function StatementsTable({
     }
   }
 
-  function dashboardLink(row: StatementRow, text: string) {
+  function dashboardLink(row: StatementRow) {
     const href = statementDashboardHref(row);
     return (
       <Link
@@ -81,7 +82,7 @@ export function StatementsTable({
           router.push(href);
         }}
       >
-        {text}
+        {period(row)}
       </Link>
     );
   }
@@ -98,7 +99,7 @@ export function StatementsTable({
     {
       id: 'period',
       header: 'Period',
-      cell: (row) => dashboardLink(row, period(row)),
+      cell: (row) => dashboardLink(row),
       sortingComparator: (a, b) => a.year - b.year || a.month - b.month,
     },
     {
@@ -121,34 +122,38 @@ export function StatementsTable({
   });
 
   const isPhone = useIsPhone();
+  // Two cards from one bank can share a month; only then does the row need the card.
+  const phoneTitle = (row: StatementRow) => {
+    const shared = rows.some((other) => other.key !== row.key && period(other) === period(row));
+    return `${formatInvoiceMonth(period(row))}${shared ? ` ****${row.cardLast4}` : ''}`;
+  };
   const isDeleting = pending !== null && deletingKey === pending.key;
   const pagination = <Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />;
 
   return (
     <>
       {isPhone ? (
-        <CardList
+        <HistoryList
           items={items}
-          cardFor={(row) => ({
+          rowFor={(row) => ({
             key: row.key,
-            title: dashboardLink(row, `${period(row)} · ${bankShortName(row.bank)}`),
-            amount: <Box fontWeight="bold">{formatVND(row.totalSpend)}</Box>,
-            detail: `****${row.cardLast4}${row.uploadedAt ? ` · Uploaded ${formatDate(row.uploadedAt)}` : ''}`,
-            actions: deleteButton(row),
+            title: phoneTitle(row),
+            amount: formatVND(row.totalSpend),
+            onView: () => router.push(statementDashboardHref(row)),
+            onDelete: () => setPending(row),
+            deleting: deletingKey === row.key,
           })}
           empty={<Box textAlign="center" color="inherit">No statements</Box>}
           header={
-            <SpaceBetween size="xs">
-              <SortSelect
-                columns={columns}
-                kinds={SORT_KINDS}
-                sortingColumn={collectionProps.sortingColumn}
-                sortingDescending={collectionProps.sortingDescending}
-                setSorting={actions.setSorting}
-              />
-              {pagination}
-            </SpaceBetween>
+            <SortSelect
+              columns={columns}
+              kinds={SORT_KINDS}
+              sortingColumn={collectionProps.sortingColumn}
+              sortingDescending={collectionProps.sortingDescending}
+              setSorting={actions.setSorting}
+            />
           }
+          footer={paginationProps.pagesCount > 1 ? <div className="history-pagination">{pagination}</div> : null}
         />
       ) : (
         <Table

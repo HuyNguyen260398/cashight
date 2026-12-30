@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BankStatementHistory } from '../components/bank-statement-history';
 import type { StatementListItem } from '@/frontend/api/contracts';
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push }) }));
 afterEach(cleanup);
 // Desktop by default; the phone describe below overrides.
 beforeEach(() => stubPhone(false));
@@ -70,20 +71,34 @@ describe('on a phone', () => {
   beforeEach(() => stubPhone(true));
   afterEach(() => stubPhone(false));
 
-  it('renders statement cards, no table: month and bank, total spend, card last 4', () => {
+  it('shows only the month and total, and View opens that month', async () => {
     render(<BankStatementHistory items={items} bank="VIB" loading={false} error={null} {...actions} />);
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    const card = screen.getByRole('link', { name: '2026-06 · VIB' }).closest('li')!;
-    expect(card).toHaveTextContent('1 ₫');
-    expect(card).toHaveTextContent('****2222');
+    const row = screen.getByText('June 2026').closest('li')!;
+    expect(row).toHaveTextContent(/^June 20261\s₫$/);
+    await userEvent.click(within(row).getByRole('button', { name: 'View June 2026' }));
+    const url = new URL(push.mock.lastCall![0], 'https://example.test');
+    expect(url.searchParams.get('bank')).toBe('VIB');
+    expect(url.searchParams.get('month')).toBe('6');
   });
 
-  it('pages 12 cards at a time and deletes from a card through the same confirmation', async () => {
+  it('adds the card digits only when two statements share a month', () => {
+    const may = { ...items[0], statementId: '2026-05-1000', statementDate: '2026-05-01' };
+    render(<BankStatementHistory items={[items[0], items[1], may]} bank="TPBank" loading={false} error={null} {...actions} />);
+    expect(screen.getByRole('button', { name: 'Delete July 2026 ****1000' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Delete July 2026 ****1001' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Delete May 2026' })).toBeVisible();
+  });
+
+  it('pages 12 rows at a time and deletes through the same confirmation', async () => {
     const onDelete = vi.fn().mockResolvedValue(undefined);
     render(<BankStatementHistory items={items} bank="TPBank" loading={false} error={null} onRetry={vi.fn()} onDelete={onDelete} />);
-    expect(screen.getAllByRole('button', { name: 'Delete' })).toHaveLength(12);
-    await userEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    const deleteButtons = screen.getAllByRole('button', { name: /^Delete July 2026/ });
+    expect(deleteButtons).toHaveLength(12);
+    await userEvent.click(deleteButtons[0]);
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
     expect(onDelete).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(screen.getAllByRole('button', { name: /^Delete July 2026/ })).toHaveLength(1);
   });
 });

@@ -6,7 +6,7 @@ import { notify } from '@/app/components/console/notifications';
 
 import type { AwsInvoiceListItem } from '@/frontend/api/contracts';
 import { useCollection } from '@cloudscape-design/collection-hooks';
-import { CardList } from '@/app/components/mobile/card-list';
+import { HistoryList } from '@/app/components/mobile/history-list';
 import { useIsPhone } from '@/frontend/lib/device';
 import Badge from '@cloudscape-design/components/badge';
 import Box from '@cloudscape-design/components/box';
@@ -109,19 +109,16 @@ export function InvoiceHistory({
   return (
     <>
       {isPhone ? (
-        <CardList
+        <HistoryList
           items={sorted}
-          cardFor={(item) => ({
+          rowFor={(item) => ({
             key: item.yearMonth,
-            title: (
-              <SpaceBetween direction="horizontal" size="xs">
-                <span>{formatInvoiceMonth(item.yearMonth)}</span>
-                {viewingBadge(item)}
-              </SpaceBetween>
-            ),
-            amount: <Box fontWeight="bold">{formatInvoiceMoney(item.amountDue, item.currency)}</Box>,
-            detail: `Tax ${formatInvoiceMoney(item.tax, item.currency)} · ${item.serviceCount} services · Uploaded ${formatInvoiceDate(item.uploadedAt)}`,
-            actions: rowActions(item),
+            title: formatInvoiceMonth(item.yearMonth),
+            badge: viewingBadge(item),
+            amount: formatInvoiceMoney(item.amountDue, item.currency),
+            onView: () => onSelect(item.yearMonth),
+            onDelete: () => setOpenMonth(item),
+            deleting: deletingMonth === item.yearMonth,
           })}
           empty={empty}
           header={header}

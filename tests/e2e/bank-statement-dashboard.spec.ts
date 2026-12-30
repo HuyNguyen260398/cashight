@@ -74,6 +74,8 @@ test('bank pages keep history isolated, retain links, and support mobile/light/d
   const { errors } = await fixture(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const bank of ['TPBank', 'VIB']) {
+    // Card digits and month links are on the desktop table only.
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/?bank=${bank}`);
     await expect(page).toHaveURL(new RegExp(`bank=${bank}.*period=month`));
     const history = page.locator('#statement-history');
