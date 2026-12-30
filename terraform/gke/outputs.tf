@@ -108,3 +108,23 @@ output "grafana_reader_email" {
   description = "Google service account Grafana Cloud reads metrics as (docs/gke.md section 16)."
   value       = google_service_account.grafana_reader.email
 }
+
+output "argocd_hostname" {
+  description = "Argo CD's public name, behind Google sign-in."
+  value       = local.argocd_hostname
+}
+
+output "argocd_dns_authorization_id" {
+  description = "Certificate approval that every cluster's Argo CD certificate uses (terraform/cluster)."
+  value       = google_certificate_manager_dns_authorization.argocd.id
+}
+
+output "argocd_iap_client_id" {
+  description = "Sign-in client of Argo CD's entry point; empty until the owner has made it."
+  value       = local.argocd_iap_client_id
+}
+
+output "argocd_iap_secret_id" {
+  description = "Secret Manager secret that holds the sign-in client's secret."
+  value       = google_secret_manager_secret.argocd_iap_client.secret_id
+}

@@ -13,3 +13,8 @@ alert_email = ""
 enable_budget = false
 # Billing account ID, required only when enable_budget = true (set it locally, never commit it).
 billing_account = ""
+# The one Google account that may open Argo CD at argocd.cashight.nghuy.link;
+# empty means nobody. Set it locally, never commit it. docs/gke.md §9.
+argocd_user_email = ""
+# Keep false until scripts/gke/check-argocd-access.sh passes on the address.
+argocd_dns_live = false

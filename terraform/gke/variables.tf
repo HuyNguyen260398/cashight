@@ -71,3 +71,21 @@ variable "alert_email" {
   }
 }
 
+
+variable "argocd_user_email" {
+  description = "The one Google account that may open Argo CD by name (argocd_access.tf). Set locally in terraform.tfvars, never committed. Empty means nobody."
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.argocd_user_email == "" || can(regex("^[^@[:space:],:]+@[^@[:space:],:]+\\.[^@[:space:],:]+$", var.argocd_user_email))
+    error_message = "argocd_user_email must be one email address, or empty for nobody."
+  }
+}
+
+variable "argocd_dns_live" {
+  description = "Whether argocd.cashight.nghuy.link points at the live cluster's Argo CD. Only after scripts/gke/check-argocd-access.sh has passed on its address."
+  type        = bool
+  default     = false
+}
