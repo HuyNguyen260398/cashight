@@ -84,6 +84,12 @@ describe('check-argocd.sh', { timeout: 30_000 }, () => {
     ['an init container without a size', [deployment([{ name: 'server', resources: sized }], [{ name: 'copy' }])], 'copy'],
     ['a role that writes to the whole cluster', [{ ...reader, rules: [{ apiGroups: ['*'], resources: ['*'], verbs: ['*'] }] }], 'reader'],
     ['a binding to a role from elsewhere', [binding('cluster-admin')], 'cluster-admin'],
+    // Autopilot can refuse such a pod below 0.5 CPU.
+    [
+      'a pod that avoids its own kind',
+      [{ kind: 'Job', metadata: { name: 'init' }, spec: { template: { spec: { affinity: { podAntiAffinity: {} }, containers: [{ name: 'c', resources: sized }] } } } }],
+      'init',
+    ],
     ['a public service', [{ kind: 'Service', metadata: { name: 'ui' }, spec: { type: 'LoadBalancer' } }], 'ui'],
     ['an Ingress', [{ kind: 'Ingress', metadata: { name: 'ui' }, spec: {} }], 'ui'],
   ])('fails on %s', (_case, bad, name) => {
@@ -164,6 +170,25 @@ cat "${dir}/answer-$n" 2>/dev/null || { echo "connection refused" >&2; exit 1; }
   it('does not blame the commit for an older failure', () => {
     answers(app({ sync: 'OutOfSync', phase: 'Failed', operationOn: OLD, message: 'old news' }), app({ phase: 'Succeeded' }));
     const result = wait();
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  // A revert to what is already running starts no new operation.
+  it.each(['Failed', 'Error'])('passes on a reverted commit whose predecessor ended as %s', (phase) => {
+    answers(app({ phase, operationOn: OLD, message: 'old news' }));
+    const result = wait('0');
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  it('keeps waiting while an operation on another commit still runs', () => {
+    answers(app({ phase: 'Running', operationOn: OLD }));
+    expect(wait('0').status).toBe(1);
+  });
+
+  it('reads the answer when kubectl also prints a warning', () => {
+    writeFileSync(path.join(dir, 'answer'), app({ phase: 'Succeeded' }));
+    stub('kubectl', `echo "W1230 a warning" >&2; cat "${path.join(dir, 'answer')}"`);
+    const result = wait('0');
     expect(result.status, result.stderr).toBe(0);
   });
 

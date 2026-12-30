@@ -38,6 +38,8 @@ while [ "$#" -gt 0 ]; do
       # roles are never destroyed here.
       [[ "$2" =~ ^(helm_release|kubernetes_[a-z0-9_]+)\.[^[:space:]]+$ ]] ||
         die "--allow-destroy takes a helm_release or kubernetes_* address, not '$2'"
+      # The API goes with it.
+      [ "$2" != kubernetes_namespace_v1.cashight ] || die "--allow-destroy never takes the API's namespace"
       allowed+="$2"$'\n'
       shift
       ;;
@@ -65,11 +67,10 @@ log "Planning $name"
 terraform -chdir="$ROOT" plan -input=false -var-file="clusters/$name.tfvars" -out="$work/cluster.tfplan"
 terraform -chdir="$ROOT" show -json "$work/cluster.tfplan" >"$work/plan.json"
 
-destroyed=$(jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | .address' "$work/plan.json")
-if [ -n "$allowed" ]; then
-  # Whole lines, fixed text: an address holds dots and brackets.
-  destroyed=$(grep -vxF -f <(printf '%s' "$allowed") <<<"$destroyed" || true)
-fi
+# In jq alone, so that an error stops the script and is not read as "nothing".
+destroyed=$(jq -r --arg allowed "$allowed" '($allowed | split("\n")) as $allow
+  | .resource_changes[]? | select(.change.actions | index("delete")) | .address
+  | select(. as $address | $allow | index($address) | not)' "$work/plan.json")
 [ -z "$destroyed" ] || die "the plan destroys or replaces:
 $destroyed"
 

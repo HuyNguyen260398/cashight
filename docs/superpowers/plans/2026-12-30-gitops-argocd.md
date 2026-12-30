@@ -98,7 +98,7 @@
 **Interfaces:** Produces `wait-argocd.sh <commit-sha> [timeout-seconds=600]`, using the current `KUBECONFIG` and `POLL_SECONDS` (default 5). It reads `kubectl get application cashight -n argocd -o json`.
 
 - [ ] **Step 1: Write the failing tests**
-  - passes when `.status.sync.revision` is the commit, sync is `Synced`, health is `Healthy`, and the last operation is `Succeeded` or absent;
+  - passes when `.status.sync.revision` is the commit, sync is `Synced`, health is `Healthy`, and the last operation is `Succeeded`, absent, or a failure of **another** commit (a revert to what already runs starts no operation);
   - keeps polling while it is `Synced` and `Healthy` on the **previous** commit, then passes when it moves;
   - keeps polling through `OutOfSync` and `Progressing`, and through a failed `kubectl` call;
   - fails at once, printing `.status.operationState.message`, when the operation for this commit is `Failed` or `Error`;

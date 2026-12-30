@@ -3,6 +3,7 @@
 # cluster: renders the pinned chart with the committed values and fails when
 #   - a container has no CPU or memory request (Autopilot would bill its own,
 #     much larger defaults);
+#   - a pod has anti-affinity (Autopilot can refuse it below 0.5 CPU);
 #   - a cluster-wide role can do more than read, or a cluster-wide binding uses
 #     a role that is not in the chart;
 #   - something would be reachable from outside the cluster.
@@ -33,6 +34,8 @@ problems=$(yq -N -o=json -I=0 '.' <<<"$rendered" | jq -rs '
       | ((.initContainers // []) + (.containers // []))[]
       | select((.resources.requests.cpu and .resources.requests.memory) | not)
       | "\($o.kind) \($o.metadata.name): container \(.name) has no CPU or memory request"),
+    ($all[] | select(.spec.template.spec.affinity.podAntiAffinity?)
+      | "\(.kind) \(.metadata.name) has pod anti-affinity"),
     ($all[] | select(.kind == "ClusterRole")
       | select([.rules[]?.verbs[]] - ["get", "list", "watch"] != [])
       | "ClusterRole \(.metadata.name) can write to the whole cluster"),

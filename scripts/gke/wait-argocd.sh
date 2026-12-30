@@ -20,9 +20,12 @@ commit=$1 timeout=${2:-600}
 [[ "$timeout" =~ ^[0-9]+$ ]] || usage
 poll=${POLL_SECONDS:-5}
 
+errors=$(mktemp) # apart from the answer: a warning is not JSON
+trap 'rm -f "$errors"' EXIT
+
 deadline=$((SECONDS + timeout))
 while :; do
-  if answer=$(kubectl get applications.argoproj.io cashight -n argocd -o json --request-timeout=15s 2>&1) &&
+  if answer=$(kubectl get applications.argoproj.io cashight -n argocd -o json --request-timeout=15s 2>"$errors") &&
     fields=$(jq -r '.status
       | [.sync.revision, .sync.status, .health.status, .operationState.phase,
          (.operationState.syncResult.revision // .operationState.operation.sync.revision)]
@@ -33,13 +36,15 @@ while :; do
       echo "wait-argocd: applying $commit ended as $phase: $(jq -r '.status.operationState.message // "no message"' <<<"$answer")" >&2
       exit 1
     fi
+    # A failure left here is of another commit: a revert to what is already
+    # running starts no operation of its own.
     if [ "$revision" = "$commit" ] && [ "$sync" = Synced ] && [ "$health" = Healthy ] &&
-      [[ "$phase" =~ ^(Succeeded|none)$ ]]; then
+      [[ "$phase" =~ ^(Succeeded|none|Failed|Error)$ ]]; then
       echo "wait-argocd: $commit is applied and healthy"
       exit 0
     fi
   else
-    seen="no answer: $(head -c 300 <<<"$answer")"
+    seen="no answer: $(head -c 300 "$errors")"
   fi
   if [ "$SECONDS" -ge "$deadline" ]; then
     echo "wait-argocd: $commit was not applied and healthy within ${timeout}s; last seen: $seen" >&2

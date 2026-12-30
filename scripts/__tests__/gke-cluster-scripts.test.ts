@@ -151,8 +151,15 @@ exit 0`,
       expect(applied()).toBe(false);
     });
 
-    // The cluster, its address and its API role: never by an option.
-    it.each([[[]], [['google_container_cluster.this']], [['aws_iam_role.api']], [['module.x.aws_iam_role.api']]])(
+    it('refuses the plan when the comparison itself fails', () => {
+      stubTerraform([change('kubernetes_namespace_v1.argocd', ['delete'])]);
+      stub('grep', 'exit 2');
+      expect(run('apply-cluster.sh', ['cashight-gke', '--allow-destroy', EDIT]).status).toBe(1);
+      expect(applied()).toBe(false);
+    });
+
+    // The cluster, its address, its API role and the API's namespace: never by an option.
+    it.each([[[]], [['kubernetes_namespace_v1.cashight']], [['google_container_cluster.this']], [['aws_iam_role.api']], [['module.x.aws_iam_role.api']]])(
       'refuses the value %j, before any call',
       (value) => {
         stubTerraform();

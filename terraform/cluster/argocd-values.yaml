@@ -6,6 +6,10 @@
 # until measured (docs/superpowers/specs/2026-12-30-gitops-argocd-design.md);
 # memory may grow to twice the request.
 global:
+  # Every part runs once, so there is nothing to spread. Autopilot can refuse a
+  # pod with anti-affinity that asks for less than 0.5 CPU.
+  affinity:
+    podAntiAffinity: none
   networkPolicy:
     create: true
 
