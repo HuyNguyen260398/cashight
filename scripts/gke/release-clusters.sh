@@ -125,22 +125,35 @@ deploy() {
   done
 }
 
-# All or none, like the release: every cluster is rendered first, and a commit
-# that fails takes back the ones before it.
+# record_commit <name>: three tries, so one network error does not undo a healthy
+# release. If an earlier push did land, the next try finds nothing to change.
+record_commit() {
+  local name=$1 try
+  for try in 1 2 3; do
+    [ "$try" = 1 ] || sleep "${POLL_SECONDS:-5}"
+    if bash scripts/gke/deploy-branch.sh commit "$name" "$work/$name.yaml" "$SHA"; then return 0; fi
+  done
+  return 1
+}
+
+# All or none, like the release: every cluster is rendered and checked first, and
+# a commit that fails takes back the ones before it.
 publish() {
   : "${SHA:?SHA is not set}"
   mkdir -p "$work"
   local name before
   for name in "${clusters[@]}"; do
     kubectl kustomize "$CLUSTERS_DIR/$name" >"$work/$name.yaml"
+    bash scripts/gke/deploy-branch.sh check "$name" "$work/$name.yaml"
   done
   before=$(bash scripts/gke/deploy-branch.sh head)
   for name in "${clusters[@]}"; do
     log "Recording $name on the branch deploy"
-    if ! bash scripts/gke/deploy-branch.sh commit "$name" "$work/$name.yaml" "$SHA"; then
-      [ -z "$before" ] || bash scripts/gke/deploy-branch.sh revert "$before"
-      die "$name was not recorded"
+    record_commit "$name" && continue
+    if [ -z "$before" ] || ! bash scripts/gke/deploy-branch.sh revert "$before"; then
+      echo "release-clusters: deploy still names ${SHA:0:12} if any commit of it landed; this release is rolled back" >&2
     fi
+    die "$name was not recorded"
   done
 }
 

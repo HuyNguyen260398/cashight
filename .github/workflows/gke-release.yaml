@@ -136,6 +136,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The job's token may write; only the step that records the release gets it.
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
@@ -231,6 +234,8 @@ jobs:
       # would keep a release that was rolled back.
       - name: Record the release on the deploy branch
         run: bash scripts/gke/release-clusters.sh publish "${RUNNER_TEMP}/clusters"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       # Keeps the ConfigMaps the retained ReplicaSets use; a failure here
       # does not fail a release that already passed its checks.

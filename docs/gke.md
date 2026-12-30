@@ -101,7 +101,7 @@ Not run in production. Two kinds, both from the workstation with the credentials
 
 **Back to another cluster.** While two clusters run, `bash scripts/gke/switch-cluster.sh <name>` moves users to either one ([runbook](./runbooks/gke-cluster-migration.md#4-switch)).
 
-**Manual undo of the API or a worker.** Do the `kubectl` part on every cluster in `deploy/gke/clusters`.
+**Manual undo of the API or a worker.** Do the `kubectl` part on every cluster in `deploy/gke/clusters`. The branch `deploy` then still names the release you undid, until the next release.
 
 ```bash
 kubectl rollout history deployment/cashight-api -n cashight

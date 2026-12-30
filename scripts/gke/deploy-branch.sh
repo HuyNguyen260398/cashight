@@ -5,22 +5,25 @@
 #
 #   deploy-branch.sh head
 #       prints the newest commit, or nothing when there is no such branch
+#   deploy-branch.sh check <cluster> <manifest-file>
+#       says whether `commit` would take the file; changes and prints nothing
 #   deploy-branch.sh commit <cluster> <manifest-file> <main-sha>
 #       records one cluster's manifests, leaving every other cluster's alone
 #   deploy-branch.sh revert <sha>
 #       undoes every commit after <sha> with one new commit
 #
-# Each prints the newest commit afterwards, and only that, on stdout. Nothing to
+# The others print the newest commit afterwards, and only that, on stdout. Nothing to
 # change means no commit. History only grows: a push that is not a fast-forward
 # is rejected and exits 1.
 #
 # The commits are made from Git objects, with an index of their own: no
 # checkout, and nothing of the current branch can end up in them.
-# DEPLOY_REMOTE (default origin) is the remote.
+# DEPLOY_REMOTE (default origin) is the remote. With GITHUB_TOKEN set, Git signs in
+# with it, so the checkout need not keep a token for every other step.
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 head | commit <cluster> <manifest-file> <main-sha> | revert <sha>" >&2
+  echo "usage: $0 head | check <cluster> <manifest-file> | commit <cluster> <manifest-file> <main-sha> | revert <sha>" >&2
   exit 1
 }
 die() {
@@ -31,22 +34,39 @@ die() {
 REF=refs/heads/deploy
 REMOTE=${DEPLOY_REMOTE:-origin}
 
+# Asked for by Git itself, so the token is in no argument, file or address.
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper
+  # shellcheck disable=SC2016 # expanded by the helper
+  export GIT_CONFIG_VALUE_0='!f() { [ "$1" != get ] || printf "username=x-access-token\npassword=%s\n" "$GITHUB_TOKEN"; }; f'
+fi
+
+# check_manifest <cluster> <file>: the branch is public and applied as it stands.
+check_manifest() {
+  local cluster=$1 manifest=$2 images
+  [[ "$cluster" =~ ^cashight-([a-z0-9]+-)?gke(-[a-z0-9]+)?$ ]] || die "'$cluster' is not a cluster name"
+  [ -s "$manifest" ] || die "$manifest is missing or empty"
+  ! grep -q 'set-by-cluster' "$manifest" || die "$cluster: a value is still set-by-cluster"
+  ! grep -qE '^kind:[[:space:]]*"?Secret"?[[:space:]]*$' "$manifest" || die "$cluster: a Secret must not go to Git"
+  images=$(grep -E '^[[:space:]]*(- )?image:' "$manifest") || die "$cluster: no image"
+  ! grep -qvE '@sha256:[0-9a-f]{64}"?[[:space:]]*$' <<<"$images" || die "$cluster: an image has no digest"
+}
+
 [ "$#" -ge 1 ] || usage
 command=$1
 shift
 case "$command" in
   head) [ "$#" -eq 0 ] || usage ;;
+  check)
+    [ "$#" -eq 2 ] || usage
+    check_manifest "$1" "$2"
+    exit 0
+    ;;
   commit)
     [ "$#" -eq 3 ] || usage
     cluster=$1 manifest=$2 main=$3
-    [[ "$cluster" =~ ^cashight-([a-z0-9]+-)?gke(-[a-z0-9]+)?$ ]] || die "'$cluster' is not a cluster name"
     [[ "$main" =~ ^[0-9a-f]{40}$ ]] || die "'$main' is not a full commit SHA"
-    # The branch is public and is applied as it stands.
-    [ -s "$manifest" ] || die "$manifest is missing or empty"
-    ! grep -q 'set-by-cluster' "$manifest" || die "$cluster: a value is still set-by-cluster"
-    ! grep -qE '^kind:[[:space:]]*"?Secret"?[[:space:]]*$' "$manifest" || die "$cluster: a Secret must not go to Git"
-    images=$(grep -E '^[[:space:]]*(- )?image:' "$manifest") || die "$cluster: no image"
-    ! grep -qvE '@sha256:[0-9a-f]{64}"?[[:space:]]*$' <<<"$images" || die "$cluster: an image has no digest"
+    check_manifest "$cluster" "$manifest"
     ;;
   revert)
     [ "$#" -eq 1 ] || usage

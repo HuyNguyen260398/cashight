@@ -258,6 +258,10 @@ describe('gke-release workflow', () => {
     const publish = steps[stepIndex(steps, 'release-clusters.sh publish')];
     expect(publish['continue-on-error']).toBeUndefined();
     expect(publish.if).toBeUndefined();
+    // The write token reaches that step alone: installs, builds and downloads run in this job too.
+    expect(steps.find((s: { uses?: string }) => s.uses?.startsWith('actions/checkout@'))?.with).toEqual({ 'persist-credentials': false });
+    const holders = steps.filter((s: object) => /github\.token|GITHUB_TOKEN/.test(JSON.stringify(s)));
+    expect(holders).toEqual([publish]);
     const release = readFileSync(path.join(root, 'scripts/gke/release-clusters.sh'), 'utf8');
     expect(release).toContain('scripts/gke/deploy-branch.sh');
     expect(release).not.toContain('git push');

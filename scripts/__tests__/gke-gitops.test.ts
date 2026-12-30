@@ -1,5 +1,7 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -364,6 +366,25 @@ describe('the deploy branch', { timeout: 30_000 }, () => {
     expect(result.status).not.toBe(0);
   });
 
+  it('signs in with GITHUB_TOKEN, which nothing else needs to hold', async () => {
+    const seen: (string | undefined)[] = [];
+    const server = createServer((request, response) => {
+      seen.push(request.headers.authorization);
+      response.writeHead(request.headers.authorization ? 403 : 401, { 'WWW-Authenticate': 'Basic realm="git"' }).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/r.git`;
+    const child = spawn('bash', ['scripts/gke/deploy-branch.sh', 'head'], {
+      cwd: repo,
+      stdio: 'ignore',
+      env: { ...process.env, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', DEPLOY_REMOTE: address, GITHUB_TOKEN: 'made-up' },
+    });
+    const status = await new Promise((resolve) => child.on('close', resolve));
+    server.close();
+    expect(status).not.toBe(0);
+    expect(seen).toContain(`Basic ${Buffer.from('x-access-token:made-up').toString('base64')}`);
+  });
+
   it.each([
     ['is empty', ''],
     ['still has a value of the base', manifest('set-by-cluster')],
@@ -385,7 +406,14 @@ describe('the deploy branch', { timeout: 30_000 }, () => {
   );
 
   describe('release-clusters.sh publish', () => {
-    const publish = (env: Record<string, string> = {}) => script('release-clusters.sh', ['publish', path.join(dir, 'work')], { SHA, ...env });
+    const publish = (env: Record<string, string> = {}) => script('release-clusters.sh', ['publish', path.join(dir, 'work')], { SHA, POLL_SECONDS: '0', ...env });
+    // LIVE is handled last: the folders are in the order `cashight-gke-2/`, `cashight-gke/`.
+    const onPush = (body: string) => {
+      const hook = path.join(remote, 'hooks/pre-receive');
+      writeFileSync(hook, `#!/bin/sh\nread old new ref\n${body}\n`);
+      chmodSync(hook, 0o755);
+    };
+    const refuseLive = `case "$(git log -1 --format=%s "$new")" in "release(${LIVE}):"*) exit 1 ;; esac`;
     beforeEach(() => {
       for (const name of [LIVE, OTHER]) mkdirSync(path.join(repo, 'deploy/gke/clusters', name), { recursive: true });
       for (const name of [LIVE, OTHER]) writeFileSync(path.join(dir, `${name}.yaml`), manifest(name));
@@ -401,18 +429,47 @@ describe('the deploy branch', { timeout: 30_000 }, () => {
     });
 
     it('records none when one cannot be rendered', () => {
-      rmSync(path.join(dir, `${OTHER}.yaml`));
+      rmSync(path.join(dir, `${LIVE}.yaml`));
       expect(publish().status).not.toBe(0);
       expect(head()).toBe('');
     });
 
-    it('takes back the first when the second is refused', () => {
-      publish();
-      const [live, other] = [content(LIVE), content(OTHER)];
-      writeFileSync(path.join(dir, `${LIVE}.yaml`), manifest('new'));
-      writeFileSync(path.join(dir, `${OTHER}.yaml`), manifest('new', 'busybox'));
+    it('records none when one is refused', () => {
+      writeFileSync(path.join(dir, `${LIVE}.yaml`), manifest('new', 'busybox'));
       expect(publish().status).not.toBe(0);
-      expect([content(LIVE), content(OTHER)]).toEqual([live, other]);
+      expect(head()).toBe('');
+    });
+
+    it('takes back the first when the second cannot be pushed', () => {
+      publish();
+      const before = count();
+      for (const name of [LIVE, OTHER]) writeFileSync(path.join(dir, `${name}.yaml`), manifest(`new-${name}`));
+      onPush(refuseLive);
+      const result = publish();
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(`${LIVE} was not recorded`);
+      expect([content(LIVE), content(OTHER)]).toEqual([manifest(LIVE), manifest(OTHER)]);
+      expect(count()).toBe(before + 2); // the first cluster's commit, and its undoing
+    });
+
+    it.each([
+      ['there is nothing to go back to', false, refuseLive],
+      ['going back fails too', true, `${refuseLive}\ncase "$(git log -1 --format=%s "$new")" in revert*) exit 1 ;; esac`],
+    ])('says that the branch names a release that is not running when %s', (_case, earlier, hook) => {
+      if (earlier) publish();
+      for (const name of [LIVE, OTHER]) writeFileSync(path.join(dir, `${name}.yaml`), manifest(`new-${name}`));
+      onPush(hook);
+      const result = publish();
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('deploy still names');
+    });
+
+    it('tries again before it fails a healthy release', () => {
+      onPush(`[ -f "${dir}/failed-once" ] || { : > "${dir}/failed-once"; exit 1; }`);
+      const result = publish();
+      expect(result.status, result.stderr).toBe(0);
+      expect(files()).toHaveLength(2);
+      expect(count()).toBe(2);
     });
 
     it('needs the commit it records', () => {
