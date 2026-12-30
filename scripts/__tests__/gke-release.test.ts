@@ -252,6 +252,23 @@ describe('gke-release workflow', () => {
     });
   });
 
+  // A workflow of its own: switch-cluster.sh and go-live.sh want a green
+  // release, and Argo CD's name must not be able to block them.
+  it('is followed by the outside check of the sign-in, in a workflow without rights', () => {
+    const out = spawnSync('yq', ['-o=json', '.', path.join(path.dirname(workflowFile), 'argocd-access.yaml')], { encoding: 'utf8' });
+    expect(out.status, out.stderr).toBe(0);
+    const access = JSON.parse(out.stdout);
+    expect(access.on).toEqual({ workflow_run: { workflows: ['GKE Release'], types: ['completed'], branches: ['main'] }, workflow_dispatch: null });
+    expect(text()).toMatch(/^name: GKE Release$/m);
+    expect(text()).not.toContain('check-argocd-access');
+    expect(access.permissions).toEqual({ contents: 'read' });
+    const [job] = Object.values(access.jobs) as Job[];
+    expect(job.permissions).toBeUndefined();
+    const check = job.steps[stepIndex(job.steps, 'check-argocd-access.sh')];
+    expect(check['continue-on-error']).toBeUndefined();
+    expect(JSON.stringify(access)).not.toMatch(/secrets\.|auth@|configure-aws/);
+  });
+
   it('pushes to git only through deploy-branch.sh, and a failure there fails the release', () => {
     expect(text()).not.toContain('git push');
     const steps = workflow().jobs.deploy.steps;

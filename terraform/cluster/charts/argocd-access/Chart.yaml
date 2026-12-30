@@ -1,0 +1,5 @@
+apiVersion: v2
+name: argocd-access
+description: Argo CD's entry point, behind Google sign-in (IAP). Installed by argocd_access.tf.
+type: application
+version: 1.0.0

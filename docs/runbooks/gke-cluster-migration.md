@@ -12,6 +12,7 @@ The steps that only the first move needs (`cashight-v2-gke` to `cashight-gke`) a
 - The cluster stores nothing. All data is on AWS, and both clusters use it at the same time.
 - The folders in `deploy/gke/clusters` are the list of clusters a release deploys to. A release passes on all of them, or is rolled back on all of them.
 - Users move when one DNS record changes: `api.cashight.nghuy.link`, with a TTL of 60 seconds.
+- If Argo CD's name is live, `argocd.cashight.nghuy.link` moves in the same step. Set `argocd_public = true` in the new cluster's `.tfvars` before the switch, and check it with `bash scripts/gke/check-argocd-access.sh <its address>` (`gcloud compute addresses describe <new>-argocd --global --project cashight --format 'value(address)'`). Without that the name leads nowhere after the switch; the tunnel still works on both clusters.
 
 | Stage | Result | Needs the owner's yes | Way back |
 |---|---|---|---|
@@ -58,7 +59,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
    bash scripts/gke/apply-cluster.sh <new> --plan-only
    ```
 
-   Expected: **19 to add, 0 to change, 0 to destroy**.
+   Expected: **only additions, 0 to change, 0 to destroy** (about 30 since Argo CD; the first move had 19).
 
 2. **With the owner's yes, build.** This plans again and applies without asking. Note the time: the 7 days start now.
 
@@ -128,7 +129,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
    bash scripts/gke/switch-cluster.sh <new> --check
    ```
 
-   It refuses unless the certificate is `ACTIVE`, `/health` is good, the latest release is green, both clusters run the same version, and the plan only moves the API's DNS record.
+   It refuses unless the certificate is `ACTIVE`, `/health` is good, the latest release is green, both clusters run the same version, and the plan only moves the API's DNS record, and Argo CD's if it is live.
 
 2. **With the owner's yes, switch.** Do not merge anything meanwhile.
 
@@ -154,7 +155,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
 bash scripts/gke/switch-cluster.sh <old> --emergency
 ```
 
-It does not contact `<new>`, and skips the release and version checks. It still checks the certificate and health of `<old>`, and that only the DNS record changes. Clients follow within the record's 60 seconds, plus their own caches. Nothing is lost: both clusters use the same data.
+It does not contact `<new>`, and skips the release and version checks. It still checks the certificate and health of `<old>`, and that only those DNS records change. Clients follow within the record's 60 seconds, plus their own caches. Nothing is lost: both clusters use the same data.
 
 If the switch stopped after "Applying the saved plan", run the same command again: it continues.
 

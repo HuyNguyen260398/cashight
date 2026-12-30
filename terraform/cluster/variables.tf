@@ -52,3 +52,9 @@ variable "argocd_mode" {
     error_message = "argocd_mode must be none, manual, auto or heal."
   }
 }
+
+variable "argocd_public" {
+  description = "Whether Argo CD answers at argocd.cashight.nghuy.link, behind Google sign-in (argocd_access.tf). False leaves the tunnel as the only way in."
+  type        = bool
+  default     = false
+}

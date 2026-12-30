@@ -53,6 +53,11 @@ override_data {
       api_dns_authorization_id = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-api"
       artifact_registry_name   = "cashight"
       ci_service_account_email = "cashight-gke-ci@cashight.iam.gserviceaccount.com"
+
+      argocd_hostname             = "argocd.cashight.nghuy.link"
+      argocd_dns_authorization_id = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-argocd"
+      argocd_iap_client_id        = "123-test.apps.googleusercontent.com"
+      argocd_iap_secret_id        = "cashight-argocd-iap-client"
     }
   }
 }
@@ -471,5 +476,125 @@ run "release_reads_argocd_status" {
       [for s in kubernetes_role_binding_v1.ci_argocd_read.subject : "${s.kind} ${s.name}"] == ["User cashight-gke-ci@cashight.iam.gserviceaccount.com"]
     )
     error_message = "only the release account"
+  }
+}
+
+# ── Argo CD's own name (docs/superpowers/specs/2026-12-30-argocd-domain-design.md) ──
+
+run "argocd_is_closed_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(helm_release.argocd_access) == 0
+    error_message = "no entry point until argocd_public says so"
+  }
+
+  # Closing removes the entry point alone: the sign-in must keep working while
+  # Google takes the load balancer down.
+  assert {
+    condition     = length(kubernetes_secret_v1.argocd_iap_client) == 1
+    error_message = "the client secret is there as soon as there is a client"
+  }
+
+  # Always there: apply-cluster.sh never destroys a Google object, so closing
+  # the entry point must not ask for it.
+  assert {
+    condition = (
+      google_compute_global_address.argocd.name == "cashight-gke-argocd" &&
+      google_certificate_manager_certificate_map.argocd.name == "cashight-gke-argocd" &&
+      google_certificate_manager_certificate_map_entry.argocd.hostname == "argocd.cashight.nghuy.link" &&
+      google_certificate_manager_certificate.argocd.managed[0].domains == tolist(["argocd.cashight.nghuy.link"]) &&
+      google_certificate_manager_certificate.argocd.managed[0].dns_authorizations == tolist(["projects/cashight/locations/global/dnsAuthorizations/cashight-gke-argocd"])
+    )
+    error_message = "an address and a certificate of its own"
+  }
+
+  assert {
+    condition = (
+      google_compute_global_address.api.name == "cashight-gke-api" &&
+      google_certificate_manager_certificate.api.managed[0].domains == tolist(["api.cashight.nghuy.link"]) &&
+      google_certificate_manager_certificate_map.api.name == "cashight-gke"
+    )
+    error_message = "the API's entry point is not touched"
+  }
+}
+
+run "argocd_opens_behind_the_sign_in" {
+  command = plan
+
+  variables {
+    argocd_public = true
+  }
+
+  assert {
+    condition = yamldecode(helm_release.argocd_access[0].values[0]) == {
+      hostname       = "argocd.cashight.nghuy.link"
+      addressName    = "cashight-gke-argocd"
+      certificateMap = "cashight-gke-argocd"
+      sslPolicy      = "cashight-gke-api"
+      iap            = { clientId = "123-test.apps.googleusercontent.com", secretName = "argocd-iap-client" }
+    }
+    error_message = "its own address and certificate, the API's TLS policy, and the sign-in client"
+  }
+
+  assert {
+    condition = (
+      helm_release.argocd_access[0].namespace == "argocd" &&
+      kubernetes_secret_v1.argocd_iap_client[0].metadata[0].namespace == "argocd" &&
+      kubernetes_secret_v1.argocd_iap_client[0].metadata[0].name == "argocd-iap-client" &&
+      kubernetes_secret_v1.argocd_iap_client[0].data_wo_revision == 1
+    )
+    error_message = "the client secret, in a write-only field"
+  }
+}
+
+run "argocd_cannot_open_without_a_sign_in_client" {
+  command = plan
+
+  variables {
+    argocd_public = true
+  }
+
+  override_data {
+    target = data.terraform_remote_state.gke
+    values = {
+      outputs = {
+        api_hostname                = "api.cashight.nghuy.link"
+        api_dns_authorization_id    = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-api"
+        artifact_registry_name      = "cashight"
+        ci_service_account_email    = "cashight-gke-ci@cashight.iam.gserviceaccount.com"
+        argocd_hostname             = "argocd.cashight.nghuy.link"
+        argocd_dns_authorization_id = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-argocd"
+        argocd_iap_client_id        = ""
+        argocd_iap_secret_id        = "cashight-argocd-iap-client"
+      }
+    }
+  }
+
+  expect_failures = [helm_release.argocd_access]
+}
+
+run "no_client_secret_before_there_is_a_client" {
+  command = plan
+
+  override_data {
+    target = data.terraform_remote_state.gke
+    values = {
+      outputs = {
+        api_hostname                = "api.cashight.nghuy.link"
+        api_dns_authorization_id    = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-api"
+        artifact_registry_name      = "cashight"
+        ci_service_account_email    = "cashight-gke-ci@cashight.iam.gserviceaccount.com"
+        argocd_hostname             = "argocd.cashight.nghuy.link"
+        argocd_dns_authorization_id = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-argocd"
+        argocd_iap_client_id        = ""
+        argocd_iap_secret_id        = "cashight-argocd-iap-client"
+      }
+    }
+  }
+
+  assert {
+    condition     = length(kubernetes_secret_v1.argocd_iap_client) == 0
+    error_message = "the owner has stored nothing yet; reading it would fail"
   }
 }

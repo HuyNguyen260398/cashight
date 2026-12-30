@@ -1,0 +1,90 @@
+# Google asks everyone to sign in before a request reaches Argo CD. Without this
+# policy the route below would be open to the internet, so check-argocd.sh fails
+# when a route leads to a Service that no such policy names. Kept when the chart
+# is removed: Helm would delete it before the Gateway, and Argo CD would be open
+# until Google has taken the load balancer down.
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: argocd-server
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  default:
+    iap:
+      enabled: true
+      clientID: {{ required "iap.clientId" .Values.iap.clientId | quote }}
+      oauth2ClientSecret:
+        name: {{ required "iap.secretName" .Values.iap.secretName | quote }}
+  targetRef:
+    group: ""
+    kind: Service
+    name: argocd-server
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: argocd-server
+  namespace: {{ .Release.Namespace }}
+spec:
+  default:
+    config:
+      type: HTTPS
+      httpsHealthCheck:
+        portSpecification: USE_SERVING_PORT
+        requestPath: /healthz
+  targetRef:
+    group: ""
+    kind: Service
+    name: argocd-server
+---
+# No listener on port 80: http:// does not answer.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: argocd
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    networking.gke.io/certmap: {{ required "certificateMap" .Values.certificateMap | quote }}
+spec:
+  gatewayClassName: gke-l7-global-external-managed
+  addresses:
+    - type: NamedAddress
+      value: {{ required "addressName" .Values.addressName | quote }}
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: networking.gke.io/v1
+kind: GCPGatewayPolicy
+metadata:
+  name: argocd
+  namespace: {{ .Release.Namespace }}
+spec:
+  default:
+    sslPolicy: {{ required "sslPolicy" .Values.sslPolicy | quote }}
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: argocd
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: argocd
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    - name: argocd
+      sectionName: https
+  hostnames:
+    - {{ required "hostname" .Values.hostname | quote }}
+  rules:
+    - backendRefs:
+        - name: argocd-server
+          port: 443

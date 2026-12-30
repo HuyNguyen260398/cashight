@@ -41,6 +41,9 @@ variables {
   enable_budget   = false
   billing_account = ""
   alert_email     = ""
+
+  argocd_user_email = ""
+  argocd_dns_live   = false
 }
 
 override_data {
@@ -80,6 +83,11 @@ override_data {
 override_data {
   target = data.google_compute_global_address.live
   values = { address = "203.0.113.10" }
+}
+
+override_data {
+  target = data.google_compute_global_address.live_argocd
+  values = { address = "203.0.113.20" }
 }
 
 override_data {
@@ -146,6 +154,19 @@ override_resource {
   }
 }
 
+override_resource {
+  override_during = plan
+  target          = google_certificate_manager_dns_authorization.argocd
+  values = {
+    id = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-argocd"
+    dns_resource_record = [{
+      name = "_acme-challenge_test.argocd.cashight.nghuy.link."
+      type = "CNAME"
+      data = "test-argocd.authorize.certificatemanager.goog."
+    }]
+  }
+}
+
 override_data {
   target = data.aws_iam_openid_connect_provider.github
   values = { arn = "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com" }
@@ -196,11 +217,13 @@ run "project_services_never_disabled" {
       "container.googleapis.com",
       "iam.googleapis.com",
       "iamcredentials.googleapis.com",
+      "iap.googleapis.com",
       "logging.googleapis.com",
       "monitoring.googleapis.com",
+      "secretmanager.googleapis.com",
       "sts.googleapis.com",
     ])
-    error_message = "the eleven services including BigQuery"
+    error_message = "the thirteen services, including BigQuery"
   }
 
   assert {
@@ -1069,5 +1092,133 @@ run "billing_export_access" {
       m == "principal://iam.googleapis.com/projects/407242879910/locations/global/workloadIdentityPools/cashight.svc.id.goog/subject/ns/cashight/sa/cashight-api"
     ])
     error_message = "both grants name exactly the cashight-api service account"
+  }
+}
+
+# ── Argo CD's own name (docs/superpowers/specs/2026-12-30-argocd-domain-design.md) ──
+
+run "argocd_name_is_approved_before_it_is_used" {
+  command = plan
+
+  assert {
+    condition = (
+      google_certificate_manager_dns_authorization.argocd.domain == "argocd.cashight.nghuy.link" &&
+      google_certificate_manager_dns_authorization.argocd.type == "PER_PROJECT_RECORD" &&
+      aws_route53_record.argocd_authorization.name == "_acme-challenge_test.argocd.cashight.nghuy.link" &&
+      aws_route53_record.argocd_authorization.type == "CNAME" &&
+      aws_route53_record.argocd_authorization.records == toset(["test-argocd.authorize.certificatemanager.goog."])
+    )
+    error_message = "the approval and the record that proves it"
+  }
+
+  assert {
+    condition     = length(aws_route53_record.argocd) == 0
+    error_message = "no address until the sign-in is proven"
+  }
+
+  assert {
+    condition     = length(google_iap_web_iam_member.argocd) == 0
+    error_message = "nobody is let in without an address in terraform.tfvars"
+  }
+
+  assert {
+    condition = alltrue([
+      for s in ["iap.googleapis.com", "secretmanager.googleapis.com"] : contains(keys(google_project_service.this), s)
+    ])
+    error_message = "the sign-in and the place of its secret"
+  }
+
+  assert {
+    condition = (
+      google_secret_manager_secret.argocd_iap_client.secret_id == "cashight-argocd-iap-client" &&
+      [for r in one(one(google_secret_manager_secret.argocd_iap_client.replication).user_managed).replicas : r.location] == ["asia-southeast1"]
+    )
+    error_message = "a place for the client secret, in this region only; the owner adds the value"
+  }
+
+  assert {
+    condition = (
+      output.argocd_hostname == "argocd.cashight.nghuy.link" &&
+      output.argocd_dns_authorization_id == "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-argocd" &&
+      output.argocd_iap_secret_id == "cashight-argocd-iap-client"
+    )
+    error_message = "what every cluster's entry point uses"
+  }
+}
+
+run "argocd_lets_one_account_in" {
+  command = plan
+
+  variables {
+    argocd_user_email = "owner@example.com"
+  }
+
+  assert {
+    condition = (
+      google_iap_web_iam_member.argocd[0].role == "roles/iap.httpsResourceAccessor" &&
+      nonsensitive(google_iap_web_iam_member.argocd[0].member) == "user:owner@example.com"
+    )
+    error_message = "one person, by address"
+  }
+
+  assert {
+    condition     = issensitive(google_iap_web_iam_member.argocd[0].member)
+    error_message = "a plan must not print the address (its ID still does: docs/gke.md §9)"
+  }
+}
+
+run "argocd_refuses_everyone" {
+  command = plan
+
+  variables {
+    argocd_user_email = "allUsers"
+  }
+
+  expect_failures = [var.argocd_user_email]
+}
+
+run "argocd_refuses_a_domain" {
+  command = plan
+
+  variables {
+    argocd_user_email = "example.com"
+  }
+
+  expect_failures = [var.argocd_user_email]
+}
+
+run "argocd_refuses_a_list" {
+  command = plan
+
+  variables {
+    argocd_user_email = "owner@example.com,other@example.com"
+  }
+
+  expect_failures = [var.argocd_user_email]
+}
+
+run "argocd_record_follows_the_live_cluster" {
+  command = plan
+
+  variables {
+    dns_live        = true
+    argocd_dns_live = true
+    live_cluster    = "cashight-gke-2"
+  }
+
+  assert {
+    condition = (
+      data.google_compute_global_address.live_argocd[0].name == "cashight-gke-2-argocd" &&
+      aws_route53_record.argocd[0].name == "argocd.cashight.nghuy.link" &&
+      aws_route53_record.argocd[0].type == "A" &&
+      aws_route53_record.argocd[0].ttl == 60 &&
+      aws_route53_record.argocd[0].records == toset(["203.0.113.20"])
+    )
+    error_message = "the live cluster's Argo CD, at its own address"
+  }
+
+  assert {
+    condition     = aws_route53_record.api[0].records == toset(["203.0.113.10"])
+    error_message = "the API keeps its address"
   }
 }

@@ -1,6 +1,7 @@
 # Argo CD: applies clusters/<cluster_name> of the branch `deploy` to this
-# cluster (docs/superpowers/specs/2026-12-30-gitops-argocd-design.md). It has no
-# public address: kubectl port-forward svc/argocd-server -n argocd 8080:443.
+# cluster (docs/superpowers/specs/2026-12-30-gitops-argocd-design.md). It is
+# reached by tunnel (docs/runbooks/gke-local-access.md), and by name, behind
+# Google sign-in, where argocd_access.tf opens that.
 #
 # Terraform owns Argo CD, its rights, and the namespace `cashight`. Argo CD owns
 # only what the branch holds. Its application keeps nothing here that Git and

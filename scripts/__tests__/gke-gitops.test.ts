@@ -66,9 +66,22 @@ describe('check-argocd.sh', { timeout: 30_000 }, () => {
     { kind: 'Service', metadata: { name: 'server' }, spec: { ports: [] } },
   ];
 
-  function check(objects: unknown[]) {
+  // The entry point, as terraform/cluster/charts/argocd-access makes it.
+  const meta = (name: string) => ({ name, namespace: 'argocd' });
+  const listener = { name: 'https', protocol: 'HTTPS', port: 443, allowedRoutes: { namespaces: { from: 'Same' } } };
+  const gateway = (listeners: unknown[] = [listener]) => ({ kind: 'Gateway', metadata: meta('argocd'), spec: { listeners } });
+  const route = (service = 'argocd-server') => ({ kind: 'HTTPRoute', metadata: meta('argocd'), spec: { rules: [{ backendRefs: [{ name: service, port: 443 }] }] } });
+  const signIn = (service = 'argocd-server', iap: unknown = { enabled: true, clientID: 'id', oauth2ClientSecret: { name: 's' } }) => ({
+    kind: 'GCPBackendPolicy',
+    metadata: meta('argocd'),
+    spec: { default: { iap }, targetRef: { kind: 'Service', name: service } },
+  });
+  const door = [gateway(), route(), signIn()];
+
+  function check(objects: unknown[], access: unknown[] = door) {
     writeFileSync(path.join(dir, 'chart.yaml'), objects.map((o) => `---\n${JSON.stringify(o)}\n`).join(''));
-    stub('helm', `cat "${path.join(dir, 'chart.yaml')}"`);
+    writeFileSync(path.join(dir, 'access.yaml'), access.map((o) => `---\n${JSON.stringify(o)}\n`).join(''));
+    stub('helm', `case "$*" in *argocd-access*) cat "${path.join(dir, 'access.yaml')}" ;; *) cat "${path.join(dir, 'chart.yaml')}" ;; esac`);
     return run('check-argocd.sh');
   }
 
@@ -76,7 +89,7 @@ describe('check-argocd.sh', { timeout: 30_000 }, () => {
     const result = check(good);
     expect(result.status, result.stderr).toBe(0);
     const version = readFileSync(path.join(root, 'terraform/cluster/argocd.tf'), 'utf8').match(/argocd_chart_version\s*=\s*"([^"]+)"/)![1];
-    expect(recorded()).toEqual([expect.stringContaining(`--version ${version} `)]);
+    expect(recorded()).toEqual([expect.stringContaining(`--version ${version} `), expect.stringContaining('terraform/cluster/charts/argocd-access')]);
     expect(recorded()[0]).toContain('terraform/cluster/argocd-values.yaml');
   });
 
@@ -100,10 +113,187 @@ describe('check-argocd.sh', { timeout: 30_000 }, () => {
     expect(result.stderr).toMatch(new RegExp(`^FAIL: .*${name}`, 'm'));
   });
 
+  it.each<[string, unknown[], string]>([
+    ['the sign-in is off', [gateway(), route(), signIn('argocd-server', { enabled: false, clientID: 'id', oauth2ClientSecret: { name: 's' } })], 'argocd-server'],
+    ['the sign-in has no client', [gateway(), route(), signIn('argocd-server', { enabled: true, oauth2ClientSecret: { name: 's' } })], 'argocd-server'],
+    ['the sign-in has no secret', [gateway(), route(), signIn('argocd-server', { enabled: true, clientID: 'id' })], 'argocd-server'],
+    ['there is no sign-in', [gateway(), route()], 'argocd-server'],
+    ['the sign-in guards another service', [gateway(), route(), signIn('argocd-redis')], 'argocd-server'],
+    ['a second route has no sign-in', [...door, route('argocd-repo-server')], 'argocd-repo-server'],
+    ['the sign-in is in another namespace', [gateway(), route(), { ...signIn(), metadata: { name: 'argocd', namespace: 'cashight' } }], 'argocd-server'],
+    ['port 80 is open', [gateway([listener, { ...listener, name: 'http', protocol: 'HTTP', port: 80 }]), route(), signIn()], 'Gateway argocd'],
+    ['other namespaces may add routes', [gateway([{ ...listener, allowedRoutes: { namespaces: { from: 'All' } } }]), route(), signIn()], 'Gateway argocd'],
+    ['something else is public', [...door, { kind: 'Service', metadata: meta('extra'), spec: { type: 'LoadBalancer' } }], 'extra'],
+    ['there is no route at all', [gateway(), signIn()], 'route'],
+  ])('fails on the entry point when %s', (_case, access, name) => {
+    const result = check(good, access);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(new RegExp(`^FAIL: .*${name}`, 'm'));
+  });
+
   it('fails when the chart renders nothing or not at all', () => {
+    expect(check(good, []).status).toBe(1);
     expect(check([]).status).toBe(1);
     stub('helm', 'exit 1');
     expect(run('check-argocd.sh').status).toBe(1);
+  });
+});
+
+// The chart itself, rendered by the real helm, which CI's runners have.
+describe.skipIf(spawnSync('helm', ['version']).status !== 0)('the chart argocd-access', { timeout: 30_000 }, () => {
+  interface Rendered {
+    kind: string;
+    metadata: { name: string; namespace: string; annotations?: Record<string, string> };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    spec: any;
+  }
+  const values = ['hostname=argocd.example.com', 'addressName=addr', 'certificateMap=map', 'sslPolicy=tls', 'iap.clientId=client', 'iap.secretName=secret'];
+  const render = (given = values) =>
+    spawnSync('helm', ['template', 'argocd-access', 'terraform/cluster/charts/argocd-access', '--namespace', 'argocd', ...given.flatMap((v) => ['--set', v])], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+  const parse = (yaml: string) =>
+    spawnSync('yq', ['-N', '-o=json', '-I=0', '.'], { input: yaml, encoding: 'utf8' })
+      .stdout.trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+  const objects = (): Rendered[] => {
+    const result = render();
+    expect(result.status, result.stderr).toBe(0);
+    return parse(result.stdout).filter(Boolean);
+  };
+  const one = (kind: string) => {
+    const found = objects().filter((o) => o.kind === kind);
+    expect(found).toHaveLength(1);
+    return found[0];
+  };
+
+  it('holds one of each, all in argocd', () => {
+    const all = objects();
+    expect(all.map((o) => o.kind).sort()).toEqual(['GCPBackendPolicy', 'GCPGatewayPolicy', 'Gateway', 'HTTPRoute', 'HealthCheckPolicy']);
+    expect(all.every((o) => o.metadata.namespace === 'argocd')).toBe(true);
+  });
+
+  it('listens on 443 only, at its own address, with its certificate and TLS policy', () => {
+    const { metadata, spec } = one('Gateway');
+    expect(metadata.annotations).toEqual({ 'networking.gke.io/certmap': 'map' });
+    expect(spec.addresses).toEqual([{ type: 'NamedAddress', value: 'addr' }]);
+    expect(spec.listeners).toEqual([{ name: 'https', protocol: 'HTTPS', port: 443, allowedRoutes: { namespaces: { from: 'Same' } } }]);
+    expect(one('GCPGatewayPolicy').spec).toEqual({
+      default: { sslPolicy: 'tls' },
+      targetRef: { group: 'gateway.networking.k8s.io', kind: 'Gateway', name: metadata.name },
+    });
+  });
+
+  it('leads to argocd-server alone, behind the sign-in, and asks its health over HTTPS', () => {
+    const route = one('HTTPRoute');
+    expect(route.spec.hostnames).toEqual(['argocd.example.com']);
+    expect(route.spec.rules).toEqual([{ backendRefs: [{ name: 'argocd-server', port: 443 }] }]);
+    const target = { group: '', kind: 'Service', name: 'argocd-server' };
+    expect(one('GCPBackendPolicy').spec).toEqual({
+      default: { iap: { enabled: true, clientID: 'client', oauth2ClientSecret: { name: 'secret' } } },
+      targetRef: target,
+    });
+    const health = one('HealthCheckPolicy').spec;
+    expect(health.targetRef).toEqual(target);
+    expect(health.default.config).toEqual({ type: 'HTTPS', httpsHealthCheck: { portSpecification: 'USE_SERVING_PORT', requestPath: '/healthz' } });
+  });
+
+  // Helm deletes in alphabetical order: the policy would go before the Gateway,
+  // and Argo CD would be open until the load balancer is gone.
+  it('leaves the sign-in in place when the entry point is closed', () => {
+    expect(one('GCPBackendPolicy').metadata.annotations).toEqual({ 'helm.sh/resource-policy': 'keep' });
+    expect(one('Gateway').metadata.annotations).not.toHaveProperty('helm.sh/resource-policy');
+  });
+
+  it.each(values)('is not rendered without %s', (missing) => {
+    expect(render(values.filter((v) => v !== missing)).status).not.toBe(0);
+  });
+
+  it('gets the client secret without leaving it in the Terraform state', () => {
+    const source = readFileSync(path.join(root, 'terraform/cluster/argocd_access.tf'), 'utf8');
+    expect(source.match(/secret_data/g)).toHaveLength(1);
+    expect(source).toMatch(/data_wo = \{\s*key = ephemeral\.google_secret_manager_secret_version\.argocd_iap_client\[0\]\.secret_data\s*\}/);
+    expect(source).not.toMatch(/^data "google_secret_manager/m);
+  });
+
+  it('gets HTTPS from Argo CD, which knows its own name', () => {
+    const [settings] = parse(readFileSync(path.join(root, 'terraform/cluster/argocd-values.yaml'), 'utf8'));
+    expect(settings.server.service.servicePortHttpsAppProtocol).toBe('HTTPS');
+    expect(settings.global.domain).toBe('argocd.cashight.nghuy.link');
+  });
+});
+
+describe('check-argocd-access.sh', () => {
+  interface Answer {
+    status?: number;
+    location?: string;
+    fromIap?: boolean;
+  }
+  const google: Answer = { status: 302, location: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x', fromIap: true };
+  const paths = ['/', '/healthz', '/api/version', '/api/v1/session'];
+
+  /** What answers without a sign-in; null does not answer. Port 80 is closed unless `http` says so. */
+  function site(answers: Record<string, Answer | null> = {}, http: 'closed' | 'open' = 'closed') {
+    const cases = paths.map((p) => {
+      const a = answers[p] === undefined ? google : answers[p];
+      if (a === null) return `*"https://argocd.cashight.nghuy.link${p} "*) exit 7 ;;`;
+      const headers = [`HTTP/2 ${a.status}`, ...(a.location ? [`location: ${a.location}`] : []), ...(a.fromIap ? ['x-goog-iap-generated-response: true'] : [])];
+      return `*"https://argocd.cashight.nghuy.link${p} "*) printf '%s\\r\\n' ${headers.map((h) => `'${h}'`).join(' ')} '' ;;`;
+    });
+    stub('curl', `case "$* " in\n*" http://"*) ${http === 'open' ? 'echo "HTTP/1.1 301"; exit 0' : 'exit 7'} ;;\n${cases.join('\n')}\n*) exit 3 ;;\nesac`);
+  }
+  const access = (...args: string[]) => run('check-argocd-access.sh', args);
+
+  it('passes when Google answers everything', () => {
+    site({ '/api/v1/session': { status: 401, fromIap: true } });
+    const result = access();
+    expect(result.status, result.stderr).toBe(0);
+    for (const p of paths) expect(recorded().some((l) => l.includes(`nghuy.link${p}`))).toBe(true);
+    expect(recorded().find((l) => l.includes('/api/v1/session'))).toMatch(/-X POST .*--data/); // Google refuses a POST without a length
+    expect(recorded().some((l) => /--location|-L\b|--insecure|-k\b/.test(l))).toBe(false);
+  });
+
+  it('goes to one address when given, keeping the name', () => {
+    site();
+    expect(access('192.0.2.7').status).toBe(0);
+    const https = recorded().filter((l) => l.includes('https://'));
+    expect(https.every((l) => l.includes('argocd.cashight.nghuy.link:443:192.0.2.7:443'))).toBe(true);
+    expect(recorded().find((l) => l.includes(' http://'))).toContain('argocd.cashight.nghuy.link:80:192.0.2.7:80');
+  });
+
+  it.each<[string, Answer | null]>([
+    ['Argo CD answers', { status: 200 }],
+    ['something answers 200 in the name of Google', { status: 200, fromIap: true }],
+    ['a redirect does not come from the sign-in', { ...google, fromIap: false }],
+    ['a redirect leads elsewhere', { ...google, location: 'https://argocd.cashight.nghuy.link/applications' }],
+    ['a redirect only looks like Google', { ...google, location: 'https://accounts.google.com.example/' }],
+    ['a redirect leads nowhere', { status: 302, fromIap: true }],
+    ['Argo CD itself refuses', { status: 401 }],
+    ['the load balancer has no route', { status: 404 }],
+    ['the backend is down', { status: 502 }],
+    ['nothing answers', null],
+  ])('fails when %s, on any one path', (_case, answer) => {
+    for (const p of paths) {
+      site({ [p]: answer });
+      const result = access();
+      expect(result.status, p).toBe(1);
+      expect(result.stderr, p).toContain(`${p}:`);
+    }
+  });
+
+  it('fails when port 80 answers', () => {
+    site({}, 'open');
+    const result = access();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('port 80');
+  });
+
+  it.each([[['argocd.cashight.nghuy.link']], [['192.0.2.7', 'x']], [['']]])('refuses the arguments %j', (args) => {
+    site();
+    expect(access(...args).status).toBe(1);
+    expect(recorded()).toEqual([]);
   });
 });
 
