@@ -850,9 +850,9 @@ run "budget_on_the_whole_project" {
   assert {
     condition = (
       one(one(google_billing_budget.this[0].amount).specified_amount).currency_code == "VND" &&
-      one(one(google_billing_budget.this[0].amount).specified_amount).units == "1421000"
+      one(one(google_billing_budget.this[0].amount).specified_amount).units == "1679000"
     )
-    error_message = "1,421,000 VND (about $55; the billing account bills in VND)"
+    error_message = "1,679,000 VND (about $65; the billing account bills in VND)"
   }
 
   assert {

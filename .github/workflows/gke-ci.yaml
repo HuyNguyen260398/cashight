@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'terraform/modules/**'
+      - 'terraform/cluster/argocd*'
       - 'deploy/**'
       - 'scripts/gke/**'
       - 'scripts/shared/**'
@@ -104,8 +105,12 @@ jobs:
       - name: Release triggers
         run: bash scripts/gke/check-release-triggers.sh
 
+      # Renders the chart that terraform/cluster installs.
+      - name: Argo CD sizes and rights
+        run: bash scripts/gke/check-argocd.sh
+
       - name: yamllint
-        run: yamllint -c .yamllint.yml deploy
+        run: yamllint -c .yamllint.yml deploy terraform/cluster/argocd-values.yaml
 
       - name: kubeconform (kustomizations)
         run: |

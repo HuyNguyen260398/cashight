@@ -1,9 +1,10 @@
 # Run with: terraform test (from terraform/cluster/). No credentials, state or
-# network needed. Google and Kubernetes are mocked; AWS renders real policy
+# network needed. Google, Kubernetes and Helm are mocked; AWS renders real policy
 # JSON with dummy keys, as in terraform/gke/tests.
 
 mock_provider "google" {}
 mock_provider "kubernetes" {}
+mock_provider "helm" {}
 
 provider "aws" {
   region                      = "ap-southeast-1"
@@ -269,4 +270,187 @@ run "extended_channel_is_refused" {
   }
 
   expect_failures = [var.release_channel]
+}
+
+# ── Argo CD (docs/superpowers/specs/2026-12-30-gitops-argocd-design.md) ──────
+
+run "argocd_is_pinned_and_has_no_application_by_default" {
+  command = plan
+
+  assert {
+    condition = (
+      helm_release.argocd.repository == "https://argoproj.github.io/argo-helm" &&
+      helm_release.argocd.chart == "argo-cd" &&
+      helm_release.argocd.version == "10.20.14" &&
+      helm_release.argocd.namespace == "argocd" &&
+      kubernetes_namespace_v1.argocd.metadata[0].name == "argocd"
+    )
+    error_message = "the pinned chart, in a namespace of its own"
+  }
+
+  assert {
+    condition     = length(helm_release.argocd_app) == 0
+    error_message = "no application until argocd_mode says so"
+  }
+}
+
+run "argocd_manual" {
+  command = plan
+
+  variables {
+    argocd_mode = "manual"
+  }
+
+  assert {
+    condition = (
+      helm_release.argocd_app[0].chart == "argocd-apps" &&
+      helm_release.argocd_app[0].version == "2.0.10" &&
+      helm_release.argocd_app[0].namespace == "argocd"
+    )
+    error_message = "the pinned chart for the application and its project"
+  }
+
+  assert {
+    condition = (
+      keys(yamldecode(helm_release.argocd_app[0].values[0]).applications) == ["cashight"] &&
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.project == "cashight" &&
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.source == {
+        repoURL        = "https://github.com/HuyNguyen260398/cashight"
+        targetRevision = "deploy"
+        path           = "clusters/cashight-gke"
+      } &&
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.destination == {
+        server    = "https://kubernetes.default.svc"
+        namespace = "cashight"
+      }
+    )
+    error_message = "this cluster's folder on the deploy branch, into cashight"
+  }
+
+  assert {
+    condition     = !can(yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.finalizers)
+    error_message = "a finalizer would delete the API together with the application"
+  }
+
+  assert {
+    condition = (
+      !can(yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.automated) &&
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.retry.limit == 3
+    )
+    error_message = "manual: nothing syncs by itself"
+  }
+
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_app[0].values[0]).projects.cashight.sourceRepos == ["https://github.com/HuyNguyen260398/cashight"] &&
+      yamldecode(helm_release.argocd_app[0].values[0]).projects.cashight.destinations == [{ server = "https://kubernetes.default.svc", namespace = "cashight" }] &&
+      yamldecode(helm_release.argocd_app[0].values[0]).projects.cashight.clusterResourceWhitelist == []
+    )
+    error_message = "one repository, one namespace, nothing cluster-wide"
+  }
+
+  assert {
+    condition = toset([for k in yamldecode(helm_release.argocd_app[0].values[0]).projects.cashight.namespaceResourceWhitelist : "${k.group}/${k.kind}"]) == toset([
+      "/ConfigMap", "/Service", "/ServiceAccount", "apps/Deployment", "policy/PodDisruptionBudget",
+      "gateway.networking.k8s.io/Gateway", "gateway.networking.k8s.io/HTTPRoute",
+      "networking.gke.io/GCPGatewayPolicy", "networking.gke.io/HealthCheckPolicy",
+    ])
+    error_message = "exactly the kinds in deploy/gke/base"
+  }
+}
+
+run "argocd_auto" {
+  command = plan
+
+  variables {
+    argocd_mode = "auto"
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.automated == { prune = false, selfHeal = false }
+    error_message = "auto: follows Git, leaves manual changes alone"
+  }
+}
+
+run "argocd_heal" {
+  command = plan
+
+  variables {
+    argocd_mode  = "heal"
+    cluster_name = "cashight-gke-2"
+  }
+
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.automated == { prune = true, selfHeal = true } &&
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.syncOptions == ["PruneLast=true"]
+    )
+    error_message = "heal: undoes manual changes, and removes old objects last"
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.source.path == "clusters/cashight-gke-2"
+    error_message = "each cluster reads its own folder"
+  }
+}
+
+run "argocd_unknown_mode_is_refused" {
+  command = plan
+
+  variables {
+    argocd_mode = "on"
+  }
+
+  expect_failures = [var.argocd_mode]
+}
+
+run "argocd_writes_only_in_cashight" {
+  command = plan
+
+  assert {
+    condition = (
+      kubernetes_role_v1.argocd_deploy.metadata[0].namespace == "cashight" &&
+      { for r in kubernetes_role_v1.argocd_deploy.rule : one(r.api_groups) => toset(r.resources) } == {
+        ""                          = toset(["configmaps", "services", "serviceaccounts"])
+        "apps"                      = toset(["deployments"])
+        "policy"                    = toset(["poddisruptionbudgets"])
+        "gateway.networking.k8s.io" = toset(["gateways", "httproutes"])
+        "networking.gke.io"         = toset(["gcpgatewaypolicies", "healthcheckpolicies"])
+      } &&
+      alltrue([for r in kubernetes_role_v1.argocd_deploy.rule : toset(r.verbs) == toset(["get", "list", "watch", "create", "update", "patch", "delete"])])
+    )
+    error_message = "the kinds it applies, in cashight"
+  }
+
+  assert {
+    condition = (
+      kubernetes_role_binding_v1.argocd_deploy.metadata[0].namespace == "cashight" &&
+      kubernetes_role_binding_v1.argocd_deploy.role_ref[0].name == kubernetes_role_v1.argocd_deploy.metadata[0].name &&
+      [for s in kubernetes_role_binding_v1.argocd_deploy.subject : "${s.kind} ${s.namespace}/${s.name}"] == ["ServiceAccount argocd/argocd-application-controller"]
+    )
+    error_message = "only Argo CD's application controller"
+  }
+}
+
+run "release_reads_argocd_status" {
+  command = plan
+
+  assert {
+    condition = (
+      kubernetes_role_v1.ci_argocd_read.metadata[0].namespace == "argocd" &&
+      [for r in kubernetes_role_v1.ci_argocd_read.rule : { g = toset(r.api_groups), r = toset(r.resources), v = toset(r.verbs) }] == [
+        { g = toset(["argoproj.io"]), r = toset(["applications"]), v = toset(["get", "list", "watch"]) }
+      ]
+    )
+    error_message = "read applications, nothing else"
+  }
+
+  assert {
+    condition = (
+      kubernetes_role_binding_v1.ci_argocd_read.metadata[0].namespace == "argocd" &&
+      kubernetes_role_binding_v1.ci_argocd_read.role_ref[0].name == kubernetes_role_v1.ci_argocd_read.metadata[0].name &&
+      [for s in kubernetes_role_binding_v1.ci_argocd_read.subject : "${s.kind} ${s.name}"] == ["User cashight-gke-ci@cashight.iam.gserviceaccount.com"]
+    )
+    error_message = "only the release account"
+  }
 }

@@ -24,3 +24,11 @@ provider "kubernetes" {
   host  = "https://${local.cluster_dns_endpoint}"
   token = data.google_client_config.this.access_token
 }
+
+# Argo CD's charts (argocd.tf), over the same endpoint and with the same token.
+provider "helm" {
+  kubernetes = {
+    host  = "https://${local.cluster_dns_endpoint}"
+    token = data.google_client_config.this.access_token
+  }
+}

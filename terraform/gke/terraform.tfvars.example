@@ -8,7 +8,7 @@ live_cluster = "cashight-gke"
 dns_live = false
 # Address the API-down alert emails (monitoring.tf); empty means no alert. Set it locally, never commit it.
 alert_email = ""
-# true creates the Google budget (budget.tf, 1,421,000 VND, about $55); needs a
+# true creates the Google budget (budget.tf, 1,679,000 VND, about $65); needs a
 # billing-account-level role for whoever applies. docs/gke.md §11.
 enable_budget = false
 # Billing account ID, required only when enable_budget = true (set it locally, never commit it).

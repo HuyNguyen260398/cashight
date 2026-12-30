@@ -41,3 +41,14 @@ variable "deletion_protection" {
   type        = bool
   default     = true
 }
+
+variable "argocd_mode" {
+  description = "What Argo CD does with this cluster's folder on the branch deploy: none (no application), manual (shows differences), auto (follows Git), heal (also undoes manual changes and removes old objects)."
+  type        = string
+  default     = "none"
+
+  validation {
+    condition     = contains(["none", "manual", "auto", "heal"], var.argocd_mode)
+    error_message = "argocd_mode must be none, manual, auto or heal."
+  }
+}
