@@ -98,3 +98,92 @@ describe('check-argocd.sh', { timeout: 30_000 }, () => {
     expect(run('check-argocd.sh').status).toBe(1);
   });
 });
+
+describe('wait-argocd.sh', () => {
+  const NEW = 'b'.repeat(40);
+  const OLD = 'a'.repeat(40);
+
+  interface Status {
+    revision?: string;
+    sync?: string;
+    health?: string;
+    phase?: string;
+    /** The commit the last operation worked on. */
+    operationOn?: string;
+    message?: string;
+  }
+  const app = ({ revision = NEW, sync = 'Synced', health = 'Healthy', phase, operationOn = revision, message }: Status = {}) =>
+    JSON.stringify({
+      status: {
+        sync: { status: sync, revision },
+        health: { status: health },
+        ...(phase ? { operationState: { phase, message, syncResult: { revision: operationOn } } } : {}),
+      },
+    });
+
+  /** Each answer in turn, the last one forever. `null` is a failed call. */
+  function answers(...list: (string | null)[]) {
+    list.forEach((body, i) => body !== null && writeFileSync(path.join(dir, `answer-${i + 1}`), body));
+    stub(
+      'kubectl',
+      `n=$(grep -c '^kubectl ' "$CALLS"); [ "$n" -le ${list.length} ] || n=${list.length}
+cat "${dir}/answer-$n" 2>/dev/null || { echo "connection refused" >&2; exit 1; }`,
+    );
+  }
+  const wait = (timeout = '20', commit = NEW) => run('wait-argocd.sh', [commit, timeout], { POLL_SECONDS: '0' });
+
+  it.each([['Succeeded'], [undefined]])('passes once the commit is applied and healthy (last operation: %s)', (phase) => {
+    answers(app({ phase }));
+    const result = wait();
+    expect(result.status, result.stderr).toBe(0);
+    expect(recorded()).toEqual(['kubectl get applications.argoproj.io cashight -n argocd -o json --request-timeout=15s']);
+  });
+
+  it('is not fooled by the previous commit being healthy', () => {
+    answers(app({ revision: OLD, phase: 'Succeeded' }), app({ revision: OLD, phase: 'Succeeded' }), app({ phase: 'Succeeded' }));
+    const result = wait();
+    expect(result.status, result.stderr).toBe(0);
+    expect(recorded()).toHaveLength(3);
+  });
+
+  it('waits through a sync, a rollout and a failed call', () => {
+    answers(app({ sync: 'OutOfSync' }), null, app({ phase: 'Running' }), app({ health: 'Progressing', phase: 'Succeeded' }), app({ phase: 'Succeeded' }));
+    const result = wait();
+    expect(result.status, result.stderr).toBe(0);
+    expect(recorded()).toHaveLength(5);
+  });
+
+  it.each(['Failed', 'Error'])('stops at once when applying the commit ended as %s', (phase) => {
+    answers(app({ sync: 'OutOfSync', phase, message: 'gateway is forbidden' }));
+    const result = wait();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('gateway is forbidden');
+    expect(recorded()).toHaveLength(1);
+  });
+
+  it('does not blame the commit for an older failure', () => {
+    answers(app({ sync: 'OutOfSync', phase: 'Failed', operationOn: OLD, message: 'old news' }), app({ phase: 'Succeeded' }));
+    const result = wait();
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  it('says what it saw last when time runs out', () => {
+    answers(app({ revision: OLD, health: 'Degraded' }));
+    const result = wait('0');
+    expect(result.status).toBe(1);
+    for (const seen of [OLD, 'Synced', 'Degraded']) expect(result.stderr).toContain(seen);
+  });
+
+  it('fails when Argo CD never answers', () => {
+    answers(null);
+    const result = wait('0');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('connection refused');
+  });
+
+  it.each([[[]], [['main']], [['b'.repeat(39)]], [[NEW, 'soon']], [[NEW, '1', 'x']]])('refuses the arguments %j', (args) => {
+    answers(app());
+    expect(run('wait-argocd.sh', args).status).toBe(1);
+    expect(recorded()).toEqual([]);
+  });
+});
