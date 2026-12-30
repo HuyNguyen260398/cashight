@@ -247,7 +247,9 @@ describe('AWS invoice tables on a phone', () => {
     const cards = screen.getAllByRole('listitem');
     expect(cards[0]).toHaveTextContent('July 2026');
     expect(cards[0]).toHaveTextContent('$127.00');
-    expect(cards[1]).toHaveTextContent('June 2026');
+    expect(cards[0]).toHaveTextContent('Viewing');
+    // Month and total only: no tax, service count or upload date.
+    expect(cards[1]).toHaveTextContent(/^June 2026\$100\.00$/);
   });
 
   it('views and deletes from a card through the same handlers as the desktop row', async () => {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_BANK } from '@cashight/domain/banks';
-import { mockBankApi } from './fixtures/bank-api';
+import { API_URL, mockBankApi, STATEMENT } from './fixtures/bank-api';
 
 // Runs in the `mobile` (Pixel 7) and `mobile-iphone` (iPhone 13) projects.
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Primary' });
@@ -44,7 +44,7 @@ test('bottom tabs are visible, the side navigation is gone, and the tabs reach a
 test('the Banks tab keeps ?bank=VIB', async ({ page }) => {
   await mockBankApi(page);
   await page.goto('/?bank=VIB&period=month&year=2026&month=6');
-  await expect(page.getByText('Grab ride')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Grab ride' })).toBeVisible();
   await expect(tabs(page).getByRole('link', { name: 'Banks' })).toHaveAttribute('href', '/?bank=VIB');
 
   await tabs(page).getByRole('link', { name: 'Banks' }).click();
@@ -55,7 +55,7 @@ test('the Banks tab keeps ?bank=VIB', async ({ page }) => {
 test('the Statements and Upload tabs stay on the bank being viewed', async ({ page }) => {
   await mockBankApi(page);
   await page.goto('/?bank=VIB&period=month&year=2026&month=6');
-  await expect(page.getByText('Grab ride')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Grab ride' })).toBeVisible();
   await expect(tabs(page).getByRole('link', { name: 'Statements' })).toHaveAttribute('href', '/?bank=VIB#statement-history');
   await expect(tabs(page).getByRole('link', { name: 'Upload' })).toHaveAttribute('href', '/?bank=VIB#statement-upload');
 
@@ -107,4 +107,38 @@ test('no page scrolls sideways, and the last content clears the bottom tab bar',
       return contentBottom <= barTop + 2;
     })
     .toBe(true);
+});
+
+test('statement history rows show month and total with 44px buttons on the right', async ({ page }, testInfo) => {
+  await mockBankApi(page);
+  // 13 months, so the list has a second page. September is the longest month name.
+  const items = Array.from({ length: 13 }, (_, index) => {
+    const month = `${index < 9 ? 2026 : 2025}-${String(index < 9 ? 9 - index : 21 - index).padStart(2, '0')}`;
+    return { ...STATEMENT, statementId: `${month}-2222`, statementDate: `${month}-28`, totalSpend: 123456789 };
+  });
+  await page.route(`${API_URL}/statements`, (route) => route.fulfill({ json: { items, nextCursor: null } }));
+  await page.goto('/?bank=VIB&period=month&year=2026&month=6');
+
+  const history = page.locator('#statement-history');
+  const row = history.getByRole('listitem').filter({ hasText: 'September 2026' });
+  await expect(row).toHaveText(/^September 2026123\.456\.789\s₫$/);
+  const view = row.getByRole('button', { name: 'View September 2026' });
+  const remove = row.getByRole('button', { name: 'Delete September 2026' });
+  const [rowBox, viewBox, removeBox] = await Promise.all([row.boundingBox(), view.boundingBox(), remove.boundingBox()]);
+  for (const box of [viewBox!, removeBox!]) {
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(Math.abs(viewBox!.y - removeBox!.y)).toBeLessThan(1);
+  expect(Math.abs(rowBox!.x + rowBox!.width - removeBox!.x - removeBox!.width)).toBeLessThan(2);
+  const next = await history.getByRole('button', { name: 'Next page' }).boundingBox();
+  expect(Math.min(next!.width, next!.height)).toBeGreaterThanOrEqual(44);
+  await noHorizontalScroll(page);
+  for (const dark of [false, true]) {
+    await page.evaluate((on) => document.body.classList.toggle('awsui-dark-mode', on), dark);
+    await history.screenshot({ path: testInfo.outputPath(`statements-${dark ? 'dark' : 'light'}.png`) });
+  }
+
+  await view.click();
+  await expect(page).toHaveURL(/bank=VIB&period=month&year=2026&month=9/);
 });

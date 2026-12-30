@@ -300,7 +300,7 @@ test.describe('AWS billing invoice dashboard', () => {
     });
   }
 
-  test('supports mobile and keyboard controls without horizontal overflow', async ({ page }) => {
+  test('supports mobile and keyboard controls without horizontal overflow', async ({ page }, testInfo) => {
     await mockInvoiceApi(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/aws/billing-invoice/?year=2026&month=7');
@@ -310,6 +310,17 @@ test.describe('AWS billing invoice dashboard', () => {
     await expect(page).toHaveURL(/year=2026&month=6/);
     await expect(page.getByRole('button', { name: 'Generate AI summary' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    const view = page.getByRole('button', { name: 'View July 2026' });
+    const row = page.getByRole('listitem').filter({ has: view });
+    for (const button of [view, row.getByRole('button', { name: 'Delete July 2026' })]) {
+      const box = await button.boundingBox();
+      expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+    }
+    await page.evaluate(() => document.body.classList.add('awsui-dark-mode'));
+    await row.locator('xpath=..').screenshot({ path: testInfo.outputPath('invoices-dark.png') });
+    await view.click();
+    await expect(page).toHaveURL(/year=2026&month=7/);
   });
 
   test('shows loading and terminal API error states without private content', async ({ page }) => {

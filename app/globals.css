@@ -147,3 +147,48 @@ body.awsui-dark-mode #console-top-navigation {
 .table-filters-select {
   flex: 0 1 240px;
 }
+
+/* Phone history lists (mobile/history-list.tsx): month and total on the left,
+   44px View and Delete targets on the right. The doubled `:not(#\9)` outranks
+   Cloudscape's own button sizes, as for the inputs above. */
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 12px;
+  border-block-end: 1px solid;
+}
+.history-row:last-child {
+  border-block-end: 0;
+}
+.history-row__text {
+  min-width: 0;
+}
+.history-row__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.history-row__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.history-row__actions button:not(#\9):not(#\9),
+.history-pagination button:not(#\9):not(#\9) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+.history-pagination ul:not(#\9):not(#\9) {
+  flex-wrap: wrap;
+}
