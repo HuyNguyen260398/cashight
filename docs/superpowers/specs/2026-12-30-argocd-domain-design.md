@@ -1,6 +1,6 @@
 # Argo CD at argocd.cashight.nghuy.link, behind Google sign-in
 
-**Status:** draft for the owner's approval, 2026-12-30.
+**Status:** approved by the owner, 2026-12-30. Plan: [`2026-12-30-argocd-domain.md`](../plans/2026-12-30-argocd-domain.md), which also settles two details differently (its "Decisions").
 **Changes:** [`2026-12-30-gitops-argocd-design.md`](./2026-12-30-gitops-argocd-design.md), "Access": Argo CD gets a public address, on the condition below.
 
 ## Goal
