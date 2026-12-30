@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GitOps on GKE with Argo CD</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', system-ui, sans-serif; background: #fafafa; color: #161616; padding: 3rem 2rem; }
+.frame { max-width: 1200px; width: 100%; margin: 0 auto; }
+.diagram-container { width: 100%; overflow-x: auto; }
+h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 1.5rem; }
+svg { width: 100%; min-width: 960px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+<h1>GitOps on GKE with Argo CD</h1>
+<div class="diagram-container">
+<svg viewBox="0 0 960 536" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="gitops-architecture-title gitops-architecture-desc">
+<title id="gitops-architecture-title">GitOps on GKE with Argo CD</title>
+<desc id="gitops-architecture-desc">GitHub Actions builds the image and writes a release commit to the deploy branch; Argo CD inside the cluster reads that branch and applies it, while the Lambdas and web app are still pushed by the release.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c5c5c"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0b63e5"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#067a48"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#fafafa"/>
+<!-- zones -->
+<rect x="40" y="40" width="680" height="144" fill="rgba(22,22,22,0.02)" stroke="rgba(22,22,22,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="56" y="57" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">GITHUB</text>
+<rect x="40" y="264" width="200" height="200" fill="rgba(22,22,22,0.02)" stroke="rgba(22,22,22,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="56" y="281" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">AWS</text>
+<rect x="256" y="264" width="664" height="200" fill="rgba(22,22,22,0.02)" stroke="rgba(22,22,22,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="272" y="281" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">GOOGLE CLOUD</text>
+<rect x="488" y="292" width="416" height="124" fill="rgba(22,22,22,0.02)" stroke="rgba(22,22,22,0.3)" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="888" y="309" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end" letter-spacing="0.14em">CLUSTER CASHIGHT-GKE</text>
+<!-- connectors -->
+<path d="M 240,120 H 288" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 472,120 H 520" fill="none" stroke="#0b63e5" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+<path d="M 334,164 V 208 Q 334,216 326,216 H 148 Q 140,216 140,224 V 320" fill="none" stroke="#067a48" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 380,164 V 320" fill="none" stroke="#067a48" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 426,164 V 224 Q 426,232 434,232 H 538 Q 546,232 546,240 V 320" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<path d="M 588,320 V 164" fill="none" stroke="#0b63e5" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+<path d="M 828,164 V 224 Q 828,232 820,232 H 638 Q 630,232 630,240 V 320" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<path d="M 672,360 H 728" fill="none" stroke="#0b63e5" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+<path d="M 808,400 V 436 Q 808,444 800,444 H 372 Q 364,444 364,436 V 400" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<!-- labels -->
+<rect x="248.0" y="100" width="32" height="12" fill="#fafafa"/><text x="264" y="109" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">MERGE</text>
+<rect x="477.0" y="100" width="38" height="12" fill="#fafafa"/><text x="496" y="109" fill="#0b63e5" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">WRITES</text>
+<rect x="215.5" y="196" width="43" height="12" fill="#fafafa"/><text x="237" y="205" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DEPLOYS</text>
+<rect x="301.0" y="240" width="70" height="12" fill="#fafafa"/><text x="336" y="249" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PUSHES IMAGE</text>
+<rect x="455.0" y="212" width="70" height="12" fill="#fafafa"/><text x="490" y="221" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">READS STATUS</text>
+<rect x="597.0" y="204" width="54" height="12" fill="#fafafa"/><text x="624" y="213" fill="#0b63e5" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">READS GIT</text>
+<rect x="699.0" y="212" width="70" height="12" fill="#fafafa"/><text x="734" y="221" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PORT-FORWARD</text>
+<rect x="684.0" y="340" width="32" height="12" fill="#fafafa"/><text x="700" y="349" fill="#0b63e5" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SYNCS</text>
+<rect x="556.0" y="424" width="64" height="12" fill="#fafafa"/><text x="588" y="433" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PULLS IMAGE</text>
+<!-- nodes -->
+<rect x="56" y="76" width="184" height="88" fill="#fafafa"/>
+<rect x="56" y="76" width="184" height="88" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="64" y="90" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">BRANCH</text>
+<text x="148.0" y="109" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">main</text>
+<text x="148.0" y="125" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">app code + base manifests</text>
+<text x="148.0" y="139" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">changed only by pull request</text>
+<rect x="288" y="76" width="184" height="88" fill="#fafafa"/>
+<rect x="288" y="76" width="184" height="88" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="296" y="90" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">WORKFLOW</text>
+<text x="380.0" y="109" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">GitHub Actions</text>
+<text x="380.0" y="125" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">build, record, verify</text>
+<text x="380.0" y="139" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">no write access to cluster</text>
+<rect x="520" y="76" width="184" height="88" fill="#fafafa"/>
+<rect x="520" y="76" width="184" height="88" fill="#eaf1fd" stroke="#0b63e5" stroke-width="1"/>
+<text x="528" y="90" fill="#0b63e5" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">BRANCH</text>
+<text x="612.0" y="109" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">deploy</text>
+<text x="612.0" y="125" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">exact manifests, by digest</text>
+<text x="612.0" y="139" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">one commit per release</text>
+<rect x="752" y="76" width="152" height="88" fill="#fafafa"/>
+<rect x="752" y="76" width="152" height="88" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="760" y="90" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">PERSON</text>
+<text x="828.0" y="109" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Owner</text>
+<text x="828.0" y="125" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Argo CD UI and CLI</text>
+<text x="828.0" y="139" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">nothing public</text>
+<rect x="56" y="320" width="168" height="80" fill="#fafafa"/>
+<rect x="56" y="320" width="168" height="80" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="64" y="334" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">STAYS PUSHED</text>
+<text x="140.0" y="353" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Lambdas + web app</text>
+<text x="140.0" y="369" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">live aliases</text>
+<text x="140.0" y="383" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">S3 + CloudFront</text>
+<rect x="272" y="320" width="184" height="80" fill="#fafafa"/>
+<rect x="272" y="320" width="184" height="80" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="280" y="334" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">REGISTRY</text>
+<text x="364.0" y="353" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Artifact Registry</text>
+<text x="364.0" y="369" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">cashight-backend</text>
+<text x="364.0" y="383" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">pinned by digest</text>
+<rect x="504" y="320" width="168" height="80" fill="#fafafa"/>
+<rect x="504" y="320" width="168" height="80" fill="#eaf1fd" stroke="#0b63e5" stroke-width="1"/>
+<text x="512" y="334" fill="#0b63e5" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">NAMESPACE ARGOCD</text>
+<text x="588.0" y="353" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Argo CD</text>
+<text x="588.0" y="369" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">compares every minute</text>
+<text x="588.0" y="383" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">undoes manual changes</text>
+<rect x="728" y="320" width="160" height="80" fill="#fafafa"/>
+<rect x="728" y="320" width="160" height="80" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="736" y="334" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">NAMESPACE CASHIGHT</text>
+<text x="808.0" y="353" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">cashight-api ×2</text>
+<text x="808.0" y="369" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">+ gateway, routes,</text>
+<text x="808.0" y="383" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">config, policies</text>
+<line x1="40" y1="488" x2="920" y2="488" stroke="rgba(22,22,22,0.12)" stroke-width="0.8"/>
+<line x1="40" y1="508" x2="64" y2="508" stroke="#0b63e5" stroke-width="1.2"/><text x="72" y="511" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">GitOps path</text>
+<line x1="168" y1="508" x2="192" y2="508" stroke="#067a48" stroke-width="1.2"/><text x="200" y="511" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Pushed by the release</text>
+<line x1="352" y1="508" x2="376" y2="508" stroke="#5c5c5c" stroke-width="1.2" stroke-dasharray="5,4"/><text x="384" y="511" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Read-only or private access</text>
+<line x1="568" y1="508" x2="592" y2="508" stroke="#5c5c5c" stroke-width="1.2"/><text x="600" y="511" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Other</text>
+</svg>
+</div>
+</div>
+</body>
+</html>

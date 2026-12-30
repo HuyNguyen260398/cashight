@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A release with GitOps, and its rollback</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', system-ui, sans-serif; background: #fafafa; color: #161616; padding: 3rem 2rem; }
+.frame { max-width: 1200px; width: 100%; margin: 0 auto; }
+.diagram-container { width: 100%; overflow-x: auto; }
+h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 1.5rem; }
+svg { width: 100%; min-width: 960px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+<h1>A release with GitOps, and its rollback</h1>
+<div class="diagram-container">
+<svg viewBox="0 0 960 528" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="gitops-release-flow-title gitops-release-flow-desc">
+<title id="gitops-release-flow-title">A release with GitOps, and its rollback</title>
+<desc id="gitops-release-flow-desc">A release builds the image, commits it to the deploy branch, Argo CD syncs the cluster and the workflow verifies it; a failed check reverts the commit and Argo CD restores the previous version.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c5c5c"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0b63e5"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#067a48"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#fafafa"/>
+<!-- zones -->
+<text x="40" y="95" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">GITHUB ACTIONS</text>
+<line x1="40" y1="144" x2="920" y2="144" stroke="rgba(22,22,22,0.12)" stroke-width="1"/>
+<text x="40" y="199" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">DEPLOY BRANCH</text>
+<line x1="40" y1="248" x2="920" y2="248" stroke="rgba(22,22,22,0.12)" stroke-width="1"/>
+<text x="40" y="303" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">ARGO CD</text>
+<line x1="40" y1="352" x2="920" y2="352" stroke="rgba(22,22,22,0.12)" stroke-width="1"/>
+<text x="40" y="407" fill="#6b6b6b" font-size="8" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.14em">CLUSTER</text>
+<!-- connectors -->
+<path d="M 260,124 V 164" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 260,228 V 268" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 260,332 V 372" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 360,404 H 396 Q 404,404 404,396 V 100 Q 404,92 412,92 H 448" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 648,92 H 720" fill="none" stroke="#067a48" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 548,124 V 164" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<path d="M 548,228 V 268" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<path d="M 548,332 V 372" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<!-- labels -->
+<rect x="670.5" y="72" width="27" height="12" fill="#fafafa"/><text x="684" y="81" fill="#067a48" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PASS</text>
+<rect x="560.5" y="126" width="27" height="12" fill="#fafafa"/><text x="574" y="135" fill="#6b6b6b" font-size="8" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FAIL</text>
+<!-- nodes -->
+<rect x="160" y="60" width="200" height="64" fill="#fafafa"/>
+<rect x="160" y="60" width="200" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="260.0" y="83" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">1 · Build and deploy workers</text>
+<text x="260.0" y="99" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">image to registry</text>
+<text x="260.0" y="113" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">new Lambda versions</text>
+<rect x="160" y="164" width="200" height="64" fill="#fafafa"/>
+<rect x="160" y="164" width="200" height="64" fill="#eaf1fd" stroke="#0b63e5" stroke-width="1"/>
+<text x="260.0" y="187" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">2 · Release commit</text>
+<text x="260.0" y="203" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">new digest and config name</text>
+<text x="260.0" y="217" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">pushed by the workflow</text>
+<rect x="160" y="268" width="200" height="64" fill="#fafafa"/>
+<rect x="160" y="268" width="200" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="260.0" y="291" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">3 · Sync</text>
+<text x="260.0" y="307" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">sees the commit within ~1 min</text>
+<text x="260.0" y="321" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">applies the difference</text>
+<rect x="160" y="372" width="200" height="64" fill="#fafafa"/>
+<rect x="160" y="372" width="200" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="260.0" y="395" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">4 · Rolling update</text>
+<text x="260.0" y="411" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">one pod at a time</text>
+<text x="260.0" y="425" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">new pod must be ready first</text>
+<rect x="448" y="60" width="200" height="64" fill="#fafafa"/>
+<rect x="448" y="60" width="200" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="548.0" y="83" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">5 · Verify</text>
+<text x="548.0" y="99" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Argo CD synced and healthy</text>
+<text x="548.0" y="113" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">new version answers, smoke tests</text>
+<rect x="720" y="60" width="200" height="64" fill="#fafafa"/>
+<rect x="720" y="60" width="200" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="820.0" y="83" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">6 · Publish web app</text>
+<text x="820.0" y="99" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">S3 + CloudFront</text>
+<text x="820.0" y="113" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">web app smoke tests</text>
+<rect x="448" y="164" width="200" height="64" fill="#fafafa"/>
+<rect x="448" y="164" width="200" height="64" fill="#eaf1fd" stroke="#0b63e5" stroke-width="1"/>
+<text x="548.0" y="187" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Revert commit</text>
+<text x="548.0" y="203" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">history keeps both commits</text>
+<text x="548.0" y="217" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">nothing is rewritten</text>
+<rect x="448" y="268" width="200" height="64" fill="#fafafa"/>
+<rect x="448" y="268" width="200" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="548.0" y="291" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Sync back</text>
+<text x="548.0" y="307" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">same path as a release</text>
+<text x="548.0" y="321" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">no special command</text>
+<rect x="448" y="372" width="200" height="64" fill="#fafafa"/>
+<rect x="448" y="372" width="200" height="64" fill="#ffffff" stroke="#5c5c5c" stroke-width="1"/>
+<text x="548.0" y="395" fill="#161616" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Previous version serves</text>
+<text x="548.0" y="411" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">old image and old config</text>
+<text x="548.0" y="425" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">checked by the workflow</text>
+<text x="720" y="184" fill="#161616" font-size="12" font-weight="400" font-family="'Inter', system-ui, sans-serif" text-anchor="start">On failure the workflow also moves</text>
+<text x="720" y="202" fill="#161616" font-size="12" font-weight="400" font-family="'Inter', system-ui, sans-serif" text-anchor="start">the Lambda aliases back, skips the</text>
+<text x="720" y="220" fill="#161616" font-size="12" font-weight="400" font-family="'Inter', system-ui, sans-serif" text-anchor="start">web app, and ends as failed.</text>
+<line x1="40" y1="480" x2="920" y2="480" stroke="rgba(22,22,22,0.12)" stroke-width="0.8"/>
+<line x1="40" y1="500" x2="64" y2="500" stroke="#5c5c5c" stroke-width="1.2"/><text x="72" y="503" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Next step</text>
+<line x1="158" y1="500" x2="182" y2="500" stroke="#067a48" stroke-width="1.2"/><text x="190" y="503" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Checks passed</text>
+<line x1="298" y1="500" x2="322" y2="500" stroke="#5c5c5c" stroke-width="1.2" stroke-dasharray="5,4"/><text x="330" y="503" fill="#5c5c5c" font-size="9" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start">Automatic rollback</text>
+</svg>
+</div>
+</div>
+</body>
+</html>
