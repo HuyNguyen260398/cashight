@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Moves api.cashight.nghuy.link to another GKE cluster, or back. Only the API's
-# DNS record changes; both clusters keep running, and a client moves within the
+# Moves api.cashight.nghuy.link to another GKE cluster, or back, and with it
+# argocd.cashight.nghuy.link, if that name is live. Only DNS changes; both clusters keep running, and a client moves within the
 # record's 60 s TTL.
 #   1. refuse unless every precondition holds: releases deploy to the cluster
 #      (deploy/gke/clusters), its certificate is ACTIVE, /health answers ok
 #      through its address from its newest revision, the latest release on main
 #      is green, and every cluster runs the same version;
 #   2. plan terraform/gke with the new live_cluster and refuse unless the plan
-#      only points the record at that cluster's address;
+#      only points those records at that cluster's addresses;
 #   3. (--check stops here, changing nothing)
 #   4. save live_cluster in terraform.tfvars, so a later apply.sh keeps the
 #      switch, and apply the saved plan;
@@ -63,6 +63,7 @@ ZONE=nghuy.link
 APP_HOST=cashight.nghuy.link
 API_HOST=api.cashight.nghuy.link
 RECORD='aws_route53_record.api[0]'
+ARGOCD_RECORD='aws_route53_record.argocd[0]'
 
 [ -d "$CLUSTERS_DIR/$name" ] || die "$CLUSTERS_DIR/$name not found: no release deploys to $name"
 [ -f "$TFVARS" ] || die "$TFVARS is missing; copy terraform.tfvars.example and fill it in"
@@ -143,12 +144,26 @@ changes=$(jq -r '.resource_changes[]? | select(.change.actions != ["no-op"])
 if [ -z "$changes" ]; then
   # Fine only when the record is there already and just the file is behind.
   [ "$live" = "$name" ] || die "the plan changes nothing, but $live is live"
-elif [ "$changes" != "update $RECORD" ]; then
-  die "the plan does more than move the API's record:
-$changes"
 else
-  target=$(jq -r --arg a "$RECORD" '.resource_changes[] | select(.address == $a) | .change.after.records | join(",")' "$work/plan.json")
-  [ "$target" = "$address" ] || die "the plan points the record at $target, not at $name's address $address"
+  others=$(grep -vxF -e "update $RECORD" -e "update $ARGOCD_RECORD" <<<"$changes" || true)
+  [ -z "$others" ] || die "the plan does more than move the API's record:
+$changes"
+  target_of() {
+    jq -r --arg a "$1" '.resource_changes[] | select(.address == $a) | .change.after.records | join(",")' "$work/plan.json"
+  }
+  if grep -qxF "update $RECORD" <<<"$changes"; then
+    target=$(target_of "$RECORD")
+    [ "$target" = "$address" ] || die "the plan points the record at $target, not at $name's address $address"
+  else
+    # Fine only when an earlier switch stopped between the two.
+    [ "$live" = "$name" ] || die "the plan does not move the API's record, but $live is live"
+  fi
+  if grep -qxF "update $ARGOCD_RECORD" <<<"$changes"; then
+    argocd_address=$(gcloud compute addresses describe "$name-argocd" --global --project "$project" --format 'value(address)')
+    target=$(target_of "$ARGOCD_RECORD")
+    [ -n "$argocd_address" ] && [ "$target" = "$argocd_address" ] ||
+      die "the plan points Argo CD's record at $target, not at $name-argocd's address $argocd_address"
+  fi
 fi
 
 log "$API_HOST: $live -> $name ($address)"

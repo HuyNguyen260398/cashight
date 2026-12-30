@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # First half of deleting a cluster: removes its Argo CD application (or it would
-# put everything back), then its Gateway, routes and Service, so
-# that GKE's controllers delete the load balancer, and waits until nothing is
-# left that would block deleting its IP address and network.
+# put everything back), then the Gateway, routes and Service of the API and of
+# Argo CD, so that GKE's controllers delete the load balancers, and waits until
+# nothing is left that would block deleting their IP addresses and the network.
 #
 #   delete-load-balancer.sh <cluster_name>
 #
@@ -54,11 +54,12 @@ dns_live=$(terraform -chdir="$ROOT" output -raw dns_live) || die "cannot read dn
 
 # "<address> <status>" of the cluster's static IP, or nothing once it is gone.
 # `list`, because `describe` fails alike for "not found" and "not allowed".
+# static_ip <api|argocd>
 static_ip() {
   gcloud compute addresses list --global --project "$PROJECT" \
-    --filter "name=$name-api" --format 'value(address,status)'
+    --filter "name=$name-$1" --format 'value(address,status)'
 }
-ip=$(static_ip) || die "cannot look up the address $name-api"
+ip=$(static_ip api) || die "cannot look up the address $name-api"
 address=$(awk '{ print $1 }' <<<"$ip")
 
 nameservers=$(dig +short NS "$ZONE") || die "cannot look up the nameservers of $ZONE"
@@ -88,6 +89,15 @@ if bash scripts/gke/cluster-credentials.sh "$name" "$KUBECONFIG" >/dev/null 2>&1
   log "Deleting the Gateway, routes and Service of $name (GKE then deletes the load balancer)"
   kubectl delete -n cashight --all --ignore-not-found --wait=true --timeout=10m \
     gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,gcpgatewaypolicies.networking.gke.io,healthcheckpolicies.networking.gke.io,services
+
+  # Argo CD's own entry point (terraform/cluster/argocd_access.tf). The Google
+  # sign-in goes only when the load balancer is gone, or Argo CD would be open.
+  log "Deleting the entry point of Argo CD on $name"
+  kubectl delete -n argocd --all --ignore-not-found --wait=true --timeout=10m \
+    gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io
+  kubectl delete -n argocd --all --ignore-not-found --wait=true --timeout=2m \
+    gcpbackendpolicies.networking.gke.io,gcpgatewaypolicies.networking.gke.io,healthcheckpolicies.networking.gke.io
+  kubectl delete -n argocd --ignore-not-found --wait=true --timeout=5m service argocd-server
 else
   log "$name is not reachable; skipping the in-cluster cleanup"
 fi
@@ -95,11 +105,13 @@ fi
 # Prints what is still there, one item per line; nothing when clear. The
 # endpoint groups are named alike on every cluster, so filter by its network.
 leftovers() {
-  local ip
-  ip=$(static_ip) || return 1
-  [[ "$ip" != *IN_USE* ]] || echo "static IP $name-api is IN_USE"
+  local ip which
+  for which in api argocd; do
+    ip=$(static_ip "$which") || return 1
+    [[ "$ip" != *IN_USE* ]] || echo "static IP $name-$which is IN_USE"
+  done
   gcloud compute network-endpoint-groups list --project "$PROJECT" \
-    --filter "network~/$name$ AND name~-cashight-cashight-api-" --format 'value(name)' || return 1
+    --filter "network~/$name$ AND (name~-cashight-cashight-api- OR name~-argocd-argocd-server-)" --format 'value(name)' || return 1
 }
 
 log "Waiting until the load balancer and its backends are gone"

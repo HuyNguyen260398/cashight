@@ -502,6 +502,7 @@ exit 0`,
   *"certificates describe"*) echo "${certState}" ;;
   *"addresses describe ${NEW}-api "*) echo ${ADDRESS[NEW]} ;;
   *"addresses describe ${OLD}-api "*) echo ${ADDRESS[OLD]} ;;
+  *"addresses describe ${NEW}-argocd "*) echo 192.0.2.12 ;;
 esac
 exit 0`,
     );
@@ -552,6 +553,39 @@ exit 0`,
     expect(log.some((l) => l.includes(`certificates describe ${NEW}-api `))).toBe(true);
     expect(log.some((l) => l.startsWith('curl') && l.includes(`api.cashight.nghuy.link:443:${ADDRESS[NEW]}:443`))).toBe(true);
     expect(log.filter((l) => l.startsWith('terraform')).every((l) => l.includes('-chdir=terraform/gke '))).toBe(true);
+  });
+
+  describe("with Argo CD's own record", () => {
+    const argocd = (records: string[], actions = ['update']) => ({ address: 'aws_route53_record.argocd[0]', change: { actions, after: { records } } });
+
+    it('moves both', () => {
+      setup({ changes: [SWITCHED, argocd(['192.0.2.12'])] });
+      const result = go([NEW]);
+      expect(result.status, result.stderr).toBe(0);
+      expect(applied()).toBe(true);
+    });
+
+    it('finishes a switch that stopped between the two', () => {
+      setup({ live: NEW, changes: [argocd(['192.0.2.12'])] });
+      writeFileSync(tfvars, `live_cluster = "${OLD}"\n`);
+      const result = go([NEW]);
+      expect(result.status, result.stderr).toBe(0);
+      expect(applied()).toBe(true);
+    });
+
+    it.each<[string, unknown[], string]>([
+      ['it would point elsewhere', [SWITCHED, argocd(['192.0.2.99'])], '192.0.2.99'],
+      ["it would point at the API's address", [SWITCHED, argocd([ADDRESS[NEW]])], ADDRESS[NEW]],
+      ['it would be deleted', [SWITCHED, argocd([], ['delete'])], 'delete'],
+      ['only it would move', [argocd(['192.0.2.12'])], "API's record"],
+      ['a third thing changes', [SWITCHED, argocd(['192.0.2.12']), { address: 'aws_route53_record.app["A"]', change: { actions: ['update'] } }], 'app["A"]'],
+    ])('refuses when %s', (_case, changes, message) => {
+      setup({ changes });
+      const result = go([NEW]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(message);
+      expect(applied()).toBe(false);
+    });
   });
 
   it('switches back the same way', () => {
@@ -721,6 +755,8 @@ describe('deleting one cluster', () => {
     dnsAnswer?: string;
     released?: string[];
     address?: string;
+    /** The address of Argo CD's own Gateway. */
+    argocdAddress?: string;
     /** Network name -> backend groups on it. */
     negs?: Record<string, string>;
     reachable?: boolean;
@@ -740,6 +776,7 @@ describe('deleting one cluster', () => {
     dnsAnswer = '192.0.2.1',
     released = [OTHER],
     address = '192.0.2.2 RESERVED',
+    argocdAddress = '192.0.2.12 RESERVED',
     negs = {},
     reachable = true,
     lookupFails = 'nothing',
@@ -786,6 +823,7 @@ exit 0`,
 case "$*" in
   *"get-credentials"*) ${reachable ? 'echo credentials > "$KUBECONFIG"' : 'exit 1'} ;;
   *"addresses list"*"name=${NAME}-api"*) echo "${address}" ;;
+  *"addresses list"*"name=${NAME}-argocd"*) echo "${argocdAddress}" ;;
 ${Object.entries(negs).map(([network, neg]) => `  *"network-endpoint-groups list"*'network~/${network}$'*) echo "${neg}" ;;`).join('\n')}
 esac
 exit 0`,
@@ -835,6 +873,7 @@ exit 0`,
 
     it.each<[string, Setup, string]>([
       ['its address is in use', { address: '192.0.2.2 IN_USE' }, `${NAME}-api`],
+      ['the address of its Argo CD is in use', { argocdAddress: '192.0.2.12 IN_USE' }, `${NAME}-argocd`],
       ['its backends remain', { negs: { [NAME]: NEG } }, NEG],
       ['the backends cannot be listed', { lookupFails: 'network-endpoint-groups list' }, 'PERMISSION_DENIED'],
     ])('stops while %s', (_case, overrides, message) => {
@@ -860,6 +899,24 @@ exit 0`,
     expect(log.some((l) => l.includes(`get-credentials ${NAME} `))).toBe(true);
     expect(log.some((l) => l.startsWith('kubectl delete -n cashight') && l.includes('gateways.gateway.networking.k8s.io'))).toBe(true);
     expect(terraform().some((l) => / (plan|apply) /.test(l))).toBe(false);
+  });
+
+  // The policy last: without it, Argo CD would be open until the load balancer is gone.
+  it("delete-load-balancer.sh deletes Argo CD's entry point, its sign-in last, and looks for its backends", () => {
+    setup({ argocd: 'installed' });
+    const result = deleteLb();
+    expect(result.status, result.stderr).toBe(0);
+    const log = recorded();
+    const at = (...parts: string[]) => log.findIndex((l) => l.startsWith('kubectl delete') && parts.every((p) => l.includes(p)));
+    const door = at('-n argocd', 'gateways.gateway.networking.k8s.io', 'httproutes.gateway.networking.k8s.io', '--wait=true');
+    const rest = at('-n argocd', 'gcpbackendpolicies.networking.gke.io');
+    const service = at('-n argocd', 'service argocd-server');
+    expect(at('applications.argoproj.io')).toBeLessThan(door);
+    expect(door).toBeGreaterThanOrEqual(0);
+    expect(log[door]).not.toContain('gcpbackendpolicies');
+    expect(rest).toBeGreaterThan(door);
+    expect(service).toBeGreaterThan(door);
+    expect(log.some((l) => l.includes('network-endpoint-groups list') && l.includes('-argocd-argocd-server-'))).toBe(true);
   });
 
   describe('delete-load-balancer.sh and Argo CD', () => {

@@ -200,6 +200,13 @@ describe.skipIf(spawnSync('helm', ['version']).status !== 0)('the chart argocd-a
     expect(health.default.config).toEqual({ type: 'HTTPS', httpsHealthCheck: { portSpecification: 'USE_SERVING_PORT', requestPath: '/healthz' } });
   });
 
+  // Helm deletes in alphabetical order: the policy would go before the Gateway,
+  // and Argo CD would be open until the load balancer is gone.
+  it('leaves the sign-in in place when the entry point is closed', () => {
+    expect(one('GCPBackendPolicy').metadata.annotations).toEqual({ 'helm.sh/resource-policy': 'keep' });
+    expect(one('Gateway').metadata.annotations).not.toHaveProperty('helm.sh/resource-policy');
+  });
+
   it.each(values)('is not rendered without %s', (missing) => {
     expect(render(values.filter((v) => v !== missing)).status).not.toBe(0);
   });
@@ -215,6 +222,78 @@ describe.skipIf(spawnSync('helm', ['version']).status !== 0)('the chart argocd-a
     const [settings] = parse(readFileSync(path.join(root, 'terraform/cluster/argocd-values.yaml'), 'utf8'));
     expect(settings.server.service.servicePortHttpsAppProtocol).toBe('HTTPS');
     expect(settings.global.domain).toBe('argocd.cashight.nghuy.link');
+  });
+});
+
+describe('check-argocd-access.sh', () => {
+  interface Answer {
+    status?: number;
+    location?: string;
+    fromIap?: boolean;
+  }
+  const google: Answer = { status: 302, location: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x', fromIap: true };
+  const paths = ['/', '/healthz', '/api/version', '/api/v1/session'];
+
+  /** What answers without a sign-in; null does not answer. Port 80 is closed unless `http` says so. */
+  function site(answers: Record<string, Answer | null> = {}, http: 'closed' | 'open' = 'closed') {
+    const cases = paths.map((p) => {
+      const a = answers[p] === undefined ? google : answers[p];
+      if (a === null) return `*"https://argocd.cashight.nghuy.link${p} "*) exit 7 ;;`;
+      const headers = [`HTTP/2 ${a.status}`, ...(a.location ? [`location: ${a.location}`] : []), ...(a.fromIap ? ['x-goog-iap-generated-response: true'] : [])];
+      return `*"https://argocd.cashight.nghuy.link${p} "*) printf '%s\\r\\n' ${headers.map((h) => `'${h}'`).join(' ')} '' ;;`;
+    });
+    stub('curl', `case "$* " in\n*" http://"*) ${http === 'open' ? 'echo "HTTP/1.1 301"; exit 0' : 'exit 7'} ;;\n${cases.join('\n')}\n*) exit 3 ;;\nesac`);
+  }
+  const access = (...args: string[]) => run('check-argocd-access.sh', args);
+
+  it('passes when Google answers everything', () => {
+    site({ '/api/v1/session': { status: 401, fromIap: true } });
+    const result = access();
+    expect(result.status, result.stderr).toBe(0);
+    for (const p of paths) expect(recorded().some((l) => l.includes(`nghuy.link${p}`))).toBe(true);
+    expect(recorded().find((l) => l.includes('/api/v1/session'))).toContain('-X POST');
+    expect(recorded().some((l) => /--location|-L\b|--insecure|-k\b/.test(l))).toBe(false);
+  });
+
+  it('goes to one address when given, keeping the name', () => {
+    site();
+    expect(access('192.0.2.7').status).toBe(0);
+    const https = recorded().filter((l) => l.includes('https://'));
+    expect(https.every((l) => l.includes('argocd.cashight.nghuy.link:443:192.0.2.7:443'))).toBe(true);
+    expect(recorded().find((l) => l.includes(' http://'))).toContain('argocd.cashight.nghuy.link:80:192.0.2.7:80');
+  });
+
+  it.each<[string, Answer | null]>([
+    ['Argo CD answers', { status: 200 }],
+    ['something answers 200 in the name of Google', { status: 200, fromIap: true }],
+    ['a redirect does not come from the sign-in', { ...google, fromIap: false }],
+    ['a redirect leads elsewhere', { ...google, location: 'https://argocd.cashight.nghuy.link/applications' }],
+    ['a redirect only looks like Google', { ...google, location: 'https://accounts.google.com.example/' }],
+    ['a redirect leads nowhere', { status: 302, fromIap: true }],
+    ['Argo CD itself refuses', { status: 401 }],
+    ['the load balancer has no route', { status: 404 }],
+    ['the backend is down', { status: 502 }],
+    ['nothing answers', null],
+  ])('fails when %s, on any one path', (_case, answer) => {
+    for (const p of paths) {
+      site({ [p]: answer });
+      const result = access();
+      expect(result.status, p).toBe(1);
+      expect(result.stderr, p).toContain(`${p}:`);
+    }
+  });
+
+  it('fails when port 80 answers', () => {
+    site({}, 'open');
+    const result = access();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('port 80');
+  });
+
+  it.each([[['argocd.cashight.nghuy.link']], [['192.0.2.7', 'x']], [['']]])('refuses the arguments %j', (args) => {
+    site();
+    expect(access(...args).status).toBe(1);
+    expect(recorded()).toEqual([]);
   });
 });
 

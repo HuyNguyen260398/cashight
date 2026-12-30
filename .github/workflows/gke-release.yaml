@@ -20,6 +20,7 @@ name: GKE Release
 #            the API checks pass, then runs the smoke suite's web app checks.
 #            Harmless before go-live: nothing resolves to the distribution
 #            until DNS does.
+#   argocd-access - tries to reach Argo CD's public name without signing in.
 #
 # Keyless: Google through workload identity (the provider accepts only this
 # repository's main branch) and AWS through the cashight-gke-github-ci role
@@ -328,3 +329,26 @@ jobs:
         env:
           SMOKE_SCOPE: app
           SMOKE_APP_CONNECT_TO: ${{ steps.endpoint.outputs.connect_to }}
+
+  # Argo CD can change production, so its public name must always lead to the
+  # Google sign-in. A failure turns the run red; it undoes nothing, because the
+  # release did not cause it.
+  argocd-access:
+    name: Argo CD stays behind the sign-in
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Try to reach it without signing in
+        run: |
+          set -euo pipefail
+          if getent hosts argocd.cashight.nghuy.link >/dev/null; then
+            bash scripts/gke/check-argocd-access.sh
+          else
+            echo "::notice::argocd.cashight.nghuy.link has no DNS record; nothing to check."
+          fi

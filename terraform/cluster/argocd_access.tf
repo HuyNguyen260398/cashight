@@ -4,9 +4,9 @@
 # account that gets in and the sign-in client are in terraform/gke.
 #
 # The address and the certificate are always there; argocd_public opens and
-# closes the entry point. To close it:
-#   apply-cluster.sh <name> --allow-destroy 'helm_release.argocd_access[0]' \
-#     --allow-destroy 'kubernetes_secret_v1.argocd_iap_client[0]'
+# closes the entry point. To close it, set it to false, then:
+#   apply-cluster.sh <name> --allow-destroy 'helm_release.argocd_access[0]'
+# The sign-in policy and its secret stay, so the sign-in works to the last.
 
 locals {
   # terraform/gke finds the live cluster's address by this name.
@@ -14,6 +14,9 @@ locals {
 
   # Add 1 after storing a new client secret, or the cluster keeps the old one.
   argocd_iap_secret_revision = 1
+
+  # The owner stores the secret, then the client's ID is committed.
+  argocd_has_client = local.gke.argocd_iap_client_id != ""
 }
 
 resource "google_compute_global_address" "argocd" {
@@ -42,13 +45,13 @@ resource "google_certificate_manager_certificate_map_entry" "argocd" {
 
 # Read at apply time and passed on; in neither the plan nor the state.
 ephemeral "google_secret_manager_secret_version" "argocd_iap_client" {
-  count = var.argocd_public ? 1 : 0
+  count = local.argocd_has_client ? 1 : 0
 
   secret = local.gke.argocd_iap_secret_id
 }
 
 resource "kubernetes_secret_v1" "argocd_iap_client" {
-  count = var.argocd_public ? 1 : 0
+  count = local.argocd_has_client ? 1 : 0
 
   metadata {
     name      = "argocd-iap-client"
@@ -79,13 +82,13 @@ resource "helm_release" "argocd_access" {
     sslPolicy      = google_compute_ssl_policy.api.name
     iap = {
       clientId   = local.gke.argocd_iap_client_id
-      secretName = kubernetes_secret_v1.argocd_iap_client[0].metadata[0].name
+      secretName = one(kubernetes_secret_v1.argocd_iap_client[*].metadata[0].name)
     }
   })]
 
   lifecycle {
     precondition {
-      condition     = local.gke.argocd_iap_client_id != ""
+      condition     = local.argocd_has_client
       error_message = "argocd_public needs the sign-in client: set argocd_iap_client_id in terraform/gke/argocd_access.tf and apply that folder first."
     }
   }

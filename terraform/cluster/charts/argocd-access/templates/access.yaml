@@ -1,11 +1,15 @@
 # Google asks everyone to sign in before a request reaches Argo CD. Without this
 # policy the route below would be open to the internet, so check-argocd.sh fails
-# when a route leads to a Service that no such policy names.
+# when a route leads to a Service that no such policy names. Kept when the chart
+# is removed: Helm would delete it before the Gateway, and Argo CD would be open
+# until Google has taken the load balancer down.
 apiVersion: networking.gke.io/v1
 kind: GCPBackendPolicy
 metadata:
   name: argocd-server
   namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
 spec:
   default:
     iap:

@@ -485,8 +485,15 @@ run "argocd_is_closed_by_default" {
   command = plan
 
   assert {
-    condition     = length(helm_release.argocd_access) == 0 && length(kubernetes_secret_v1.argocd_iap_client) == 0
+    condition     = length(helm_release.argocd_access) == 0
     error_message = "no entry point until argocd_public says so"
+  }
+
+  # Closing removes the entry point alone: the sign-in must keep working while
+  # Google takes the load balancer down.
+  assert {
+    condition     = length(kubernetes_secret_v1.argocd_iap_client) == 1
+    error_message = "the client secret is there as soon as there is a client"
   }
 
   # Always there: apply-cluster.sh never destroys a Google object, so closing
@@ -565,4 +572,29 @@ run "argocd_cannot_open_without_a_sign_in_client" {
   }
 
   expect_failures = [helm_release.argocd_access]
+}
+
+run "no_client_secret_before_there_is_a_client" {
+  command = plan
+
+  override_data {
+    target = data.terraform_remote_state.gke
+    values = {
+      outputs = {
+        api_hostname                = "api.cashight.nghuy.link"
+        api_dns_authorization_id    = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-api"
+        artifact_registry_name      = "cashight"
+        ci_service_account_email    = "cashight-gke-ci@cashight.iam.gserviceaccount.com"
+        argocd_hostname             = "argocd.cashight.nghuy.link"
+        argocd_dns_authorization_id = "projects/cashight/locations/global/dnsAuthorizations/cashight-gke-argocd"
+        argocd_iap_client_id        = ""
+        argocd_iap_secret_id        = "cashight-argocd-iap-client"
+      }
+    }
+  }
+
+  assert {
+    condition     = length(kubernetes_secret_v1.argocd_iap_client) == 0
+    error_message = "the owner has stored nothing yet; reading it would fail"
+  }
 }

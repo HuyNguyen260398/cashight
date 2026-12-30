@@ -72,7 +72,7 @@ describe('gke-release workflow', () => {
 
   it('has no job gated on a repository variable and no environment', () => {
     const { jobs } = workflow();
-    expect(Object.keys(jobs).sort()).toEqual(['deploy', 'image', 'spa']);
+    expect(Object.keys(jobs).sort()).toEqual(['argocd-access', 'deploy', 'image', 'spa']);
     for (const [name, job] of Object.entries(jobs)) {
       expect(job.if ?? '', name).not.toContain('vars.');
       // `environment:` changes the OIDC subject and breaks the AWS role trust.
@@ -83,7 +83,9 @@ describe('gke-release workflow', () => {
   it('asks only for an OIDC token, and may write to the repository only where it records the release', () => {
     const { permissions, jobs } = workflow();
     expect(permissions).toEqual({ contents: 'read' });
-    for (const [name, job] of Object.entries(jobs)) {
+    const { 'argocd-access': outside, ...rest } = jobs;
+    expect(outside.permissions).toEqual({ contents: 'read' });
+    for (const [name, job] of Object.entries(rest)) {
       expect(job.permissions, name).toEqual({ 'id-token': 'write', contents: name === 'deploy' ? 'write' : 'read' });
     }
   });
@@ -250,6 +252,16 @@ describe('gke-release workflow', () => {
       SMOKE_SCOPE: 'app',
       SMOKE_APP_CONNECT_TO: `\${{ steps.${endpoint!.id}.outputs.connect_to }}`,
     });
+  });
+
+  it('checks from outside, after each release, that Argo CD is behind the sign-in; nothing waits for it', () => {
+    const { jobs } = workflow();
+    const job = jobs['argocd-access'] as Job & { needs?: string };
+    expect(job.needs).toBe('deploy');
+    const check = job.steps[stepIndex(job.steps, 'check-argocd-access.sh')];
+    expect(check['continue-on-error']).toBeUndefined();
+    expect(job.steps.some((s) => /auth@|configure-aws/.test(s.uses ?? ''))).toBe(false);
+    for (const other of Object.values(jobs)) expect([(other as { needs?: string }).needs].flat()).not.toContain('argocd-access');
   });
 
   it('pushes to git only through deploy-branch.sh, and a failure there fails the release', () => {
