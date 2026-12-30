@@ -30,9 +30,9 @@ locals {
     none   = {}
     manual = {}
     auto   = { automated = { prune = false, selfHeal = false } }
-    # Old objects go last, so a pod of the previous release keeps its ConfigMap
-    # until the new pods are healthy.
-    heal = { automated = { prune = true, selfHeal = true }, syncOptions = ["PruneLast=true"] }
+    # With PruneLast (below), old objects go last, so a pod of the previous
+    # release keeps its ConfigMap until the new pods are healthy.
+    heal = { automated = { prune = true, selfHeal = true } }
   }
 }
 
@@ -88,6 +88,10 @@ resource "helm_release" "argocd_app" {
       cashight = {
         namespace = kubernetes_namespace_v1.argocd.metadata[0].name
         project   = "cashight"
+        # The API server does the comparing. Argo CD's own comparison would for
+        # ever report the defaults Kubernetes fills in inside the lists of the
+        # Gateway and the HTTPRoutes.
+        additionalAnnotations = { "argocd.argoproj.io/compare-options" = "ServerSideDiff=true" }
         source = {
           repoURL        = local.argocd_repository
           targetRevision = "deploy"
@@ -97,8 +101,16 @@ resource "helm_release" "argocd_app" {
           server    = local.argocd_cluster
           namespace = kubernetes_namespace_v1.cashight.metadata[0].name
         }
+        # GKE's Gateway controller replaces this value within seconds of every
+        # apply. RespectIgnoreDifferences leaves it alone when syncing too.
+        ignoreDifferences = [{
+          kind         = "Service"
+          name         = "cashight-api"
+          jsonPointers = ["/metadata/annotations/cloud.google.com~1neg"]
+        }]
         syncPolicy = merge(local.argocd_sync[var.argocd_mode], {
-          retry = { limit = 3, backoff = { duration = "5s", factor = 2, maxDuration = "1m" } }
+          syncOptions = concat(["RespectIgnoreDifferences=true"], var.argocd_mode == "heal" ? ["PruneLast=true"] : [])
+          retry       = { limit = 3, backoff = { duration = "5s", factor = 2, maxDuration = "1m" } }
         })
       }
     }
