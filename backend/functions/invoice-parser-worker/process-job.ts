@@ -77,15 +77,16 @@ function isPdf(buffer: Buffer): boolean {
   return buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === '%PDF';
 }
 
+/** True when an earlier delivery of this same job already saved the result. */
 function isSameAttempt(
-  source: AwsInvoice['source'] | ExistingMetadata,
-  job: AwsInvoiceUploadJobRecord,
+  saved: AwsInvoice['source'] | ExistingMetadata,
+  current: AwsInvoice['source'],
 ): boolean {
   return (
-    source.sha256 === job.sha256 &&
-    source.parserId === 'aws-inc-consolidated-usd' &&
-    source.parserVersion === 1 &&
-    source.uploadedAt === job.createdAt
+    saved.sha256 === current.sha256 &&
+    saved.parserId === current.parserId &&
+    saved.parserVersion === current.parserVersion &&
+    saved.uploadedAt === current.uploadedAt
   );
 }
 
@@ -171,7 +172,7 @@ export function createInvoiceProcessJob(deps: InvoiceProcessJobDependencies) {
     const [year, month] = yearMonth.split('-').map(Number);
     const objectKey = awsInvoiceObjectKey(workspaceId, year, month);
     const existingMetadata = await deps.getMetadata(workspaceId, yearMonth);
-    if (existingMetadata && isSameAttempt(existingMetadata, job)) {
+    if (existingMetadata && isSameAttempt(existingMetadata, parsedInvoice.source)) {
       await deps.transitionToTerminal(jobId, 'SUCCEEDED', { yearMonth });
       await deps.deletePdf(s3Key);
       return;
@@ -188,7 +189,7 @@ export function createInvoiceProcessJob(deps: InvoiceProcessJobDependencies) {
     const existingDestination = await deps.getDestinationInvoice(objectKey);
     const destinationIsThisAttempt =
       existingDestination !== undefined &&
-      isSameAttempt(existingDestination.source, job);
+      isSameAttempt(existingDestination.source, parsedInvoice.source);
     if (existingDestination && !destinationIsThisAttempt && !job.force) {
       await deps.transitionToTerminal(jobId, 'CONFLICT', {
         errorCode: 'INVOICE_CONFLICT',
