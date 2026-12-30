@@ -25,6 +25,8 @@
 - **`argocd_public`** (bool, default `false`, per cluster) replaces the spec's `argocd_domain`. It controls only the chart and the secret. The address and certificate are always made, because `apply-cluster.sh` never destroys Google objects. So the way back is one Helm release: `--allow-destroy 'helm_release.argocd_access[0]'`. An address left unused costs about $7 a month, so do not leave it off for long.
 - **The client ID** is a committed local in `terraform/gke`, output for every cluster.
 
+- **The outside check after a release** is a workflow of its own, not a job in the release (found in review): `switch-cluster.sh` and `go-live.sh` need a green release.
+
 ## Review Focus
 
 1. The IAP policy names a Secret that is missing or has the wrong key: the address must not serve Argo CD. Rollout step 3 checks from outside before DNS exists.

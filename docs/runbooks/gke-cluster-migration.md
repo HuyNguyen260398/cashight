@@ -59,7 +59,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
    bash scripts/gke/apply-cluster.sh <new> --plan-only
    ```
 
-   Expected: **19 to add, 0 to change, 0 to destroy**.
+   Expected: **only additions, 0 to change, 0 to destroy** (about 30 since Argo CD; the first move had 19).
 
 2. **With the owner's yes, build.** This plans again and applies without asking. Note the time: the 7 days start now.
 

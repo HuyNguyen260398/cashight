@@ -7,7 +7,7 @@
 #   delete-load-balancer.sh <cluster_name>
 #
 # Refuses the live cluster (live_cluster in terraform/gke, or the zone's
-# nameserver answering with its address) and one a release still deploys to
+# nameserver answering with one of its addresses, the API's or Argo CD's) and one a release still deploys to
 # (its folder in deploy/gke/clusters). A lookup that fails also stops it.
 # Changes no Terraform state and no other cluster. Safe to run again.
 #
@@ -41,6 +41,7 @@ ROOT=terraform/gke
 PROJECT=cashight
 ZONE=nghuy.link
 API_HOST=api.cashight.nghuy.link
+ARGOCD_HOST=argocd.cashight.nghuy.link
 
 # ── Refuse a cluster in use ─────────────────────────────────────────────────
 
@@ -67,6 +68,14 @@ answer=$(dig +short "@${nameservers%%$'\n'*}" A "$API_HOST") || die "the nameser
 [ -n "$answer" ] || [ "$dns_live" != "true" ] || die "the nameserver of $ZONE has no address for $API_HOST"
 if [ -n "$address" ] && grep -qxF "$address" <<<"$answer"; then
   die "$API_HOST still points at $name ($address)"
+fi
+
+# Or the name would lead to whoever gets this address from Google next.
+ip=$(static_ip argocd) || die "cannot look up the address $name-argocd"
+address=$(awk '{ print $1 }' <<<"$ip")
+answer=$(dig +short "@${nameservers%%$'\n'*}" A "$ARGOCD_HOST") || die "the nameserver of $ZONE does not answer"
+if [ -n "$address" ] && grep -qxF "$address" <<<"$answer"; then
+  die "$ARGOCD_HOST still points at $name ($address); finish the switch: scripts/gke/switch-cluster.sh $live"
 fi
 
 # ── Delete the load balancer ────────────────────────────────────────────────
@@ -121,7 +130,7 @@ while :; do
   [ -n "$remaining" ] || break
   [ "$SECONDS" -lt "$deadline" ] || die "still there after ${LB_TIMEOUT_SECONDS}s:
 $remaining
-Look at the Gateway's events (kubectl describe gateway cashight -n cashight), or delete them by hand, then run this again."
+Look at the events of the Gateways (kubectl describe gateway -A), or delete them by hand, then run this again."
   sleep "$POLL_SECONDS"
 done
 log "The load balancer of $name is gone"

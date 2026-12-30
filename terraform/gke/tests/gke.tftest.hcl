@@ -1163,7 +1163,7 @@ run "argocd_lets_one_account_in" {
 
   assert {
     condition     = issensitive(google_iap_web_iam_member.argocd[0].member)
-    error_message = "a plan must not print the address"
+    error_message = "a plan must not print the address (its ID still does: docs/gke.md §9)"
   }
 }
 

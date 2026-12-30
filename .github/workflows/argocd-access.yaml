@@ -1,0 +1,37 @@
+name: Argo CD access
+
+# Argo CD can change production, so its public name must always lead to the
+# Google sign-in. After every release this tries to get in without one. A
+# workflow of its own, because switch-cluster.sh and go-live.sh want a green
+# release and Argo CD must not be able to block them. What to do when it fails:
+# docs/gke.md §9.
+
+on:
+  workflow_run:
+    workflows: [GKE Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Argo CD stays behind the sign-in
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Try to reach it without signing in
+        run: |
+          set -euo pipefail
+          if getent hosts argocd.cashight.nghuy.link >/dev/null; then
+            bash scripts/gke/check-argocd-access.sh
+          else
+            echo "::notice::argocd.cashight.nghuy.link has no DNS record; nothing to check."
+          fi

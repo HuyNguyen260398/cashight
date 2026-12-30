@@ -32,18 +32,18 @@ fail() {
   failures=$((failures + 1))
 }
 
-# ask <method> <path>: the headers of the answer, or nothing. Never follows a
+# ask <method> <path> [body]: the headers of the answer, or nothing. Never follows a
 # redirect: where it leads is what is being checked.
 ask() {
   curl --silent --output /dev/null --dump-header - --max-time 15 \
     --retry 2 --retry-connrefused \
     ${address:+--connect-to "$HOST:443:$address:443"} \
-    -X "$1" "https://$HOST$2" | tr -d '\r'
+    -X "$1" ${3:+--data "$3"} "https://$HOST$2" | tr -d '\r'
 }
 
 check() {
   local path=$2 headers status location
-  headers=$(ask "$1" "$path") || headers=''
+  headers=$(ask "$@") || headers=''
   if [ -z "$headers" ]; then
     fail "$path: no answer"
     return
@@ -62,7 +62,8 @@ check() {
 check GET /
 check GET /healthz
 check GET /api/version
-check POST /api/v1/session
+# With a body: Google refuses a POST without a length.
+check POST /api/v1/session x=1
 
 if curl --silent --output /dev/null --max-time 5 \
   ${address:+--connect-to "$HOST:80:$address:80"} "http://$HOST/"; then
@@ -70,7 +71,7 @@ if curl --silent --output /dev/null --max-time 5 \
 fi
 
 if [ "$failures" -gt 0 ]; then
-  echo "check-argocd-access: Argo CD may be open to the internet. Close it: docs/gke.md §9" >&2
+  echo "check-argocd-access: not proven closed to strangers. What to do: docs/gke.md §9" >&2
   exit 1
 fi
 echo "check-argocd-access: OK, Google's sign-in guards $HOST${address:+ at $address}"

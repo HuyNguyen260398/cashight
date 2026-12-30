@@ -72,7 +72,7 @@ describe('gke-release workflow', () => {
 
   it('has no job gated on a repository variable and no environment', () => {
     const { jobs } = workflow();
-    expect(Object.keys(jobs).sort()).toEqual(['argocd-access', 'deploy', 'image', 'spa']);
+    expect(Object.keys(jobs).sort()).toEqual(['deploy', 'image', 'spa']);
     for (const [name, job] of Object.entries(jobs)) {
       expect(job.if ?? '', name).not.toContain('vars.');
       // `environment:` changes the OIDC subject and breaks the AWS role trust.
@@ -83,9 +83,7 @@ describe('gke-release workflow', () => {
   it('asks only for an OIDC token, and may write to the repository only where it records the release', () => {
     const { permissions, jobs } = workflow();
     expect(permissions).toEqual({ contents: 'read' });
-    const { 'argocd-access': outside, ...rest } = jobs;
-    expect(outside.permissions).toEqual({ contents: 'read' });
-    for (const [name, job] of Object.entries(rest)) {
+    for (const [name, job] of Object.entries(jobs)) {
       expect(job.permissions, name).toEqual({ 'id-token': 'write', contents: name === 'deploy' ? 'write' : 'read' });
     }
   });
@@ -254,14 +252,21 @@ describe('gke-release workflow', () => {
     });
   });
 
-  it('checks from outside, after each release, that Argo CD is behind the sign-in; nothing waits for it', () => {
-    const { jobs } = workflow();
-    const job = jobs['argocd-access'] as Job & { needs?: string };
-    expect(job.needs).toBe('deploy');
+  // A workflow of its own: switch-cluster.sh and go-live.sh want a green
+  // release, and Argo CD's name must not be able to block them.
+  it('is followed by the outside check of the sign-in, in a workflow without rights', () => {
+    const out = spawnSync('yq', ['-o=json', '.', path.join(path.dirname(workflowFile), 'argocd-access.yaml')], { encoding: 'utf8' });
+    expect(out.status, out.stderr).toBe(0);
+    const access = JSON.parse(out.stdout);
+    expect(access.on).toEqual({ workflow_run: { workflows: ['GKE Release'], types: ['completed'], branches: ['main'] }, workflow_dispatch: null });
+    expect(text()).toMatch(/^name: GKE Release$/m);
+    expect(text()).not.toContain('check-argocd-access');
+    expect(access.permissions).toEqual({ contents: 'read' });
+    const [job] = Object.values(access.jobs) as Job[];
+    expect(job.permissions).toBeUndefined();
     const check = job.steps[stepIndex(job.steps, 'check-argocd-access.sh')];
     expect(check['continue-on-error']).toBeUndefined();
-    expect(job.steps.some((s) => /auth@|configure-aws/.test(s.uses ?? ''))).toBe(false);
-    for (const other of Object.values(jobs)) expect([(other as { needs?: string }).needs].flat()).not.toContain('argocd-access');
+    expect(JSON.stringify(access)).not.toMatch(/secrets\.|auth@|configure-aws/);
   });
 
   it('pushes to git only through deploy-branch.sh, and a failure there fails the release', () => {

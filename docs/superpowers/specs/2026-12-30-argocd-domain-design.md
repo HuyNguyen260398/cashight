@@ -61,7 +61,7 @@ The danger is an address that answers **without** IAP, for example after a wrong
 
 - **Order.** The DNS record comes last. Before it exists, the new address is checked from outside: a request without a sign-in must be sent to Google's sign-in page, never to Argo CD. If it is not, the route is removed. In the minutes between, only someone who guesses both the address and the name could see Argo CD's login page.
 - **In CI.** `check-argocd.sh` renders the new chart and fails if a route leads to a Service that IAP does not cover, or if anything else becomes public.
-- **Every release.** A separate job makes the same outside check. If it fails, the workflow is red, but the API's release is not rolled back.
+- **Every release.** A separate workflow makes the same outside check afterwards. If it fails, that workflow is red and the release stays green, because a red release would block moving to another cluster.
 - **Known limit.** Pods inside the cluster can reach Argo CD's login without IAP, as today. Only the API runs there besides Argo CD.
 
 ## What the owner does by hand, once

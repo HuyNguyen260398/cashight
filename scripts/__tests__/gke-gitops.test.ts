@@ -251,7 +251,7 @@ describe('check-argocd-access.sh', () => {
     const result = access();
     expect(result.status, result.stderr).toBe(0);
     for (const p of paths) expect(recorded().some((l) => l.includes(`nghuy.link${p}`))).toBe(true);
-    expect(recorded().find((l) => l.includes('/api/v1/session'))).toContain('-X POST');
+    expect(recorded().find((l) => l.includes('/api/v1/session'))).toMatch(/-X POST .*--data/); // Google refuses a POST without a length
     expect(recorded().some((l) => /--location|-L\b|--insecure|-k\b/.test(l))).toBe(false);
   });
 

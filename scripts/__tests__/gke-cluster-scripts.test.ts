@@ -566,11 +566,42 @@ exit 0`,
     });
 
     it('finishes a switch that stopped between the two', () => {
+      // Terraform keeps the new output even when the apply fails halfway, and
+      // the script has already saved the name.
       setup({ live: NEW, changes: [argocd(['192.0.2.12'])] });
-      writeFileSync(tfvars, `live_cluster = "${OLD}"\n`);
       const result = go([NEW]);
       expect(result.status, result.stderr).toBe(0);
       expect(applied()).toBe(true);
+    });
+
+    it("finishes one that stopped before the API's record", () => {
+      setup({ live: NEW });
+      const result = go([NEW]);
+      expect(result.status, result.stderr).toBe(0);
+      expect(applied()).toBe(true);
+    });
+
+    it('warns, and still moves the API, when the sign-in does not answer on the new cluster', () => {
+      setup({ changes: [SWITCHED, argocd(['192.0.2.12'])] });
+      const result = go([NEW]);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stderr).toContain('WARNING: argocd.cashight.nghuy.link');
+      expect(applied()).toBe(true);
+    });
+
+    it('does not warn when it does', () => {
+      setup({ changes: [SWITCHED, argocd(['192.0.2.12'])] });
+      stub(
+        'curl',
+        `case "$*" in
+  *" http://"*) exit 7 ;;
+  *argocd.cashight.nghuy.link:443:192.0.2.12:443*) printf 'HTTP/2 401\\r\\nx-goog-iap-generated-response: true\\r\\n' ;;
+  *) echo '{"status":"ok","revision":"new5678"}' ;;
+esac`,
+      );
+      const result = go([NEW]);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stderr).not.toContain('WARNING');
     });
 
     it.each<[string, unknown[], string]>([
@@ -683,12 +714,13 @@ exit 0`,
   });
 
   it('changes nothing when the cluster is already live', () => {
-    setup({ live: NEW });
+    // Something else waiting to be applied is not this script's business.
+    setup({ live: NEW, changes: [extra] });
     const before = saved();
     const result = go([NEW]);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('already');
-    expect(recorded().some((l) => / (plan|apply) /.test(l))).toBe(false);
+    expect(applied()).toBe(false);
     expect(saved()).toBe(before);
   });
 
@@ -757,6 +789,8 @@ describe('deleting one cluster', () => {
     address?: string;
     /** The address of Argo CD's own Gateway. */
     argocdAddress?: string;
+    /** What the nameserver says for Argo CD's name. */
+    argocdDnsAnswer?: string;
     /** Network name -> backend groups on it. */
     negs?: Record<string, string>;
     reachable?: boolean;
@@ -777,6 +811,7 @@ describe('deleting one cluster', () => {
     released = [OTHER],
     address = '192.0.2.2 RESERVED',
     argocdAddress = '192.0.2.12 RESERVED',
+    argocdDnsAnswer = '',
     negs = {},
     reachable = true,
     lookupFails = 'nothing',
@@ -841,7 +876,7 @@ exit 0`,
 esac
 exit 0`,
     );
-    stub('dig', `case "$*" in *" NS "*) echo ns-1.awsdns-01.org. ;; *) echo "${dnsAnswer}" ;; esac`);
+    stub('dig', `case "$*" in *" NS "*) echo ns-1.awsdns-01.org. ;; *argocd.cashight.nghuy.link*) echo "${argocdDnsAnswer}" ;; *) echo "${dnsAnswer}" ;; esac`);
   }
 
   const seams = () => ({ CLUSTERS_DIR: path.join(dir, 'clusters'), POLL_SECONDS: '0', LB_TIMEOUT_SECONDS: '0' });
@@ -899,6 +934,19 @@ exit 0`,
     expect(log.some((l) => l.includes(`get-credentials ${NAME} `))).toBe(true);
     expect(log.some((l) => l.startsWith('kubectl delete -n cashight') && l.includes('gateways.gateway.networking.k8s.io'))).toBe(true);
     expect(terraform().some((l) => / (plan|apply) /.test(l))).toBe(false);
+  });
+
+  it("delete-load-balancer.sh refuses while Argo CD's name points at the cluster", () => {
+    setup({ argocd: 'installed', argocdDnsAnswer: '192.0.2.12' });
+    const result = deleteLb();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('argocd.cashight.nghuy.link still points at');
+    expect(recorded().some((l) => l.startsWith('kubectl delete'))).toBe(false);
+  });
+
+  it("delete-load-balancer.sh goes on when Argo CD's name points at another cluster", () => {
+    setup({ argocd: 'installed', argocdDnsAnswer: '192.0.2.13' });
+    expect(deleteLb().status).toBe(0);
   });
 
   // The policy last: without it, Argo CD would be open until the load balancer is gone.
