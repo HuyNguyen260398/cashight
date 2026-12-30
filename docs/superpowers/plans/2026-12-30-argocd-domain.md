@@ -96,7 +96,7 @@ Then: the full suite, one fresh review of the branch, one fix pass, pull request
 ## Rollout (each apply needs its own yes)
 
 1. **`terraform/gke`.** The owner adds their address to `terraform.tfvars`. Plan: only additions (2 APIs, approval and its record, role, secret container). Apply.
-2. **The owner, in the Cloud console:** consent screen (External, published), a client of type Web application, its return address, and the client secret stored from the clipboard:
+2. **The owner, in the Cloud console:** consent screen (External; in Testing is enough, with the owner as test user), a client of type Web application, its return address, and the client secret stored from the clipboard:
    ```bash
    pbpaste | tr -d '\n' | gcloud secrets versions add cashight-argocd-iap-client --project cashight --data-file=-
    ```
