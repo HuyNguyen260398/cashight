@@ -84,8 +84,9 @@ Every push to `main` (every merged PR) that touches the app, the overlay, the re
    4. `kubectl apply -k`, then `kubectl rollout status --timeout=5m`. The rollout is `maxSurge 1, maxUnavailable 0`; each old pod keeps serving for 45 s after its `/readyz` turns 503, because the global load balancer keeps sending it requests for up to about 20 s.
    5. `scripts/gke/api-endpoint.sh` prints the cluster's static IP when the API hostname does not resolve to it, so the checks connect there with the hostname kept for TLS; for the live cluster it prints nothing and the checks go through DNS. `wait-revision.sh` waits until `/health` reports the new pod-template hash.
    6. API smoke suite with a freshly minted token (`SMOKE_SCOPE=api`), including `SMOKE_EXPECT_AI_SUMMARY_DISABLED=true`. After the first cluster it accepts a cached Cost Explorer answer (`SMOKE_ACCEPT_CACHED_COSTS=true`), because the clusters share that cache.
-   7. `prune-config.sh` deletes release ConfigMaps no retained ReplicaSet uses.
-   8. On any failure: every cluster and the Lambdas are rolled back (§5), and the job fails.
+   7. Record the release on the branch `deploy` (`scripts/gke/release-clusters.sh publish`): one commit per cluster with its finished manifests, `clusters/<name>/manifests.yaml`, and no application code. `scripts/gke/deploy-branch.sh` is its only writer; never edit it by hand. It holds what runs, for Argo CD to read ([design](./superpowers/specs/2026-12-30-gitops-argocd-design.md)). If this fails, so does the release.
+   8. `prune-config.sh` deletes release ConfigMaps no retained ReplicaSet uses.
+   9. On any failure: every cluster and the Lambdas are rolled back (§5), and the job fails.
 3. **spa**: only after **deploy** passes, build the web app for `cashight.nghuy.link` with the dedicated client, upload it, invalidate CloudFront, then the web app smoke suite (`SMOKE_SCOPE=app`).
 
 Do not run the full smoke suite by hand within 5 minutes before or during a release: the Cost Explorer check's refresh has a 5-minute cooldown per query, and the release's check then gets `CACHE` and fails.

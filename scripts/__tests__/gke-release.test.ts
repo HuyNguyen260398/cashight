@@ -80,11 +80,11 @@ describe('gke-release workflow', () => {
     }
   });
 
-  it('asks only for an OIDC token and read access', () => {
+  it('asks only for an OIDC token, and may write to the repository only where it records the release', () => {
     const { permissions, jobs } = workflow();
     expect(permissions).toEqual({ contents: 'read' });
     for (const [name, job] of Object.entries(jobs)) {
-      expect(job.permissions, name).toEqual({ 'id-token': 'write', contents: 'read' });
+      expect(job.permissions, name).toEqual({ 'id-token': 'write', contents: name === 'deploy' ? 'write' : 'read' });
     }
   });
 
@@ -169,6 +169,7 @@ describe('gke-release workflow', () => {
       'pin-image.sh',
       'mint-smoke-token.sh',
       'release-clusters.sh deploy',
+      'release-clusters.sh publish',
       'release-clusters.sh prune',
       'release-clusters.sh rollback',
       'scripts/gke/rollback.sh',
@@ -251,8 +252,15 @@ describe('gke-release workflow', () => {
     });
   });
 
-  it('never pushes to git', () => {
+  it('pushes to git only through deploy-branch.sh, and a failure there fails the release', () => {
     expect(text()).not.toContain('git push');
+    const steps = workflow().jobs.deploy.steps;
+    const publish = steps[stepIndex(steps, 'release-clusters.sh publish')];
+    expect(publish['continue-on-error']).toBeUndefined();
+    expect(publish.if).toBeUndefined();
+    const release = readFileSync(path.join(root, 'scripts/gke/release-clusters.sh'), 'utf8');
+    expect(release).toContain('scripts/gke/deploy-branch.sh');
+    expect(release).not.toContain('git push');
   });
 });
 

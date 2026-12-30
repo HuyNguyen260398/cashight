@@ -8,7 +8,10 @@
 #   (a) gke-release.yaml's push.branches is not exactly [main];
 #   (b) application-deploy.yaml has a pull_request trigger, or lacks
 #       workflow_dispatch;
-#   (c) any other workflow has a push trigger on main.
+#   (c) any other workflow has a push trigger on main;
+#   (d) a push to the branch deploy, which every release makes, would start any
+#       workflow: its push trigger names deploy, uses a wildcard, or has no
+#       branch filter.
 # Needs yq (mikefarah, v4).
 set -euo pipefail
 
@@ -33,9 +36,26 @@ v1=.github/workflows/application-deploy.yaml
 
 for f in .github/workflows/*.yaml .github/workflows/*.yml; do
   [ -f "$f" ] && [ "$f" != "$gke" ] || continue
-  if [ "$(yq '[.on.push.branches // [] | .[] | select(. == "main")] | length' "$f")" != 0 ]; then
+  if [ "$(yq '.on' -o=json "$f" | jq '[objects | .push.branches? // [] | .[] | select(. == "main")] | length')" != 0 ]; then
     fail "$f: only $gke may run on a push to main"
   fi
+done
+
+for f in .github/workflows/*.yaml .github/workflows/*.yml; do
+  [ -f "$f" ] || continue
+  # `on` is a name, a list of names or a map; a push filtered by tags alone does
+  # not run for branches.
+  runs=$(yq -o=json '.on' "$f" | jq '
+    if type == "string" then . == "push"
+    elif type == "array" then index("push") != null
+    elif has("push") | not then false
+    else (.push // {})
+      | if has("branches") then any(.branches[]; . == "deploy" or test("[*?+\\[!]"))
+        elif has("branches-ignore") then (.["branches-ignore"] | index("deploy")) == null
+        else (has("tags") or has("tags-ignore")) | not
+        end
+    end')
+  [ "$runs" = false ] || fail "$f: must not run on a push to deploy"
 done
 
 if [ "$failures" -gt 0 ]; then

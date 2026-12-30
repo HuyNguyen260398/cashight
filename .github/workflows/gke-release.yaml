@@ -4,8 +4,10 @@ name: GKE Release
 # docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md) from main: since
 # docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md it is
 # the main app, and this is the only workflow a merge to main runs
-# (scripts/gke/check-release-triggers.sh). There is no Argo CD: this
-# workflow pushes the release and proves it worked.
+# (scripts/gke/check-release-triggers.sh). This workflow pushes the release
+# and proves it worked, then records it on the branch deploy. Argo CD will take
+# over the pushing in stage 3 of
+# docs/superpowers/plans/2026-12-30-gitops-argocd.md.
 #   image  - builds the amd64 backend image into Artifact Registry and
 #            resolves its digest.
 #   deploy - deploys both cashight-gcp worker Lambdas and the shared auth guard
@@ -106,8 +108,8 @@ jobs:
             docker push "${REPOSITORY}:${TAG}"
           fi
 
-      # No pin commit: the digest is applied in the runner and recorded in the
-      # job summary, which is enough to trace a release.
+      # No pin commit on main: the digest is applied in the runner, and recorded
+      # in the job summary and on the branch deploy.
       - name: Resolve digest
         id: digest
         run: |
@@ -125,7 +127,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     permissions:
       id-token: write
-      contents: read
+      contents: write # the branch deploy, only through deploy-branch.sh
     env:
       REPOSITORY: ${{ vars.GKE_ARTIFACT_REPOSITORY }}/cashight-backend
       DIGEST: ${{ needs.image.outputs.digest }}
@@ -223,6 +225,12 @@ jobs:
           SMOKE_NATIVE_ACCESS_TOKEN: ${{ steps.token.outputs.token }}
           SMOKE_REQUIRE_NATIVE_AUTH: 'true'
           SMOKE_EXPECT_AI_SUMMARY_DISABLED: 'true'
+
+      # After the checks, so the branch only ever names what really runs. Last
+      # step that can fail a release: whatever follows must not, or the branch
+      # would keep a release that was rolled back.
+      - name: Record the release on the deploy branch
+        run: bash scripts/gke/release-clusters.sh publish "${RUNNER_TEMP}/clusters"
 
       # Keeps the ConfigMaps the retained ReplicaSets use; a failure here
       # does not fail a release that already passed its checks.

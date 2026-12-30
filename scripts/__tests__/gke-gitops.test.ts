@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -210,5 +210,249 @@ cat "${dir}/answer-$n" 2>/dev/null || { echo "connection refused" >&2; exit 1; }
     answers(app());
     expect(run('wait-argocd.sh', args).status).toBe(1);
     expect(recorded()).toEqual([]);
+  });
+});
+
+// ── The branch `deploy` ──────────────────────────────────────────────────────
+// Against a real bare repository: what matters is what Git ends up with.
+
+describe('the deploy branch', { timeout: 30_000 }, () => {
+  const LIVE = 'cashight-gke';
+  const OTHER = 'cashight-gke-2';
+  const SHA = 'c'.repeat(40);
+  const manifest = (marker = 'one', image = `registry.example/cashight-backend@sha256:${'d'.repeat(64)}`) =>
+    `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ${marker}\nspec:\n  template:\n    spec:\n      containers:\n        - image: ${image}\n          name: app\n`;
+
+  let repo: string;
+  let remote: string;
+
+  const gitEnv = { GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' };
+  function git(cwd: string, ...args: string[]) {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, HOME: dir, ...gitEnv } });
+    if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trim();
+  }
+  const head = () => git(remote, 'for-each-ref', '--format=%(objectname)', 'refs/heads/deploy');
+  const files = () => git(remote, 'ls-tree', '-r', '--name-only', 'deploy').split('\n');
+  const content = (cluster: string) => `${git(remote, 'show', `deploy:clusters/${cluster}/manifests.yaml`)}\n`;
+  const count = () => Number(git(remote, 'rev-list', '--count', 'deploy'));
+
+  function script(name: string, args: string[], env: Record<string, string> = {}) {
+    return spawnSync('bash', [`scripts/gke/${name}`, ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`, CALLS: calls, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', ...env },
+    });
+  }
+  const branch = (...args: string[]) => script('deploy-branch.sh', args);
+  function commit(cluster: string, body: string) {
+    const file = path.join(dir, 'manifest.yaml');
+    writeFileSync(file, body);
+    return branch('commit', cluster, file, SHA);
+  }
+
+  beforeEach(() => {
+    repo = path.join(dir, 'repo');
+    remote = path.join(dir, 'remote.git');
+    mkdirSync(repo);
+    git(dir, 'init', '-q', '--bare', remote);
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'remote', 'add', 'origin', remote);
+    cpSync(path.join(root, 'scripts/gke'), path.join(repo, 'scripts/gke'), { recursive: true });
+    writeFileSync(path.join(repo, 'application.ts'), 'code');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'main');
+  });
+
+  it('is created by the first commit, with the manifest and no application code', () => {
+    expect(branch('head').stdout).toBe('');
+    const result = commit(LIVE, manifest());
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe(head());
+    expect(branch('head').stdout.trim()).toBe(head());
+    expect(files()).toEqual([`clusters/${LIVE}/manifests.yaml`]);
+    expect(content(LIVE)).toBe(manifest());
+    expect(git(remote, 'log', '-1', '--format=%s|%an', 'deploy')).toBe(`release(${LIVE}): ${SHA.slice(0, 12)}|github-actions[bot]`);
+  });
+
+  it("names the workflow's run", () => {
+    const file = path.join(dir, 'manifest.yaml');
+    writeFileSync(file, manifest());
+    const env = { GITHUB_SERVER_URL: 'https://github.example', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '42' };
+    expect(script('deploy-branch.sh', ['commit', LIVE, file, SHA], env).status).toBe(0);
+    expect(git(remote, 'log', '-1', '--format=%b', 'deploy')).toContain('https://github.example/o/r/actions/runs/42');
+  });
+
+  it('gets no commit when nothing changed', () => {
+    commit(LIVE, manifest());
+    const before = head();
+    const result = commit(LIVE, manifest());
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe(before);
+    expect(count()).toBe(1);
+  });
+
+  // The other cluster may run on after its folder left main.
+  it("keeps every other cluster's file", () => {
+    commit(OTHER, manifest('other'));
+    expect(commit(LIVE, manifest()).status).toBe(0);
+    expect(files()).toEqual([`clusters/${OTHER}/manifests.yaml`, `clusters/${LIVE}/manifests.yaml`].sort());
+    expect(content(OTHER)).toBe(manifest('other'));
+  });
+
+  it('goes back by adding a commit', () => {
+    const first = commit(LIVE, manifest('one')).stdout.trim();
+    commit(LIVE, manifest('two'));
+    const second = commit(OTHER, manifest('other')).stdout.trim();
+    const result = branch('revert', first);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe(head());
+    expect(content(LIVE)).toBe(manifest('one'));
+    expect(files()).toEqual([`clusters/${LIVE}/manifests.yaml`]);
+    expect(count()).toBe(4);
+    expect(git(remote, 'rev-parse', 'deploy^')).toBe(second);
+  });
+
+  it('is written and reverted from a shallow checkout, as in GitHub Actions', () => {
+    git(repo, 'push', '-q', 'origin', 'main');
+    const first = commit(LIVE, manifest('one')).stdout.trim();
+    commit(LIVE, manifest('two'));
+    const full = repo;
+    repo = path.join(dir, 'shallow');
+    git(dir, 'clone', '-q', '--depth', '1', '--branch', 'main', `file://${remote}`, repo);
+    expect(git(repo, 'rev-parse', '--is-shallow-repository')).toBe('true');
+    expect(commit(LIVE, manifest('three')).status).toBe(0);
+    const result = branch('revert', first);
+    repo = full;
+    expect(result.status, result.stderr).toBe(0);
+    expect(content(LIVE)).toBe(manifest('one'));
+    expect(count()).toBe(4);
+  });
+
+  // A release that failed before it committed: the last good one stays.
+  it('is left alone by a revert to where it already is', () => {
+    const only = commit(LIVE, manifest()).stdout.trim();
+    const result = branch('revert', only);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe(only);
+    expect(count()).toBe(1);
+  });
+
+  it('is not reverted to a commit it never held', () => {
+    commit(LIVE, manifest());
+    const before = head();
+    expect(branch('revert', git(repo, 'rev-parse', 'main')).status).toBe(1);
+    expect(branch('revert', 'e'.repeat(40)).status).toBe(1);
+    expect(head()).toBe(before);
+  });
+
+  it('is never forced: a rejected push fails', () => {
+    commit(LIVE, manifest());
+    const before = head();
+    const hook = path.join(remote, 'hooks/pre-receive');
+    writeFileSync(hook, '#!/bin/sh\nexit 1\n');
+    chmodSync(hook, 0o755);
+    const result = commit(LIVE, manifest('two'));
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(head()).toBe(before);
+    expect(readFileSync(path.join(root, 'scripts/gke/deploy-branch.sh'), 'utf8')).not.toMatch(/--force|push.* -f|"\+/);
+  });
+
+  it('is not taken for missing when the remote cannot be reached', () => {
+    const result = script('deploy-branch.sh', ['head'], { DEPLOY_REMOTE: path.join(dir, 'nowhere.git') });
+    expect(result.status).not.toBe(0);
+  });
+
+  it.each([
+    ['is empty', ''],
+    ['still has a value of the base', manifest('set-by-cluster')],
+    ['has no image', 'kind: ConfigMap\n'],
+    ['has an image without a digest', manifest('one', 'cashight-backend:latest')],
+    ['has one pinned image and one that is not', `${manifest()}---\n${manifest('two', 'busybox')}`],
+    ['holds a Secret', `${manifest()}---\nkind: Secret\n`],
+  ])('refuses a manifest that %s', (_case, body) => {
+    expect(commit(LIVE, body).status).toBe(1);
+    expect(head()).toBe('');
+  });
+
+  it.each([[[]], [['push']], [['commit', LIVE]], [['commit', '../x', 'manifest.yaml', SHA]], [['commit', LIVE, 'missing.yaml', SHA]], [['revert']], [['revert', 'main']]])(
+    'refuses the arguments %j',
+    (args) => {
+      expect(branch(...args).status).toBe(1);
+      expect(head()).toBe('');
+    },
+  );
+
+  describe('release-clusters.sh publish', () => {
+    const publish = (env: Record<string, string> = {}) => script('release-clusters.sh', ['publish', path.join(dir, 'work')], { SHA, ...env });
+    beforeEach(() => {
+      for (const name of [LIVE, OTHER]) mkdirSync(path.join(repo, 'deploy/gke/clusters', name), { recursive: true });
+      for (const name of [LIVE, OTHER]) writeFileSync(path.join(dir, `${name}.yaml`), manifest(name));
+      stub('kubectl', `[ "$1" = kustomize ] && cat "${dir}/$(basename "$2").yaml"`);
+    });
+
+    it('records what every cluster runs, without touching a cluster', () => {
+      const result = publish();
+      expect(result.status, result.stderr).toBe(0);
+      expect(content(LIVE)).toBe(manifest(LIVE));
+      expect(content(OTHER)).toBe(manifest(OTHER));
+      expect(recorded().every((l) => l.startsWith('kubectl kustomize '))).toBe(true);
+    });
+
+    it('records none when one cannot be rendered', () => {
+      rmSync(path.join(dir, `${OTHER}.yaml`));
+      expect(publish().status).not.toBe(0);
+      expect(head()).toBe('');
+    });
+
+    it('takes back the first when the second is refused', () => {
+      publish();
+      const [live, other] = [content(LIVE), content(OTHER)];
+      writeFileSync(path.join(dir, `${LIVE}.yaml`), manifest('new'));
+      writeFileSync(path.join(dir, `${OTHER}.yaml`), manifest('new', 'busybox'));
+      expect(publish().status).not.toBe(0);
+      expect([content(LIVE), content(OTHER)]).toEqual([live, other]);
+    });
+
+    it('needs the commit it records', () => {
+      expect(publish({ SHA: '' }).status).not.toBe(0);
+      expect(head()).toBe('');
+    });
+  });
+
+  // A push to `deploy` must start no workflow, above all no release.
+  describe('check-release-triggers.sh', () => {
+    const check = (on: string) => {
+      cpSync(path.join(root, '.github/workflows'), path.join(repo, '.github/workflows'), { recursive: true });
+      writeFileSync(path.join(repo, '.github/workflows/extra.yaml'), `name: Extra\n${on}\njobs: {}\n`);
+      return script('check-release-triggers.sh', []);
+    };
+
+    it.each([
+      ['on:\n  pull_request:'],
+      ['on: workflow_dispatch'],
+      ['on: [pull_request, workflow_dispatch]'],
+      ['on:\n  push:\n    branches: [docs]'],
+      ['on:\n  push:\n    tags: [v1]'],
+      ['on:\n  push:\n    branches-ignore: [main, deploy]'],
+    ])('accepts %j', (on) => {
+      const result = check(on);
+      expect(result.status, result.stderr).toBe(0);
+    });
+
+    it.each([
+      ['on:\n  push:\n    branches: [deploy]'],
+      ["on:\n  push:\n    branches: ['**']"],
+      ['on:\n  push:'],
+      ['on: push'],
+      ['on: [push, pull_request]'],
+      ["on:\n  push:\n    paths: ['clusters/**']"],
+      ['on:\n  push:\n    branches-ignore: [main]'],
+    ])('refuses %j', (on) => {
+      const result = check(on);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('extra.yaml');
+    });
   });
 });
