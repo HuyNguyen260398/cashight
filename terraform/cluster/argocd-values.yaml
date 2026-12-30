@@ -1,0 +1,89 @@
+# Settings of the argo-cd chart that argocd.tf installs. Checked by
+# scripts/gke/check-argocd.sh.
+#
+# Every container needs a size: Autopilot bills requests, and gives a container
+# without any 0.5 CPU and 2 GiB, about $29 a month each. The sizes are estimates
+# until measured (docs/superpowers/specs/2026-12-30-gitops-argocd-design.md);
+# memory may grow to twice the request.
+global:
+  networkPolicy:
+    create: true
+
+configs:
+  cm:
+    # Ask Git once a minute: a release waits for this. The defaults are 120 s
+    # plus up to 60 s at random.
+    timeout.reconciliation: 60s
+    timeout.reconciliation.jitter: 0s
+
+controller:
+  # Read the cluster, write nothing: the default is every right on everything.
+  # What it may write is a role in `cashight` only (argocd.tf).
+  clusterRoleRules:
+    enabled: true
+    rules:
+      - apiGroups: ["*"]
+        resources: ["*"]
+        verbs: ["get", "list", "watch"]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+server:
+  clusterRoleRules:
+    enabled: true
+    rules:
+      - apiGroups: ["*"]
+        resources: ["*"]
+        verbs: ["get", "list", "watch"]
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+repoServer:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+redis:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+# The job that makes the Redis password, once per install or upgrade.
+redisSecretInit:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+# Off: no sign-in through another service, one application, no email yet.
+dex:
+  enabled: false
+
+applicationSet:
+  replicas: 0
+  # Sized all the same, for the day it is turned on.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+notifications:
+  enabled: false
