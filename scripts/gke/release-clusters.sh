@@ -4,6 +4,7 @@
 #
 #   release-clusters.sh record   <work-dir>  credentials and current revision
 #   release-clusters.sh deploy   <work-dir>  apply, then check, one by one
+#   release-clusters.sh publish  <work-dir>  record what runs on the branch deploy
 #   release-clusters.sh prune    <work-dir>  delete unused release ConfigMaps
 #   release-clusters.sh rollback <work-dir>  restore all; always exits 1
 #
@@ -15,14 +16,15 @@
 # command cannot reach another cluster through a shared current context.
 #
 # `deploy` reads API_URL and the smoke suite's SMOKE_* variables; it sets the
-# scope, the address and the cost check itself.
+# scope, the address and the cost check itself. `publish` reads SHA, the released
+# commit of main, and what deploy-branch.sh reads.
 #
 # Test seams (scripts/__tests__/gke-cluster-scripts.test.ts): CLUSTERS_DIR,
 # HEALTH_TIMEOUT, STABLE_CHECKS, POLL_SECONDS.
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 record|deploy|prune|rollback <work-dir>" >&2
+  echo "usage: $0 record|deploy|publish|prune|rollback <work-dir>" >&2
   exit 1
 }
 die() {
@@ -33,7 +35,7 @@ log() { echo "==> $*"; }
 
 [ "$#" -eq 2 ] || usage
 command=$1 work=$2
-case "$command" in record | deploy | prune | rollback) ;; *) usage ;; esac
+case "$command" in record | deploy | publish | prune | rollback) ;; *) usage ;; esac
 
 cd "$(git rev-parse --show-toplevel)"
 CLUSTERS_DIR=${CLUSTERS_DIR:-deploy/gke/clusters}
@@ -120,6 +122,38 @@ deploy() {
     deploy_one "$name" "$cached"
     # The clusters share the cost cache, which this check has just filled.
     cached=true
+  done
+}
+
+# record_commit <name>: three tries, so one network error does not undo a healthy
+# release. If an earlier push did land, the next try finds nothing to change.
+record_commit() {
+  local name=$1 try
+  for try in 1 2 3; do
+    [ "$try" = 1 ] || sleep "${POLL_SECONDS:-5}"
+    if bash scripts/gke/deploy-branch.sh commit "$name" "$work/$name.yaml" "$SHA"; then return 0; fi
+  done
+  return 1
+}
+
+# All or none, like the release: every cluster is rendered and checked first, and
+# a commit that fails takes back the ones before it.
+publish() {
+  : "${SHA:?SHA is not set}"
+  mkdir -p "$work"
+  local name before
+  for name in "${clusters[@]}"; do
+    kubectl kustomize "$CLUSTERS_DIR/$name" >"$work/$name.yaml"
+    bash scripts/gke/deploy-branch.sh check "$name" "$work/$name.yaml"
+  done
+  before=$(bash scripts/gke/deploy-branch.sh head)
+  for name in "${clusters[@]}"; do
+    log "Recording $name on the branch deploy"
+    record_commit "$name" && continue
+    if [ -z "$before" ] || ! bash scripts/gke/deploy-branch.sh revert "$before"; then
+      echo "release-clusters: deploy still names ${SHA:0:12} if any commit of it landed; this release is rolled back" >&2
+    fi
+    die "$name was not recorded"
   done
 }
 

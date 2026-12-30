@@ -1,5 +1,6 @@
 # The merged API on GKE Autopilot, served at api.cashight.nghuy.link through a
-# GKE Gateway. Applied with kubectl by the release workflow; there is no Argo CD.
+# GKE Gateway. Applied with kubectl by the release workflow, which
+# then records it on the branch deploy, for Argo CD.
 #
 # Not applied by itself: each folder in ../clusters adds the four values that
 # belong to one cluster (certificate map, IP address, TLS policy, API role),
