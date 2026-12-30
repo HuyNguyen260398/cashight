@@ -55,6 +55,11 @@ Flux was compared first. It is lighter (about $8 to $10 a month), but it is not 
   <img alt="GitHub Actions builds the image, pushes it to Artifact Registry, deploys the Lambdas and web app to AWS, and writes a commit to the deploy branch. Argo CD, inside the cluster, reads that branch and syncs cashight-api. GitHub Actions only reads status from the cluster. The owner reaches Argo CD by port-forward." src="../../diagrams/gitops/gitops-architecture.png">
 </picture>
 
+### Comparing with Git (added 2026-12-30, found in stage 2)
+
+- The API server does the comparing (`ServerSideDiff=true`). Argo CD's own comparison would for ever report the defaults Kubernetes adds inside the lists of the Gateway and the HTTPRoutes.
+- One field is ignored, also when syncing: the Service annotation `cloud.google.com/neg`, which GKE's Gateway controller replaces within seconds of every apply. Otherwise the application would never be `Synced`, every release would time out, and self-heal would fight Google's controller.
+
 ### The deploy branch
 
 - A branch `deploy` in this repository holds `clusters/<name>/manifests.yaml`: the finished output of `kubectl kustomize` for that cluster, with the real digest and ConfigMap name. People still edit `deploy/gke` on `main`, by pull request.

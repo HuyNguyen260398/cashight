@@ -340,6 +340,25 @@ run "argocd_manual" {
     error_message = "manual: nothing syncs by itself"
   }
 
+  # Kubernetes fills in defaults inside the lists of a Gateway and an HTTPRoute;
+  # compared by Argo CD itself, they would differ for ever.
+  assert {
+    condition     = yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.additionalAnnotations == { "argocd.argoproj.io/compare-options" = "ServerSideDiff=true" }
+    error_message = "the API server does the comparing"
+  }
+
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.ignoreDifferences == [{
+        kind         = "Service"
+        name         = "cashight-api"
+        jsonPointers = ["/metadata/annotations/cloud.google.com~1neg"]
+      }] &&
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.syncOptions == ["RespectIgnoreDifferences=true"]
+    )
+    error_message = "GKE's own annotation is neither reported nor overwritten"
+  }
+
   assert {
     condition = (
       yamldecode(helm_release.argocd_app[0].values[0]).projects.cashight.sourceRepos == ["https://github.com/HuyNguyen260398/cashight"] &&
@@ -383,7 +402,7 @@ run "argocd_heal" {
   assert {
     condition = (
       yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.automated == { prune = true, selfHeal = true } &&
-      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.syncOptions == ["PruneLast=true"]
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.syncOptions == ["RespectIgnoreDifferences=true", "PruneLast=true"]
     )
     error_message = "heal: undoes manual changes, and removes old objects last"
   }
