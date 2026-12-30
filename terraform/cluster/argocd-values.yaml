@@ -6,6 +6,8 @@
 # until measured (docs/superpowers/specs/2026-12-30-gitops-argocd-design.md);
 # memory may grow to twice the request.
 global:
+  # Behind Google sign-in (argocd_access.tf).
+  domain: argocd.cashight.nghuy.link
   # Every part runs once, so there is nothing to spread. Autopilot can refuse a
   # pod with anti-affinity that asks for less than 0.5 CPU.
   affinity:
@@ -37,6 +39,9 @@ controller:
       memory: 1Gi
 
 server:
+  service:
+    # Argo CD serves HTTPS itself, for its load balancer as for the tunnel.
+    servicePortHttpsAppProtocol: HTTPS
   clusterRoleRules:
     enabled: true
     rules:

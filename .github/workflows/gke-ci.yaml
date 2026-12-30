@@ -9,6 +9,7 @@ on:
     paths:
       - 'terraform/modules/**'
       - 'terraform/cluster/argocd*'
+      - 'terraform/cluster/charts/**'
       - 'deploy/**'
       - 'scripts/gke/**'
       - 'scripts/shared/**'

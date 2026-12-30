@@ -1,0 +1,8 @@
+# All set by argocd_access.tf; the chart does not render without them.
+hostname: ""
+addressName: ""
+certificateMap: ""
+sslPolicy: ""
+iap:
+  clientId: ""
+  secretName: ""

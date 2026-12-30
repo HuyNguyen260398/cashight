@@ -42,3 +42,8 @@ output "api_role_arn" {
   description = "AWS role the API pod assumes with its service account token."
   value       = aws_iam_role.api.arn
 }
+
+output "argocd_ip_address" {
+  description = "Static IPv4 of Argo CD's own Gateway, for scripts/gke/check-argocd-access.sh."
+  value       = google_compute_global_address.argocd.address
+}
