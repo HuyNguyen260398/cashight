@@ -1,6 +1,6 @@
 # GitOps for the GKE stack with Argo CD
 
-Date: 2026-12-30. Status: waiting for the owner's approval.
+Date: 2026-12-30. Status: approved by the owner on 2026-12-30; "Losing the whole cluster" and stage 5 were added afterwards, at the owner's question.
 
 ## Why
 
@@ -109,6 +109,24 @@ Argo CD's polling adds up to about a minute to each cluster.
 - **Bad release that passed its checks:** revert on `main` by pull request, as today.
 - **Argo CD itself is down:** the running API is not affected. The release times out and fails, and the old version keeps serving. In an emergency the owner turns automatic sync off on the application, uses `kubectl`, then turns it on again. `docs/gke.md` gets the exact commands.
 
+### Losing the whole cluster
+
+Argo CD goes down with the cluster it runs in, so it is never needed to get the cluster back.
+
+| What is broken | What still works | What to do |
+|---|---|---|
+| Argo CD only | The API, `kubectl`, the Google console | Apply `terraform/cluster` again; use `kubectl` meanwhile |
+| The nodes or the API, but the control plane answers | `kubectl`, the Google console | Repair, or replace the cluster |
+| The whole cluster | Git, the image registry, Terraform state, all data on AWS, the web app's pages | Build `<new>`, release to it, `switch-cluster.sh <new> --emergency` |
+| The whole region `asia-southeast1` | Git, Terraform state, data on AWS | **Not covered.** The image registry is in that region too. Accepted for a personal app |
+
+- Nothing in the cluster needs a backup. Argo CD's settings are in Terraform and its desired state is in Git. Only the admin password and the email secret are put back by hand.
+- From the times recorded on 2026-12-28 (build 8 minutes, certificate 5 to 40, first release 14), expect roughly 30 to 65 minutes without the API.
+- **Gap found:** a release deploys to every folder in `deploy/gke/clusters`, so it would fail on the lost cluster. The recovery pull request must add `<new>` and remove the lost one together. A runbook, `docs/runbooks/gke-cluster-lost.md`, gives the steps, and stage 5 tries them.
+- A folder that leaves `main` is never deleted from `deploy` by the release. Otherwise Argo CD on a cluster that still runs would see its application emptied.
+
+A second, always-on management cluster would remove the shared failure, but adds about $73 a month and can fail as well.
+
 ### Rights of the release workflow
 
 At the end it keeps only read access: the `view` role in `cashight`, read on the Gateway kinds, and read on applications in `argocd`. Its `edit` binding and Gateway write rules are removed.
@@ -124,6 +142,7 @@ Argo CD emails the owner when a sync fails, or when the application becomes degr
 | `release-clusters.sh` | Commit, wait for Argo CD and revert, instead of `kubectl apply` and undo |
 | `rollback.sh`, `record-revision.sh` | API part replaced by the Git revert; Lambda part stays |
 | `prune-config.sh` | Deleted; Argo CD prunes |
+| `apply-cluster.sh` | It refuses every plan that destroys something. New option `--allow-destroy <address>` for the exact objects a stage removes |
 | `delete-load-balancer.sh` | Delete the application first (its objects stay), or self-heal recreates the Gateway while it is being deleted |
 | Comments, `docs/gke.md`, migration runbook, README | Describe the new flow; the README's release diagram is replaced |
 
@@ -137,9 +156,10 @@ Each stage is its own pull request. The owner merges it and approves each apply.
 | 2. Observe | `deploy` branch seeded from the live release; application on manual sync. Releases still use `kubectl`, then record their result on `deploy` | Two releases show no difference except Argo CD's own tracking annotation; memory measured | Delete the application; its objects stay |
 | 3. Switch | The owner makes one manual sync. Automatic sync on; then the workflow releases through Git; then self-heal and prune | One good release, one failed on purpose, and one manual change undone | Automatic sync off, revert the workflow |
 | 4. Lock down | Workflow loses write access; notifications on; docs updated | A release passes with read-only rights; a test email arrives | Restore the binding |
+| 5. Recovery drill | A temporary cluster `cashight-gke-2` is built from Terraform and Git, checked, and deleted the same day. Users stay on `cashight-gke` | Its Argo CD deploys the API without a manual step; the time is written in the runbook | Delete the temporary cluster |
 
 - In stage 3 self-heal comes last, so there are never two writers in conflict.
-- The failed release uses a new `drill` option when the workflow is started by hand. It fails the checks on purpose after the new version is live.
+- The failed release uses a new `drill` option when the workflow is started by hand. It gives the pods an extra annotation, so that a new version really rolls out, and fails the checks on purpose once it is live.
 - ConfigMaps left from before Argo CD are not tracked by it. They are deleted once, by hand, in stage 3.
 
 ## Cost
