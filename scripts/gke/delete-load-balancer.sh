@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# First half of deleting a cluster: removes its Gateway, routes and Service, so
+# First half of deleting a cluster: removes its Argo CD application (or it would
+# put everything back), then its Gateway, routes and Service, so
 # that GKE's controllers delete the load balancer, and waits until nothing is
 # left that would block deleting its IP address and network.
 #
@@ -75,6 +76,15 @@ export KUBECONFIG="$work/kubeconfig"
 
 if bash scripts/gke/cluster-credentials.sh "$name" "$KUBECONFIG" >/dev/null 2>&1 &&
   kubectl get --raw /readyz >/dev/null 2>&1; then
+  # First, or Argo CD creates the Gateway again while it is being deleted. The
+  # application has no finalizer, so deleting it leaves its objects in place.
+  argocd=$(kubectl get crd applications.argoproj.io --ignore-not-found -o name) ||
+    die "cannot tell whether $name runs Argo CD"
+  if [ -n "$argocd" ]; then
+    log "Deleting the Argo CD application of $name"
+    kubectl delete applications.argoproj.io cashight -n argocd --ignore-not-found --wait=true --timeout=2m ||
+      die "the Argo CD application of $name is still there; its Gateway would come back"
+  fi
   log "Deleting the Gateway, routes and Service of $name (GKE then deletes the load balancer)"
   kubectl delete -n cashight --all --ignore-not-found --wait=true --timeout=10m \
     gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,gcpgatewaypolicies.networking.gke.io,healthcheckpolicies.networking.gke.io,services

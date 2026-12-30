@@ -116,6 +116,51 @@ exit 0`,
     expect(result.stderr).toContain('google_compute_global_address.api');
     expect(terraform().some((l) => / apply /.test(l))).toBe(false);
   });
+
+  describe('--allow-destroy', () => {
+    const EDIT = 'kubernetes_role_binding_v1.ci_edit';
+    const applied = () => terraform().some((l) => / apply /.test(l));
+
+    it('lets a plan destroy exactly the named object', () => {
+      stubTerraform([change(EDIT, ['delete'])]);
+      const result = run('apply-cluster.sh', ['cashight-gke', '--allow-destroy', EDIT]);
+      expect(result.status, result.stderr).toBe(0);
+      expect(applied()).toBe(true);
+    });
+
+    it('may be given more than once, next to --plan-only', () => {
+      stubTerraform([change(EDIT, ['delete']), change('helm_release.argocd', ['delete'])]);
+      const args = ['cashight-gke', '--allow-destroy', EDIT, '--plan-only', '--allow-destroy', 'helm_release.argocd'];
+      const result = run('apply-cluster.sh', args);
+      expect(result.status, result.stderr).toBe(0);
+      expect(applied()).toBe(false);
+    });
+
+    it('still refuses anything else, and names only that', () => {
+      stubTerraform([change(EDIT, ['delete']), change('kubernetes_namespace_v1.cashight', ['delete'])]);
+      const result = run('apply-cluster.sh', ['cashight-gke', '--allow-destroy', EDIT]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('kubernetes_namespace_v1.cashight');
+      expect(result.stderr).not.toContain(EDIT);
+      expect(applied()).toBe(false);
+    });
+
+    it('does not take a name for a pattern', () => {
+      stubTerraform([change('helm_release.argocd_app[0]', ['delete'])]);
+      expect(run('apply-cluster.sh', ['cashight-gke', '--allow-destroy', 'helm_release.argocd']).status).toBe(1);
+      expect(applied()).toBe(false);
+    });
+
+    // The cluster, its address and its API role: never by an option.
+    it.each([[[]], [['google_container_cluster.this']], [['aws_iam_role.api']], [['module.x.aws_iam_role.api']]])(
+      'refuses the value %j, before any call',
+      (value) => {
+        stubTerraform();
+        expect(run('apply-cluster.sh', ['cashight-gke', '--allow-destroy', ...value]).status).toBe(1);
+        expect(recorded()).toEqual([]);
+      },
+    );
+  });
 });
 
 // kustomize and yq are slow on a busy CI runner.
@@ -679,6 +724,8 @@ describe('deleting one cluster', () => {
     /** What a plan of the whole folder would still create. */
     pending?: string[];
     unprotect?: { address: string; change: { actions: string[] } }[];
+    /** Argo CD on the cluster: its application deletes, or does not; or nobody can tell. */
+    argocd?: 'installed' | 'stuck' | 'none' | 'unreadable';
   }
 
   function setup({
@@ -693,6 +740,7 @@ describe('deleting one cluster', () => {
     tainted = false,
     pending = [],
     unprotect = [{ address: 'google_container_cluster.this', change: { actions: ['update'] } }],
+    argocd = 'none',
   }: Setup = {}) {
     for (const name of released) mkdirSync(path.join(dir, 'clusters', name), { recursive: true });
     mkdirSync(path.join(dir, 'clusters'), { recursive: true });
@@ -735,7 +783,19 @@ ${Object.entries(negs).map(([network, neg]) => `  *"network-endpoint-groups list
 esac
 exit 0`,
     );
-    stub('kubectl', 'exit 0');
+    stub(
+      'kubectl',
+      `case "$*" in
+  "get crd applications.argoproj.io"*)
+    case ${argocd} in
+      none) ;;
+      unreadable) echo "Error: Forbidden" >&2; exit 1 ;;
+      *) echo customresourcedefinition.apiextensions.k8s.io/applications.argoproj.io ;;
+    esac ;;
+  "delete applications.argoproj.io"*) [ ${argocd} != stuck ] || { echo "timed out" >&2; exit 1; } ;;
+esac
+exit 0`,
+    );
     stub('dig', `case "$*" in *" NS "*) echo ns-1.awsdns-01.org. ;; *) echo "${dnsAnswer}" ;; esac`);
   }
 
@@ -793,6 +853,35 @@ exit 0`,
     expect(log.some((l) => l.includes(`get-credentials ${NAME} `))).toBe(true);
     expect(log.some((l) => l.startsWith('kubectl delete -n cashight') && l.includes('gateways.gateway.networking.k8s.io'))).toBe(true);
     expect(terraform().some((l) => / (plan|apply) /.test(l))).toBe(false);
+  });
+
+  describe('delete-load-balancer.sh and Argo CD', () => {
+    const at = (fragment: string) => recorded().findIndex((l) => l.startsWith('kubectl delete') && l.includes(fragment));
+
+    // Self-heal would create the Gateway again while it is being deleted.
+    it('deletes the application before the Gateway', () => {
+      setup({ argocd: 'installed' });
+      const result = deleteLb();
+      expect(result.status, result.stderr).toBe(0);
+      expect(at('applications.argoproj.io cashight -n argocd')).toBeGreaterThanOrEqual(0);
+      expect(at('gateways.gateway')).toBeGreaterThan(at('applications.argoproj.io'));
+    });
+
+    it('carries on when the cluster has no Argo CD', () => {
+      setup({ argocd: 'none' });
+      const result = deleteLb();
+      expect(result.status, result.stderr).toBe(0);
+      expect(at('applications.argoproj.io')).toBe(-1);
+      expect(at('gateways.gateway')).toBeGreaterThanOrEqual(0);
+    });
+
+    it.each(['stuck', 'unreadable'] as const)('leaves the Gateway alone when the application is %s', (argocd) => {
+      setup({ argocd });
+      const result = deleteLb();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('Argo CD');
+      expect(at('gateways.gateway')).toBe(-1);
+    });
   });
 
   it('delete-load-balancer.sh carries on when the cluster and its address are gone', () => {

@@ -10,9 +10,10 @@
 # Net of credits, so the free-tier credit offsets the cluster fee as on the bill.
 #
 # Amount: the billing account bills in VND, and a budget's currency must match
-# it. 1,421,000 VND is $55 at Google's conversion rate of 25,834.5 VND per USD
+# it. 1,679,000 VND is $65 at Google's conversion rate of 25,834.5 VND per USD
 # (Cloud Billing Catalog, 2026-12-06); the dollar value moves with the rate.
-# $55 covers the two-pod worst case (docs/gke.md §10).
+# $65 covers the two API pods and Argo CD (about $58, docs/gke.md §10); raised
+# from $55 with the owner's approval on 2026-12-30.
 
 data "google_project" "this" {}
 
@@ -32,7 +33,7 @@ resource "google_billing_budget" "this" {
   amount {
     specified_amount {
       currency_code = "VND"
-      units         = "1421000"
+      units         = "1679000"
     }
   }
 
