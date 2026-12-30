@@ -10,7 +10,7 @@ locals {
   # The sign-in client (Cloud console, "Clients"), made by hand: Google has no
   # API for it in a project without an organization. Not secret: it is in the
   # address of Google's sign-in page.
-  argocd_iap_client_id = ""
+  argocd_iap_client_id = "407242879910-v68pjb3fo7h758dsejiukjc8t3k9vtfi.apps.googleusercontent.com"
 }
 
 # ── Certificate approval, like the API's (main_domain.tf) ────────────────────
