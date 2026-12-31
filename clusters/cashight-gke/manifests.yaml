@@ -9,7 +9,7 @@ apiVersion: v1
 data:
   AI_SUMMARY_ENABLED: "false"
   ALLOWED_ORIGIN: https://cashight.nghuy.link
-  APP_VERSION: c8bc9ce610ce0b0bef7df96c15f89a9965d3b361
+  APP_VERSION: 77b1ab80758a060c883a6b614e77786a49d8146d
   COGNITO_CLIENT_IDS: 44redkhk1p3rlmcqj81fjq16pc,4qubu4pgbemaq4pi843p3lk1gc
   COGNITO_USER_POOL_ID: ap-southeast-1_ZazpeBFju
   EXPORT_BUCKET: cashight-gcp-cost-exports-010382427026
@@ -24,7 +24,7 @@ data:
   UPLOAD_BUCKET: cashight-gcp-uploads-010382427026
 kind: ConfigMap
 metadata:
-  name: cashight-env-c8bc9ce610ce
+  name: cashight-env-77b1ab80758a
   namespace: cashight
 ---
 apiVersion: v1
@@ -61,7 +61,7 @@ spec:
   template:
     metadata:
       annotations:
-        cashight.nghuy.link/app-version: c8bc9ce610ce0b0bef7df96c15f89a9965d3b361
+        cashight.nghuy.link/app-version: 77b1ab80758a060c883a6b614e77786a49d8146d
       labels:
         app.kubernetes.io/name: cashight-api
         cashight.nghuy.link/role: api
@@ -85,8 +85,8 @@ spec:
           value: regional
         envFrom:
         - configMapRef:
-            name: cashight-env-c8bc9ce610ce
-        image: asia-southeast1-docker.pkg.dev/cashight/cashight/cashight-backend@sha256:5418627779ecfb0187a66bba0763e60b3e8a048033ffb123ac80df2321c075c9
+            name: cashight-env-77b1ab80758a
+        image: asia-southeast1-docker.pkg.dev/cashight/cashight/cashight-backend@sha256:613cfc2cd10587211e76594f05bd897c1002b1afef9b5c16b688304b28dc6676
         livenessProbe:
           failureThreshold: 3
           httpGet:
