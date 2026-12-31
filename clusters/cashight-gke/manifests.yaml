@@ -9,7 +9,7 @@ apiVersion: v1
 data:
   AI_SUMMARY_ENABLED: "false"
   ALLOWED_ORIGIN: https://cashight.nghuy.link
-  APP_VERSION: da83c77c2baa9968f153bb5845195f715db54cec
+  APP_VERSION: 5c36c86b0931e5bcf7780748b24b72e0cedc17f0
   COGNITO_CLIENT_IDS: 44redkhk1p3rlmcqj81fjq16pc,4qubu4pgbemaq4pi843p3lk1gc
   COGNITO_USER_POOL_ID: ap-southeast-1_ZazpeBFju
   EXPORT_BUCKET: cashight-gcp-cost-exports-010382427026
@@ -24,7 +24,7 @@ data:
   UPLOAD_BUCKET: cashight-gcp-uploads-010382427026
 kind: ConfigMap
 metadata:
-  name: cashight-env-da83c77c2baa
+  name: cashight-env-5c36c86b0931
   namespace: cashight
 ---
 apiVersion: v1
@@ -36,9 +36,9 @@ metadata:
   namespace: cashight
 spec:
   ports:
-    - name: http
-      port: 8080
-      targetPort: http
+  - name: http
+    port: 8080
+    targetPort: http
   selector:
     app.kubernetes.io/name: cashight-api
 ---
@@ -62,71 +62,70 @@ spec:
   template:
     metadata:
       annotations:
-        cashight.nghuy.link/app-version: da83c77c2baa9968f153bb5845195f715db54cec
-        cashight.nghuy.link/drill: "52936537244"
+        cashight.nghuy.link/app-version: 5c36c86b0931e5bcf7780748b24b72e0cedc17f0
       labels:
         app.kubernetes.io/name: cashight-api
         cashight.nghuy.link/role: api
     spec:
       automountServiceAccountToken: false
       containers:
-        - args:
-            - /app/api-all/index.js
-          env:
-            - name: POD_TEMPLATE_HASH
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.labels['pod-template-hash']
-            - name: AWS_ROLE_ARN
-              value: arn:aws:iam::010382427026:role/cashight-gke-api
-            - name: AWS_WEB_IDENTITY_TOKEN_FILE
-              value: /var/run/secrets/aws-iam-token/serviceaccount/token
-            - name: AWS_REGION
-              value: ap-southeast-1
-            - name: AWS_STS_REGIONAL_ENDPOINTS
-              value: regional
-          envFrom:
-            - configMapRef:
-                name: cashight-env-da83c77c2baa
-          image: asia-southeast1-docker.pkg.dev/cashight/cashight/cashight-backend@sha256:9a732618c39280c4be447765b20aefb7f397964b4f23aac9c4a3ddb2135ec87b
-          livenessProbe:
-            failureThreshold: 3
-            httpGet:
-              path: /healthz
-              port: http
-            periodSeconds: 10
-          name: app
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          readinessProbe:
-            httpGet:
-              path: /readyz
-              port: http
-            periodSeconds: 5
-          resources:
-            limits:
-              cpu: 250m
-              memory: 256Mi
-            requests:
-              cpu: 250m
-              memory: 256Mi
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
-            runAsNonRoot: true
-            seccompProfile:
-              type: RuntimeDefault
-          volumeMounts:
-            - mountPath: /tmp
-              name: tmp
-            - mountPath: /var/run/secrets/aws-iam-token/serviceaccount
-              name: aws-iam-token
-              readOnly: true
+      - args:
+        - /app/api-all/index.js
+        env:
+        - name: POD_TEMPLATE_HASH
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.labels['pod-template-hash']
+        - name: AWS_ROLE_ARN
+          value: arn:aws:iam::010382427026:role/cashight-gke-api
+        - name: AWS_WEB_IDENTITY_TOKEN_FILE
+          value: /var/run/secrets/aws-iam-token/serviceaccount/token
+        - name: AWS_REGION
+          value: ap-southeast-1
+        - name: AWS_STS_REGIONAL_ENDPOINTS
+          value: regional
+        envFrom:
+        - configMapRef:
+            name: cashight-env-5c36c86b0931
+        image: asia-southeast1-docker.pkg.dev/cashight/cashight/cashight-backend@sha256:1e8db3e0130360f38210c6faae19a035f4ba8616110dda309b06276e99f7856e
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 10
+        name: app
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: http
+          periodSeconds: 5
+        resources:
+          limits:
+            cpu: 250m
+            memory: 256Mi
+          requests:
+            cpu: 250m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /var/run/secrets/aws-iam-token/serviceaccount
+          name: aws-iam-token
+          readOnly: true
       nodeSelector:
         kubernetes.io/arch: amd64
       securityContext:
@@ -138,32 +137,32 @@ spec:
       serviceAccountName: cashight-api
       terminationGracePeriodSeconds: 90
       topologySpreadConstraints:
-        - labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: cashight-api
-          maxSkew: 1
-          topologyKey: topology.kubernetes.io/zone
-          whenUnsatisfiable: ScheduleAnyway
-        - labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: cashight-api
-          matchLabelKeys:
-            - pod-template-hash
-          maxSkew: 1
-          minDomains: 2
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: DoNotSchedule
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: cashight-api
+        maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: cashight-api
+        matchLabelKeys:
+        - pod-template-hash
+        maxSkew: 1
+        minDomains: 2
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
       volumes:
-        - emptyDir:
-            sizeLimit: 64Mi
-          name: tmp
-        - name: aws-iam-token
-          projected:
-            sources:
-              - serviceAccountToken:
-                  audience: sts.amazonaws.com
-                  expirationSeconds: 3600
-                  path: token
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+      - name: aws-iam-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: sts.amazonaws.com
+              expirationSeconds: 3600
+              path: token
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -186,16 +185,16 @@ metadata:
   namespace: cashight
 spec:
   addresses:
-    - type: NamedAddress
-      value: cashight-gke-api
+  - type: NamedAddress
+    value: cashight-gke-api
   gatewayClassName: gke-l7-global-external-managed
   listeners:
-    - name: http
-      port: 80
-      protocol: HTTP
-    - name: https
-      port: 443
-      protocol: HTTPS
+  - name: http
+    port: 80
+    protocol: HTTP
+  - name: https
+    port: 443
+    protocol: HTTPS
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -204,14 +203,14 @@ metadata:
   namespace: cashight
 spec:
   hostnames:
-    - api.cashight.nghuy.link
+  - api.cashight.nghuy.link
   parentRefs:
-    - name: cashight
-      sectionName: https
+  - name: cashight
+    sectionName: https
   rules:
-    - backendRefs:
-        - name: cashight-api
-          port: 8080
+  - backendRefs:
+    - name: cashight-api
+      port: 8080
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -220,16 +219,16 @@ metadata:
   namespace: cashight
 spec:
   hostnames:
-    - api.cashight.nghuy.link
+  - api.cashight.nghuy.link
   parentRefs:
-    - name: cashight
-      sectionName: http
+  - name: cashight
+    sectionName: http
   rules:
-    - filters:
-        - requestRedirect:
-            scheme: https
-            statusCode: 301
-          type: RequestRedirect
+  - filters:
+    - requestRedirect:
+        scheme: https
+        statusCode: 301
+      type: RequestRedirect
 ---
 apiVersion: networking.gke.io/v1
 kind: GCPGatewayPolicy
