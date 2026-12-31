@@ -159,11 +159,11 @@ Each stage is its own pull request. The owner merges it and approves each apply.
 |---|---|---|---|
 | 1. Install | Budget to $65; Argo CD and its project, with no application | UI opens by port-forward; all pods stay up for a day | Remove the Helm releases |
 | 2. Observe | `deploy` branch seeded from the live release; application on manual sync. Releases still use `kubectl`, then record their result on `deploy` | Two releases show no difference except Argo CD's own tracking annotation; memory measured | Delete the application; its objects stay |
-| 3. Switch | The owner makes one manual sync. Automatic sync on; then the workflow releases through Git; then self-heal and prune | One good release, one failed on purpose, and one manual change undone | Automatic sync off, revert the workflow |
+| 3. Switch | The owner makes one manual sync. Automatic sync with prune on; then the workflow releases through Git; then self-heal | One good release, one failed on purpose, and one manual change undone | Automatic sync off, revert the workflow |
 | 4. Lock down | Workflow loses write access; notifications on; docs updated | A release passes with read-only rights; a test email arrives | Restore the binding |
 | 5. Recovery drill | A temporary cluster `cashight-gke-2` is built from Terraform and Git, checked, and deleted the same day. Users stay on `cashight-gke` | Its Argo CD deploys the API without a manual step; the time is written in the runbook | Delete the temporary cluster |
 
-- In stage 3 self-heal comes last, so there are never two writers in conflict.
+- In stage 3 self-heal comes last, so there are never two writers in conflict. Prune comes with automatic sync: every release leaves the previous ConfigMap behind, and until that is gone the application is not `Synced`.
 - The failed release uses a new `drill` option when the workflow is started by hand. It gives the pods an extra annotation, so that a new version really rolls out, and fails the checks on purpose once it is live.
 - ConfigMaps left from before Argo CD are not tracked by it. They are deleted once, by hand, in stage 3.
 

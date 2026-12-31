@@ -4,10 +4,9 @@
 #   - stamps the pod-template annotation cashight.nghuy.link/app-version with
 #     the commit, so every release (even a config-only one) rolls a new pod;
 #   - renames ConfigMap cashight-env to cashight-env-<sha12> and points the
-#     Deployment's envFrom at it. `kubectl apply` does not prune, so the
-#     previous release's ConfigMap stays, and `kubectl rollout undo` brings
-#     back the old pod together with the old config. prune-config.sh removes
-#     ConfigMaps no ReplicaSet uses any more.
+#     Deployment's envFrom at it, so going back on the branch `deploy` brings
+#     back the old pod together with the old config. Argo CD removes the
+#     previous release's ConfigMap once the new pods are healthy.
 #
 #   version-release.sh <overlay-dir> <commit-sha>
 set -euo pipefail

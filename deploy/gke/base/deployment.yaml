@@ -1,7 +1,7 @@
 # The merged API (/app/api-all/index.js): every route on one Autopilot pod.
-# A plain Deployment, not a Rollout: the release workflow gates on rollout
-# status, the /health revision and the smoke suite, and runs
-# `kubectl rollout undo` on failure.
+# A plain Deployment, not a Rollout: the release workflow gates on Argo CD's
+# status, the /health revision and the smoke suite, and goes back on the branch
+# `deploy` on failure.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,6 +11,10 @@ spec:
   # never leaves the API without one: pdb.yaml lets only one go at a time.
   replicas: 2
   revisionHistoryLimit: 3
+  # Counted from the last pod that became ready. Argo CD finishes a sync before
+  # it starts the next one, so a release that cannot start blocks the one that
+  # goes back until this has passed (Kubernetes waits 600 by default).
+  progressDeadlineSeconds: 300
   selector:
     matchLabels:
       app.kubernetes.io/name: cashight-api

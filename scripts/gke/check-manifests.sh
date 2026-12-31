@@ -116,6 +116,9 @@ check "pods require two nodes and prefer two zones" \
   "$pod.topologySpreadConstraints == [{\"maxSkew\": 1, \"topologyKey\": \"topology.kubernetes.io/zone\", \"whenUnsatisfiable\": \"ScheduleAnyway\", \"labelSelector\": {\"matchLabels\": {\"app.kubernetes.io/name\": \"cashight-api\"}}}, {\"maxSkew\": 1, \"minDomains\": 2, \"topologyKey\": \"kubernetes.io/hostname\", \"whenUnsatisfiable\": \"DoNotSchedule\", \"labelSelector\": {\"matchLabels\": {\"app.kubernetes.io/name\": \"cashight-api\"}}, \"matchLabelKeys\": [\"pod-template-hash\"]}]"
 check "rolling update is maxSurge 1, maxUnavailable 0" \
   "$deployment.spec.strategy.type == \"RollingUpdate\" and $deployment.spec.strategy.rollingUpdate == {\"maxSurge\": 1, \"maxUnavailable\": 0}"
+# Argo CD starts no other sync, not even the one that goes back, until a stuck
+# rollout counts as failed.
+check "a stuck rollout fails after 5 minutes (progressDeadlineSeconds)" "$deployment.spec.progressDeadlineSeconds == 300"
 check "revisionHistoryLimit is 3" "$deployment.spec.revisionHistoryLimit == 3"
 check "pod template carries the cashight.nghuy.link/app-version annotation" \
   "($deployment.spec.template.metadata.annotations[\"cashight.nghuy.link/app-version\"] // \"\") != \"\""

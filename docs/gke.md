@@ -80,15 +80,13 @@ Every push to `main` (every merged PR) that touches the app, the overlay, the re
 
 1. **image**: build `cashight-backend:<sha>-amd64`, push it to Artifact Registry and resolve the digest.
 2. **deploy**:
-   1. `pnpm build:lambdas`; record the rollback state: each cluster's Deployment revision (`scripts/gke/release-clusters.sh record`) and the `live` versions of both workers and the auth guard.
+   1. `pnpm build:lambdas`; record the rollback state: the head of the branch `deploy` (`scripts/gke/release-clusters.sh record`) and the `live` versions of both workers and the auth guard.
    2. `scripts/gke/deploy-workers.sh`: for each worker and `cashight-auth-guard` (the Cognito pool's sign-up and token trigger, in `terraform/shared`; both apps sign in through it), upload, publish a version, move `live`. The auth guard switches all at once, with no canary.
-   3. Pin the digest and version the release (per-release ConfigMap `cashight-env-<sha12>`). Then, for each folder in `deploy/gke/clusters`, the live cluster first (`scripts/gke/release-clusters.sh deploy`), do steps 4 to 6. The first failure stops the release.
-   4. `kubectl apply -k`, then `kubectl rollout status --timeout=5m`. The rollout is `maxSurge 1, maxUnavailable 0`; each old pod keeps serving for 45 s after its `/readyz` turns 503, because the global load balancer keeps sending it requests for up to about 20 s.
+   3. Pin the digest and version the release (per-release ConfigMap `cashight-env-<sha12>`). Render every cluster in `deploy/gke/clusters` and check it. Then, for each one, the live cluster first (`scripts/gke/release-clusters.sh deploy`), do steps 4 to 6. The first failure stops the release.
+   4. Commit the cluster's finished manifests to the branch `deploy`, as `clusters/<name>/manifests.yaml` with no application code. `scripts/gke/deploy-branch.sh` is its only writer; never edit it by hand. Argo CD on that cluster sees the commit within about a minute and applies it ([design](./superpowers/specs/2026-12-30-gitops-argocd-design.md)); `wait-argocd.sh` waits until exactly that commit is synced and healthy. The rollout is `maxSurge 1, maxUnavailable 0`; each old pod keeps serving for 45 s after its `/readyz` turns 503, because the global load balancer keeps sending it requests for up to about 20 s. Argo CD removes the previous release's ConfigMap last.
    5. `scripts/gke/api-endpoint.sh` prints the cluster's static IP when the API hostname does not resolve to it, so the checks connect there with the hostname kept for TLS; for the live cluster it prints nothing and the checks go through DNS. `wait-revision.sh` waits until `/health` reports the new pod-template hash.
    6. API smoke suite with a freshly minted token (`SMOKE_SCOPE=api`), including `SMOKE_EXPECT_AI_SUMMARY_DISABLED=true`. After the first cluster it accepts a cached Cost Explorer answer (`SMOKE_ACCEPT_CACHED_COSTS=true`), because the clusters share that cache.
-   7. Record the release on the branch `deploy` (`scripts/gke/release-clusters.sh publish`): one commit per cluster with its finished manifests, `clusters/<name>/manifests.yaml`, and no application code. `scripts/gke/deploy-branch.sh` is its only writer; never edit it by hand. It holds what runs, for Argo CD to read ([design](./superpowers/specs/2026-12-30-gitops-argocd-design.md)). If this fails, so does the release.
-   8. `prune-config.sh` deletes release ConfigMaps no retained ReplicaSet uses.
-   9. On any failure: every cluster and the Lambdas are rolled back (§5), and the job fails.
+   7. On any failure: every cluster and the Lambdas are rolled back (§5), and the job fails.
 3. **spa**: only after **deploy** passes, build the web app for `cashight.nghuy.link` with the dedicated client, upload it, invalidate CloudFront, then the web app smoke suite (`SMOKE_SCOPE=app`).
 
 Do not run the full smoke suite by hand within 5 minutes before or during a release: the Cost Explorer check's refresh has a 5-minute cooldown per query, and the release's check then gets `CACHE` and fails.
@@ -99,15 +97,30 @@ Not run in production. Two kinds, both from the workstation with the credentials
 
 **Take the stack off DNS.** Set `dns_live = false` in `terraform/gke/terraform.tfvars`, then run `bash scripts/gke/apply.sh`. The plan removes `aws_route53_record.api[0]` (`api.cashight.nghuy.link`), `aws_route53_record.app["A"]` and `["AAAA"]` (`cashight.nghuy.link`) and the uptime check `cashight-gcp-api-health`, and nothing else: read it before it applies. The API keeps serving through the static IP, and the web app through the CloudFront domain, so `go-live.sh` can put it back. Resolvers that cached the records keep them for up to the TTL (60 s for the API; the aliases follow CloudFront's). `dns_live` must stay in `terraform.tfvars`: `go-live.sh` writes it there because a plan without it would remove the records.
 
-**A bad release.** The release workflow rolls a failed release back itself (`scripts/gke/rollback.sh`, once per cluster: the Deployment's previous revision and the `live` aliases of both workers and the auth guard; drilled 2026-12-06, run 47644260089). For a bad release that passed its checks, revert the commit on `main` through a PR; merging it starts a release. Dispatching the workflow from any other ref fails, because the CI identities trust only `main`. Do not hand-run the full smoke suite within 5 minutes of a release: a Cost Explorer refresh has a 5-minute cooldown per query, and the release's smoke check then fails.
+**A bad release.** The release workflow rolls a failed release back itself: one commit on `deploy` undoes the release, the workflow waits until Argo CD has applied it and `/health` reports the earlier version, and `scripts/gke/rollback.sh` moves the `live` aliases of both workers and the auth guard back. If new pods never become ready, Argo CD starts the way back only after the rollout has counted as failed (5 minutes, `progressDeadlineSeconds`); the old pods serve all the while. To test all this, start the workflow by hand with **drill**: it releases, passes every check, then fails on purpose. The run ends red, and `go-live.sh` and `switch-cluster.sh` want a green one, so release again afterwards. For a bad release that passed its checks, revert the commit on `main` through a PR; merging it starts a release. Dispatching the workflow from any other ref fails, because the CI identities trust only `main`. Do not hand-run the full smoke suite within 5 minutes of a release: a Cost Explorer refresh has a 5-minute cooldown per query, and the release's smoke check then fails.
 
 **Back to another cluster.** While two clusters run, `bash scripts/gke/switch-cluster.sh <name>` moves users to either one ([runbook](./runbooks/gke-cluster-migration.md#4-switch)).
 
-**Manual undo of the API or a worker.** Do the `kubectl` part on every cluster in `deploy/gke/clusters`. The branch `deploy` then still names the release you undid, until the next release.
+**Manual undo of the API or a worker.** Undo the API on the branch `deploy`: Argo CD applies it within about a minute, on every cluster. Do not use `kubectl rollout undo`: Argo CD removes the ConfigMap of an earlier release, and its pods cannot start without it.
 
 ```bash
-kubectl rollout history deployment/cashight-api -n cashight
-kubectl rollout undo deployment/cashight-api -n cashight --to-revision=<N>
+git fetch origin deploy && git log --oneline origin/deploy       # find the good release
+bash scripts/gke/deploy-branch.sh revert <full SHA of that commit>
+kubectl get application cashight -n argocd                       # Synced, Healthy
+```
+
+If Argo CD does not work, pause it and apply that release yourself, on every cluster in `deploy/gke/clusters`. Without the pause it undoes what you do as soon as it is back. Revert the branch too before you end the pause.
+
+```bash
+kubectl patch application cashight -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":{"enabled":false}}}}'
+git show <SHA>:clusters/<cluster>/manifests.yaml | kubectl apply -f -
+# Later, end the pause:
+kubectl patch application cashight -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":{"enabled":true}}}}'
+```
+
+The workers:
+
+```bash
 aws lambda list-versions-by-function --function-name cashight-gcp-parser-worker --query 'Versions[].Version'
 aws lambda update-alias --function-name cashight-gcp-parser-worker --name live --function-version <V>
 aws lambda update-alias --function-name cashight-gcp-invoice-parser-worker --name live --function-version <V>

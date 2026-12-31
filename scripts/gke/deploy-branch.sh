@@ -43,13 +43,17 @@ fi
 
 # check_manifest <cluster> <file>: the branch is public and applied as it stands.
 check_manifest() {
-  local cluster=$1 manifest=$2 images
+  local cluster=$1 manifest=$2 images kind
   [[ "$cluster" =~ ^cashight-([a-z0-9]+-)?gke(-[a-z0-9]+)?$ ]] || die "'$cluster' is not a cluster name"
   [ -s "$manifest" ] || die "$manifest is missing or empty"
   ! grep -q 'set-by-cluster' "$manifest" || die "$cluster: a value is still set-by-cluster"
   ! grep -qE '^kind:[[:space:]]*"?Secret"?[[:space:]]*$' "$manifest" || die "$cluster: a Secret must not go to Git"
   images=$(grep -E '^[[:space:]]*(- )?image:' "$manifest") || die "$cluster: no image"
   ! grep -qvE '@sha256:[0-9a-f]{64}"?[[:space:]]*$' <<<"$images" || die "$cluster: an image has no digest"
+  # Argo CD removes from the cluster what is no longer here.
+  for kind in ConfigMap Deployment GCPGatewayPolicy Gateway HTTPRoute HealthCheckPolicy PodDisruptionBudget Service ServiceAccount; do
+    grep -qE "^kind:[[:space:]]*\"?$kind\"?[[:space:]]*\$" "$manifest" || die "$cluster: no $kind"
+  done
 }
 
 [ "$#" -ge 1 ] || usage

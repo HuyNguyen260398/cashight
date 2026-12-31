@@ -9,11 +9,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // to $CALLS so the tests can assert what ran, and in which order.
 const root = path.resolve(__dirname, '../..');
 const scripts = {
-  recordRevision: path.join(root, 'scripts/gke/record-revision.sh'),
   waitRevision: path.join(root, 'scripts/gke/wait-revision.sh'),
   rollback: path.join(root, 'scripts/gke/rollback.sh'),
   versionRelease: path.join(root, 'scripts/gke/version-release.sh'),
-  pruneConfig: path.join(root, 'scripts/gke/prune-config.sh'),
   mintToken: path.join(root, 'scripts/gke/mint-smoke-token.sh'),
 };
 
@@ -133,114 +131,38 @@ if [ $((n % 2)) -eq 0 ]; then echo '{"status":"ok","revision":"new5678"}'; else 
   });
 });
 
-// ── record-revision.sh ───────────────────────────────────────────────────────
-
-describe('record-revision.sh', () => {
-  it('records the live deployment revision', () => {
-    stub('kubectl', 'echo 4');
-    const state = path.join(dir, 'state');
-    writeFileSync(state, '');
-    const result = run(scripts.recordRevision, [state]);
-    expect(result.status).toBe(0);
-    expect(readFileSync(state, 'utf8')).toBe('deployment=4\n');
-  });
-
-  it('records nothing on the first deploy, when there is no deployment yet', () => {
-    stub('kubectl', 'echo "Error from server (NotFound)" >&2; exit 1');
-    const state = path.join(dir, 'state');
-    writeFileSync(state, '');
-    const result = run(scripts.recordRevision, [state]);
-    expect(result.status).toBe(0);
-    expect(readFileSync(state, 'utf8')).toBe('');
-    expect(result.stdout).toContain('no previous revision');
-  });
-});
-
 // ── rollback.sh ──────────────────────────────────────────────────────────────
 
 describe('rollback.sh', () => {
-  function kubectlAtRevision(current: string) {
-    stub(
-      'kubectl',
-      `case "$*" in
-  *"get deployment"*) echo ${current} ;;
-esac
-exit 0`,
-    );
+  const updates = () => recorded().filter((l) => l.includes('update-alias'));
+  function restore(state: string | null) {
+    const file = path.join(dir, 'state');
+    if (state !== null) writeFileSync(file, state);
+    return run(scripts.rollback, [file]);
   }
 
-  it('undoes the deployment to the recorded revision, restores both aliases and fails', () => {
-    kubectlAtRevision('5');
+  it('restores every recorded alias, touches no cluster, and fails', () => {
     stub('aws', 'exit 0');
-    const state = path.join(dir, 'state');
-    writeFileSync(state, `deployment=4\n${PARSER}=7\n${INVOICE}=3\n`);
-    const result = run(scripts.rollback, [state]);
-    expect(result.status).toBe(1);
-    const log = recorded();
-    expect(log).toContainEqual(expect.stringContaining('rollout undo deployment/cashight-api -n cashight --to-revision=4'));
-    expect(log).toContainEqual(expect.stringContaining('rollout status deployment/cashight-api -n cashight --timeout=5m'));
-    expect(log).toContainEqual(expect.stringContaining(`update-alias --function-name ${PARSER} --name live --function-version 7`));
-    expect(log).toContainEqual(expect.stringContaining(`update-alias --function-name ${INVOICE} --name live --function-version 3`));
+    stub('kubectl', 'exit 0');
+    expect(restore(`${PARSER}=7\n${INVOICE}=3\n`).status).toBe(1);
+    expect(recorded()).toEqual([
+      expect.stringContaining(`update-alias --function-name ${PARSER} --name live --function-version 7`),
+      expect.stringContaining(`update-alias --function-name ${INVOICE} --name live --function-version 3`),
+    ]);
   });
 
-  it('restores an alias even when only one had moved', () => {
-    kubectlAtRevision('4');
+  it.each([['none was recorded', ''], ['nothing was recorded at all', null]])('restores no alias when %s, and still fails', (_case, state) => {
     stub('aws', 'exit 0');
-    const state = path.join(dir, 'state');
-    // deploy-workers.sh failed while updating the second function.
-    writeFileSync(state, `deployment=4\n${PARSER}=7\n${INVOICE}=3\n`);
-    const result = run(scripts.rollback, [state]);
-    expect(result.status).toBe(1);
-    expect(recorded().filter((l) => l.includes('update-alias'))).toHaveLength(2);
+    expect(restore(state).status).toBe(1);
+    expect(updates()).toEqual([]);
   });
 
-  it('skips the undo when the deployment never changed', () => {
-    kubectlAtRevision('4');
-    stub('aws', 'exit 0');
-    const state = path.join(dir, 'state');
-    writeFileSync(state, `deployment=4\n${PARSER}=7\n`);
-    const result = run(scripts.rollback, [state]);
+  it('keeps going when one alias cannot be restored, and still fails', () => {
+    stub('aws', `case "$*" in *${PARSER}*) exit 1 ;; esac`);
+    const result = restore(`${PARSER}=7\n${INVOICE}=3\n`);
     expect(result.status).toBe(1);
-    expect(recorded().filter((l) => l.includes('rollout undo'))).toEqual([]);
-    expect(result.stdout).toContain('unchanged');
-  });
-
-  it('says there is no previous revision on the first deploy, and still fails', () => {
-    kubectlAtRevision('1');
-    stub('aws', 'exit 0');
-    const state = path.join(dir, 'state');
-    writeFileSync(state, `${PARSER}=1\n${INVOICE}=1\n`);
-    const result = run(scripts.rollback, [state]);
-    expect(result.status).toBe(1);
-    expect(recorded().filter((l) => l.includes('rollout undo'))).toEqual([]);
-    expect(result.stdout).toContain('no previous revision');
-  });
-
-  it('restores no alias when none was recorded, and still fails', () => {
-    kubectlAtRevision('1');
-    stub('aws', 'exit 0');
-    const state = path.join(dir, 'state');
-    writeFileSync(state, '');
-    const result = run(scripts.rollback, [state]);
-    expect(result.status).toBe(1);
-    expect(recorded().filter((l) => l.includes('update-alias'))).toEqual([]);
-  });
-
-  it('keeps going when one rollback step errors, and still fails', () => {
-    stub(
-      'kubectl',
-      `case "$*" in
-  *"get deployment"*) echo 5 ;;
-  *"rollout undo"*) exit 1 ;;
-esac
-exit 0`,
-    );
-    stub('aws', 'exit 0');
-    const state = path.join(dir, 'state');
-    writeFileSync(state, `deployment=4\n${PARSER}=7\n`);
-    const result = run(scripts.rollback, [state]);
-    expect(result.status).toBe(1);
-    expect(recorded().filter((l) => l.includes('update-alias'))).toHaveLength(1);
+    expect(updates()).toHaveLength(2);
+    expect(result.stdout).toContain(`could not restore ${PARSER}`);
   });
 });
 
@@ -312,7 +234,7 @@ describe('version-release.sh', { timeout: 30_000 }, () => {
     }[];
   }
 
-  it('names the ConfigMap after the commit and points the Deployment at it, so an undo restores the old config', () => {
+  it('names the ConfigMap after the commit and points the Deployment at it, so going back restores the old config', () => {
     const overlay = overlayCopy();
     const result = run(scripts.versionRelease, [base(overlay), SHA]);
     expect(result.stderr).toBe('');
@@ -348,36 +270,5 @@ describe('version-release.sh', { timeout: 30_000 }, () => {
     const result = run(scripts.versionRelease, [base(overlay), 'not-a-sha']);
     expect(result.status).toBe(1);
     expect(readFileSync(path.join(base(overlay), 'env.yaml'), 'utf8')).toBe(before);
-  });
-});
-
-// ── prune-config.sh ──────────────────────────────────────────────────────────
-
-describe('prune-config.sh', () => {
-  function kubectlWith(referenced: string[], existing: string[]) {
-    stub(
-      'kubectl',
-      `case "$*" in
-  *"get rs"*) printf '%s\n' ${referenced.map((n) => `'${n}'`).join(' ')} ;;
-  *"get configmap"*) printf '%s\n' ${existing.map((n) => `'${n}'`).join(' ')} ;;
-esac
-exit 0`,
-    );
-  }
-
-  it('deletes only the release ConfigMaps no ReplicaSet references', () => {
-    const [a, b, old] = ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', '0123456789ab'].map((h) => `cashight-env-${h}`);
-    kubectlWith([a, b], [a, b, old, 'kube-root-ca.crt', 'cashight-env']);
-    const result = run(scripts.pruneConfig, []);
-    expect(result.status).toBe(0);
-    const deletes = recorded().filter((l) => l.includes('delete'));
-    expect(deletes).toEqual([`kubectl delete configmap ${old} -n cashight --ignore-not-found`]);
-  });
-
-  it('deletes nothing when it cannot see any referenced ConfigMap', () => {
-    kubectlWith([], ['cashight-env-aaaaaaaaaaaa', 'cashight-env-0123456789ab']);
-    const result = run(scripts.pruneConfig, []);
-    expect(result.status).toBe(0);
-    expect(recorded().filter((l) => l.includes('delete'))).toEqual([]);
   });
 });

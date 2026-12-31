@@ -74,7 +74,7 @@
 |---|---|
 | `none` | No application |
 | `manual` | No `automated` block |
-| `auto` | `automated: { prune: false, selfHeal: false }` |
+| `auto` | `automated: { prune: true, selfHeal: false }`, `syncOptions: [PruneLast=true]` |
 | `heal` | `automated: { prune: true, selfHeal: true }`, `syncOptions: [PruneLast=true]` |
 
 - [ ] **Step 1: Write the failing Terraform tests**, with `mock_provider "helm" {}`. Assert:
@@ -157,6 +157,7 @@
 
 - [ ] The owner reviews the difference in the UI and presses **Sync**, without prune. **Expected:** the pods are not restarted (same names and ages), and the Gateway keeps its address.
 - [ ] Pull request: `argocd_mode = "auto"`. Plan: 1 to change. With a yes, apply. Releases still use `kubectl`; run one and confirm it passes.
+- [ ] **Found on 2026-12-31:** `auto` first had no prune. After the first release the application stayed `OutOfSync`, because the previous release's ConfigMap was no longer in Git, and `wait-argocd.sh` would never have passed. Prune is now part of `auto`. Pull request; plan: 1 to change; with a yes, apply **before** Task 6 is merged.
 
 ### Task 6: Release and roll back through Git
 
@@ -175,6 +176,8 @@
   - a failing revert still lets the Lambda step run (`if: failure()` on both steps);
   - with `RELEASE_DRILL=<run-id>`, the rendered pod template gets the annotation `cashight.nghuy.link/drill: <run-id>`, and `deploy` exits 1 with `drill` in its message only after the smoke tests passed;
   - the workflow has a boolean input `drill`, default false, that only a manual start can set.
+  - `deploy-branch.sh` refuses a manifest that lacks one of the kinds the API needs: with prune on, Argo CD would remove it (added 2026-12-31);
+  - the Deployment has `progressDeadlineSeconds: 300`: with `PruneLast` a sync lasts until the new pods are healthy, and Argo CD starts no other sync before that, so a release that cannot start would hold up its own rollback for 10 minutes (added 2026-12-31).
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement.** Remove the steps for recording revisions, pruning and stage 2's separate recording. **Step 4: Run** `pnpm test scripts` and `shellcheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(gke): release and roll back through Git`
 
