@@ -193,8 +193,7 @@ jobs:
 
       # Before anything changes: the head of the branch deploy, so a rollback
       # restores exactly the pre-release state. The control planes have no IP
-      # endpoint; CI's rights are the namespace-scoped RBAC of
-      # terraform/cluster/kubernetes.tf.
+      # endpoint; CI may only read there (terraform/cluster/kubernetes.tf).
       - name: Record the rollback state (every cluster)
         run: bash scripts/gke/release-clusters.sh record "${RUNNER_TEMP}/clusters"
 

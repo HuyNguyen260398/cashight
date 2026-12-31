@@ -95,7 +95,7 @@ jobs:
             --output /tmp/yq
           sudo install /tmp/yq /usr/local/bin/yq
 
-      # The GKE overlay: kinds CI's RBAC covers, AWS web-identity token,
+      # The GKE overlay: kinds Argo CD may apply, AWS web-identity token,
       # cashight-gcp data plane, Gateway, routes and health check, with the
       # Gateway API and HealthCheckPolicy schemas (pinned CRDs-catalog).
       - name: Manifests

@@ -4,9 +4,8 @@
 # reaches the cluster:
 #   - schema (kubeconform, with the Gateway API and GKE policy CRD
 #     schemas from the CRDs-catalog, pinned by commit);
-#   - exactly the kinds CI's namespace-scoped RBAC can apply
-#     (terraform/cluster/kubernetes.tf), and nothing from
-#     EKS;
+#   - exactly the kinds Argo CD may apply (terraform/cluster/argocd.tf), and
+#     nothing from EKS;
 #   - the Deployment's rollout shape, sizing, probes, revision env, Pod
 #     Security "restricted" settings and digest-pinned image;
 #   - two replicas spread across zones, kept by a PodDisruptionBudget, so a
@@ -90,8 +89,8 @@ check() {
   [ "$(jq -r "$expression" <<<"$docs")" = "true" ] || fail "$description"
 }
 
-# Every kind here must be one `kubectl auth can-i --as=<CI SA>` answers yes
-# for in namespace cashight (Task 5): ClusterRole edit plus cashight-ci-gateway.
+# Every kind here must be in argocd_kinds (terraform/cluster/argocd.tf), or Argo
+# CD may not apply it.
 check "kinds are exactly ServiceAccount, ConfigMap, Deployment, PodDisruptionBudget, Service, Gateway, GCPGatewayPolicy, HTTPRoute x2, HealthCheckPolicy" \
   '(map(.kind) | sort) == ["ConfigMap", "Deployment", "GCPGatewayPolicy", "Gateway", "HTTPRoute", "HTTPRoute", "HealthCheckPolicy", "PodDisruptionBudget", "Service", "ServiceAccount"]'
 check "every object is in namespace cashight" \
