@@ -279,7 +279,7 @@ run "extended_channel_is_refused" {
 
 # ── Argo CD (docs/superpowers/specs/2026-12-30-gitops-argocd-design.md) ──────
 
-run "argocd_is_pinned_and_has_no_application_by_default" {
+run "argocd_is_pinned_and_heals_by_default" {
   command = plan
 
   assert {
@@ -294,8 +294,21 @@ run "argocd_is_pinned_and_has_no_application_by_default" {
   }
 
   assert {
+    condition     = yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.automated == { prune = true, selfHeal = true }
+    error_message = "a new cluster deploys itself from Git"
+  }
+}
+
+run "argocd_none" {
+  command = plan
+
+  variables {
+    argocd_mode = "none"
+  }
+
+  assert {
     condition     = length(helm_release.argocd_app) == 0
-    error_message = "no application until argocd_mode says so"
+    error_message = "none: no application"
   }
 }
 
