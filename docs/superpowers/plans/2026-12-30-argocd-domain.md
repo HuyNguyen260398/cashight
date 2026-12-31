@@ -96,9 +96,9 @@ Then: the full suite, one fresh review of the branch, one fix pass, pull request
 ## Rollout (each apply needs its own yes)
 
 1. **`terraform/gke`.** The owner adds their address to `terraform.tfvars`. Plan: only additions (2 APIs, approval and its record, role, secret container). Apply.
-2. **The owner, in the Cloud console:** consent screen (External; in Testing is enough, with the owner as test user), a client of type Web application, its return address, and the client secret stored from the clipboard:
+2. **The owner, in the Cloud console:** consent screen (External; in Testing is enough, with the owner as test user), a client of type Web application, its return address, and the client secret, copied only after starting this command, then pasted into it:
    ```bash
-   pbpaste | tr -d '\n' | gcloud secrets versions add cashight-argocd-iap-client --project cashight --data-file=-
+   read -rs S; if [[ $S == GOCSPX-* ]]; then printf %s "$S" | gcloud secrets versions add cashight-argocd-iap-client --project cashight --data-file=-; else echo "Not a Google client secret, nothing stored"; fi; unset S
    ```
    The owner gives me the client **ID**, never the secret. A small pull request sets the ID and `argocd_public = true`.
 3. **`terraform/cluster`.** Plan: additions, plus an in-place update of `helm_release.argocd` (its two new values). Apply. Wait until the certificate is active and the Gateway is programmed, then run `check-argocd-access.sh <address>`. **Gate:** it passes, and the API's health check never failed. If it does not pass within 15 minutes, set `argocd_public = false` and apply, before looking further.

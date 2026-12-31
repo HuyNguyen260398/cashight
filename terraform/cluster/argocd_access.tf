@@ -13,7 +13,7 @@ locals {
   argocd_name = "${var.cluster_name}-argocd"
 
   # Add 1 after storing a new client secret, or the cluster keeps the old one.
-  argocd_iap_secret_revision = 1
+  argocd_iap_secret_revision = 2
 
   # The owner stores the secret, then the client's ID is committed.
   argocd_has_client = local.gke.argocd_iap_client_id != ""
