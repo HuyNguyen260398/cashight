@@ -70,7 +70,7 @@ Google offers no other way for a project without an organization:
 
 1. In the Cloud console, set up the consent screen (type **External**) and create a sign-in client of type **Web application**.
 2. Add the return address Google asks for: `https://iap.googleapis.com/v1/oauth/clientIds/<client ID>:handleRedirect`.
-3. Store the client's secret in Secret Manager, with a command that reads it from the clipboard. It must not be pasted into this chat.
+3. Store the client's secret in Secret Manager, with a command that waits for it without showing it, and refuses anything else. It must not be pasted into this chat.
 
 The consent screen allowing outside accounts does **not** let them in: the role in step 3 of "How it works" decides that.
 
