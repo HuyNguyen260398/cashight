@@ -86,7 +86,7 @@
     "eslint-config-next": "16.5.3",
     "jsdom": "^29.1.1",
     "sharp": "0.35.6",
-    "tsx": "^4.23.1",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12"
   },
