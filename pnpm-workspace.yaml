@@ -10,7 +10,7 @@ allowBuilds:
   unrs-resolver: true
 
 overrides:
-  js-yaml: 4.3.2
+  js-yaml: 4.3.3
   nanoid: 3.3.18
   postcss: 8.5.25
   protobufjs: 7.6.6
@@ -30,7 +30,7 @@ overrides:
   # Patched releases for the audit, all within the ranges their dependents ask
   # for except fast-xml-parser, which @aws-sdk/xml-builder@3.972.28 pins exactly.
   cross-spawn: 7.1.1
-  ws: 8.23.1
+  ws: 8.23.4
   fast-xml-parser: 5.12.1
   # GHSA-rfgr-cjwv-66j6: one patched release per major in the tree (cls-hooked
   # wants 5.x, @babel/core 6.x, everything else 7.x).
