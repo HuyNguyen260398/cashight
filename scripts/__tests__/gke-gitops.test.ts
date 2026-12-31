@@ -43,7 +43,7 @@ beforeEach(() => {
   calls = path.join(dir, 'calls.log');
   writeFileSync(calls, '');
   // No test may reach a real cloud, cluster or chart by leaving one out.
-  for (const cli of ['terraform', 'gcloud', 'kubectl', 'aws', 'gh', 'curl', 'helm']) stub(cli, 'exit 1');
+  for (const cli of ['terraform', 'gcloud', 'kubectl', 'aws', 'gh', 'curl', 'helm', 'dig', 'node']) stub(cli, 'exit 1');
 });
 
 afterEach(() => {
@@ -412,8 +412,9 @@ describe('the deploy branch', { timeout: 30_000 }, () => {
   const LIVE = 'cashight-gke';
   const OTHER = 'cashight-gke-2';
   const SHA = 'c'.repeat(40);
-  const manifest = (marker = 'one', image = `registry.example/cashight-backend@sha256:${'d'.repeat(64)}`) =>
-    `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ${marker}\nspec:\n  template:\n    spec:\n      containers:\n        - image: ${image}\n          name: app\n`;
+  const KINDS = ['ConfigMap', 'Service', 'ServiceAccount', 'PodDisruptionBudget', 'Gateway', 'HTTPRoute', 'GCPGatewayPolicy', 'HealthCheckPolicy'];
+  const manifest = (marker = 'one', image = `registry.example/cashight-backend@sha256:${'d'.repeat(64)}`, kinds = KINDS) =>
+    `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ${marker}\nspec:\n  template:\n    metadata:\n      annotations:\n        example: ${marker}\n    spec:\n      containers:\n        - image: ${image}\n          name: app\n${kinds.map((kind) => `---\nkind: ${kind}\nmetadata:\n  name: ${marker}\n`).join('')}`;
 
   let repo: string;
   let remote: string;
@@ -582,6 +583,8 @@ describe('the deploy branch', { timeout: 30_000 }, () => {
     ['has an image without a digest', manifest('one', 'cashight-backend:latest')],
     ['has one pinned image and one that is not', `${manifest()}---\n${manifest('two', 'busybox')}`],
     ['holds a Secret', `${manifest()}---\nkind: Secret\n`],
+    // Argo CD removes from the cluster what is missing here.
+    ...KINDS.map((kind) => [`has no ${kind}`, manifest('one', undefined, KINDS.filter((k) => k !== kind))]),
   ])('refuses a manifest that %s', (_case, body) => {
     expect(commit(LIVE, body).status).toBe(1);
     expect(head()).toBe('');
@@ -595,76 +598,285 @@ describe('the deploy branch', { timeout: 30_000 }, () => {
     },
   );
 
-  describe('release-clusters.sh publish', () => {
-    const publish = (env: Record<string, string> = {}) => script('release-clusters.sh', ['publish', path.join(dir, 'work')], { SHA, POLL_SECONDS: '0', ...env });
-    // LIVE is handled last: the folders are in the order `cashight-gke-2/`, `cashight-gke/`.
+  // Argo CD is played by the stubs: each cluster runs what the branch says.
+  describe('release-clusters.sh', () => {
+    const ADDRESS: Record<string, string> = { [LIVE]: '192.0.2.2', [OTHER]: '192.0.2.1' };
+    const OLD_HASH = 'old1234';
+    const NEW_HASH = 'new5678';
+    const work = () => path.join(dir, 'work');
+
+    interface Setup {
+      clusters?: string[];
+      /** The cluster the API hostname points at. */
+      live?: string;
+      /** Clusters that have never had a release. */
+      fresh?: string[];
+      /** The cluster whose /health stays on the old version. */
+      unhealthy?: string;
+      /** The cluster on which Argo CD cannot apply the new version. */
+      stuck?: string;
+      smokeFails?: boolean;
+    }
+
+    function setup({ clusters = [LIVE, OTHER], live = LIVE, fresh = [], unhealthy = 'none', stuck = 'none', smokeFails = false }: Setup = {}) {
+      mkdirSync(path.join(repo, 'deploy/gke/clusters'), { recursive: true });
+      for (const name of clusters) {
+        mkdirSync(path.join(repo, 'deploy/gke/clusters', name));
+        writeFileSync(path.join(dir, `${name}.yaml`), manifest(`new-${name}`));
+        if (!fresh.includes(name)) expect(commit(name, manifest(`old-${name}`)).status).toBe(0);
+      }
+      stub('gcloud', 'echo credentials > "$KUBECONFIG"');
+      const runs = `runs() { if git --git-dir="${remote}" show "deploy:clusters/$1/manifests.yaml" 2>/dev/null | grep -q 'name: new-'; then echo ${NEW_HASH}; else echo ${OLD_HASH}; fi; }`;
+      stub(
+        'kubectl',
+        `${runs}
+if [ "$1" = kustomize ]; then cat "${dir}/$(basename "$2").yaml"; exit; fi
+name=$(basename "$KUBECONFIG" .kubeconfig)
+echo "on $name: $*" >> "$CALLS"
+case "$*" in
+  "get applications"*)
+    head=$(git --git-dir="${remote}" rev-parse deploy)
+    sync=Synced phase=Succeeded
+    if [ "$name" = "${stuck}" ] && [ "$(runs "$name")" = ${NEW_HASH} ]; then sync=OutOfSync phase=Failed; fi
+    echo "argocd $name $sync $(git --git-dir="${remote}" log -1 --format=%s deploy)" >> "$CALLS"
+    echo '{"status":{"sync":{"status":"'$sync'","revision":"'$head'"},"health":{"status":"Healthy"},"operationState":{"phase":"'$phase'","syncResult":{"revision":"'$head'"}}}}' ;;
+  "get gateway"*) case "$name" in ${LIVE}) echo ${ADDRESS[LIVE]} ;; *) echo ${ADDRESS[OTHER]} ;; esac ;;
+  "get rs"*"-o json") echo '{"items":[{"metadata":{"annotations":{"deployment.kubernetes.io/revision":"9"},"labels":{"pod-template-hash":"'$(runs "$name")'"}}},{"metadata":{"annotations":{"deployment.kubernetes.io/revision":"8"},"labels":{"pod-template-hash":"other"}}}]}' ;;
+  *) exit 1 ;;
+esac`,
+      );
+      stub('dig', `echo "${ADDRESS[live] ?? ''}"`);
+      // Without --connect-to the request goes where DNS points.
+      stub(
+        'curl',
+        `${runs}
+target="${ADDRESS[live] ?? ''}"
+case "$*" in *--connect-to*) target=$(sed -E 's/.*:443:([0-9.]+):443.*/\\1/' <<<"$*") ;; esac
+name=${OTHER}; [ "$target" != ${ADDRESS[LIVE]} ] || name=${LIVE}
+hash=$(runs "$name"); [ "$name" != "${unhealthy}" ] || hash=${OLD_HASH}
+echo '{"revision":"'$hash'"}'`,
+      );
+      stub('node', `echo "smoke scope=$SMOKE_SCOPE to=\${SMOKE_API_CONNECT_TO:-dns} cached=\${SMOKE_ACCEPT_CACHED_COSTS:-no} token=\${GITHUB_TOKEN:-none}" >> "$CALLS"\nexit ${smokeFails ? 1 : 0}`);
+    }
+
+    const release = (command: string, env: Record<string, string> = {}) =>
+      script('release-clusters.sh', [command, work()], {
+        SHA,
+        API_URL: 'https://api.example.test',
+        POLL_SECONDS: '0',
+        STABLE_CHECKS: '2',
+        // Long enough for a busy machine; a healthy cluster answers at once.
+        HEALTH_TIMEOUT: '20',
+        ...env,
+      });
+    const subjects = () => git(remote, 'log', '--reverse', '--format=%s', 'deploy').split('\n');
+    const smokes = () => recorded().filter((l) => l.startsWith('smoke '));
+    const RELEASED = (name: string) => `release(${name}): ${SHA.slice(0, 12)}`;
     const onPush = (body: string) => {
       const hook = path.join(remote, 'hooks/pre-receive');
       writeFileSync(hook, `#!/bin/sh\nread old new ref\n${body}\n`);
       chmodSync(hook, 0o755);
     };
-    const refuseLive = `case "$(git log -1 --format=%s "$new")" in "release(${LIVE}):"*) exit 1 ;; esac`;
-    beforeEach(() => {
-      for (const name of [LIVE, OTHER]) mkdirSync(path.join(repo, 'deploy/gke/clusters', name), { recursive: true });
-      for (const name of [LIVE, OTHER]) writeFileSync(path.join(dir, `${name}.yaml`), manifest(name));
-      stub('kubectl', `[ "$1" = kustomize ] && cat "${dir}/$(basename "$2").yaml"`);
-    });
 
-    it('records what every cluster runs, without touching a cluster', () => {
-      const result = publish();
+    it('records the head of the branch, and credentials for each cluster in a file of its own', () => {
+      setup();
+      const result = release('record');
       expect(result.status, result.stderr).toBe(0);
-      expect(content(LIVE)).toBe(manifest(LIVE));
-      expect(content(OTHER)).toBe(manifest(OTHER));
-      expect(recorded().every((l) => l.startsWith('kubectl kustomize '))).toBe(true);
+      expect(readFileSync(path.join(work(), 'deploy.head'), 'utf8')).toBe(`${head()}\n`);
+      for (const name of [LIVE, OTHER]) {
+        expect(readFileSync(path.join(work(), `${name}.kubeconfig`), 'utf8')).toBe('credentials\n');
+        expect(recorded()).toContain(`gcloud container clusters get-credentials ${name} --location asia-southeast1 --project cashight --dns-endpoint`);
+      }
     });
 
-    it('records none when one cannot be rendered', () => {
-      rmSync(path.join(dir, `${LIVE}.yaml`));
-      expect(publish().status).not.toBe(0);
-      expect(head()).toBe('');
-    });
-
-    it('records none when one is refused', () => {
-      writeFileSync(path.join(dir, `${LIVE}.yaml`), manifest('new', 'busybox'));
-      expect(publish().status).not.toBe(0);
-      expect(head()).toBe('');
-    });
-
-    it('takes back the first when the second cannot be pushed', () => {
-      publish();
+    it('releases to the live cluster first: commit, Argo CD, /health, smoke tests', () => {
+      setup();
+      release('record');
       const before = count();
-      for (const name of [LIVE, OTHER]) writeFileSync(path.join(dir, `${name}.yaml`), manifest(`new-${name}`));
-      onPush(refuseLive);
-      const result = publish();
-      expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain(`${LIVE} was not recorded`);
-      expect([content(LIVE), content(OTHER)]).toEqual([manifest(LIVE), manifest(OTHER)]);
-      expect(count()).toBe(before + 2); // the first cluster's commit, and its undoing
+      const result = release('deploy');
+      expect(result.status, result.stderr).toBe(0);
+      // Not the folder order: cashight-gke-2/ sorts before cashight-gke/.
+      expect(subjects().slice(before)).toEqual([RELEASED(LIVE), RELEASED(OTHER)]);
+      expect([content(LIVE), content(OTHER)]).toEqual([manifest(`new-${LIVE}`), manifest(`new-${OTHER}`)]);
+      const steps = recorded()
+        .filter((l) => /^(argocd|smoke) |^curl /.test(l))
+        .map((l) => l.replace(/^curl.*/, 'health').replace(/ token=.*/, ''));
+      expect(steps.filter((l, i) => l !== steps[i - 1])).toEqual([
+        `argocd ${LIVE} Synced ${RELEASED(LIVE)}`,
+        'health',
+        'smoke scope=api to=dns cached=no',
+        `argocd ${OTHER} Synced ${RELEASED(OTHER)}`,
+        'health',
+        `smoke scope=api to=${ADDRESS[OTHER]} cached=true`,
+      ]);
+    });
+
+    it('checks every cluster by address while DNS points at none', () => {
+      setup({ live: 'nowhere' });
+      release('record');
+      const result = release('deploy');
+      expect(result.status, result.stderr).toBe(0);
+      expect(smokes().map((l) => l.match(/to=(\S+) cached=(\S+)/)!.slice(1))).toEqual([
+        [ADDRESS[OTHER], 'no'],
+        [ADDRESS[LIVE], 'true'],
+      ]);
+    });
+
+    it('passes again when it is run again, without a second commit', () => {
+      setup();
+      release('record');
+      release('deploy');
+      const before = count();
+      const result = release('deploy');
+      expect(result.status, result.stderr).toBe(0);
+      expect(count()).toBe(before);
+    });
+
+    it('gives the write token to the branch script alone', () => {
+      setup();
+      release('record');
+      expect(release('deploy', { GITHUB_TOKEN: 'made-up' }).status).toBe(0);
+      expect(smokes()).toHaveLength(2);
+      expect(smokes().every((l) => l.endsWith('token=none'))).toBe(true);
     });
 
     it.each([
-      ['there is nothing to go back to', false, refuseLive],
-      ['going back fails too', true, `${refuseLive}\ncase "$(git log -1 --format=%s "$new")" in revert*) exit 1 ;; esac`],
-    ])('says that the branch names a release that is not running when %s', (_case, earlier, hook) => {
-      if (earlier) publish();
-      for (const name of [LIVE, OTHER]) writeFileSync(path.join(dir, `${name}.yaml`), manifest(`new-${name}`));
-      onPush(hook);
-      const result = publish();
-      expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain('deploy still names');
+      ['Argo CD cannot apply it', { stuck: LIVE }],
+      ['/health stays on the old version', { unhealthy: LIVE }],
+      ['the smoke tests fail', { smokeFails: true }],
+    ])('leaves the other cluster alone when %s, and goes back', (_case, failure) => {
+      setup(failure);
+      release('record');
+      const before = count();
+      expect(release('deploy', { HEALTH_TIMEOUT: '1' }).status).toBe(1);
+      expect(subjects().slice(before)).toEqual([RELEASED(LIVE)]);
+      writeFileSync(calls, '');
+      const result = release('rollback');
+      expect(result.status).toBe(1);
+      expect([content(LIVE), content(OTHER)]).toEqual([manifest(`old-${LIVE}`), manifest(`old-${OTHER}`)]);
+      expect(count()).toBe(before + 2);
+      // Waits for the commit that goes back, then for the earlier version.
+      expect(recorded()).toContainEqual(expect.stringMatching(new RegExp(`^argocd ${LIVE} Synced revert to `)));
+      expect(result.stdout).toContain(`/health reports ${OLD_HASH}`);
+      expect(recorded().some((l) => l.startsWith(`argocd ${OTHER} `))).toBe(false);
     });
 
-    it('tries again before it fails a healthy release', () => {
+    it('goes back on both clusters with one commit when the second fails', () => {
+      setup({ unhealthy: OTHER });
+      release('record');
+      const before = count();
+      expect(release('deploy', { HEALTH_TIMEOUT: '5' }).status).toBe(1);
+      const result = release('rollback');
+      expect(result.status).toBe(1);
+      expect([content(LIVE), content(OTHER)]).toEqual([manifest(`old-${LIVE}`), manifest(`old-${OTHER}`)]);
+      expect(count()).toBe(before + 3);
+      for (const name of [LIVE, OTHER]) expect(result.stdout).toContain(`${name} runs the earlier release again`);
+    });
+
+    it('changes nothing when the release failed before its first commit', () => {
+      setup();
+      release('record');
+      const before = head();
+      expect(release('rollback').status).toBe(1);
+      expect(head()).toBe(before);
+      expect(recorded().some((l) => l.startsWith('argocd '))).toBe(false);
+    });
+
+    it('changes nothing when not even the state was recorded', () => {
+      setup();
+      const before = head();
+      expect(release('rollback').status).toBe(1);
+      expect(release('deploy').status).toBe(1);
+      expect(head()).toBe(before);
+    });
+
+    // There is no earlier version to wait for.
+    it("does not wait for a cluster whose first release failed", () => {
+      setup({ fresh: [OTHER], unhealthy: OTHER });
+      release('record');
+      expect(release('deploy', { HEALTH_TIMEOUT: '5' }).status).toBe(1);
+      writeFileSync(calls, '');
+      const result = release('rollback');
+      expect(result.status).toBe(1);
+      expect(files()).toEqual([`clusters/${LIVE}/manifests.yaml`]);
+      expect(recorded().some((l) => l.startsWith(`argocd ${OTHER} `))).toBe(false);
+      expect(result.stdout).toContain(`${OTHER} had no earlier release`);
+      expect(result.stdout).toContain(`${LIVE} runs the earlier release again`);
+    });
+
+    it('says so when it cannot go back', () => {
+      setup({ smokeFails: true });
+      release('record');
+      release('deploy');
+      onPush('exit 1');
+      const result = release('rollback');
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('deploy still names the failed release');
+    });
+
+    it('commits nothing when one cluster cannot be rendered or is refused', () => {
+      setup();
+      release('record');
+      const before = head();
+      writeFileSync(path.join(dir, `${OTHER}.yaml`), manifest('new', 'busybox'));
+      expect(release('deploy').status).not.toBe(0);
+      rmSync(path.join(dir, `${OTHER}.yaml`));
+      expect(release('deploy').status).not.toBe(0);
+      expect(head()).toBe(before);
+    });
+
+    it('tries a push again before it fails the release', () => {
+      setup();
+      release('record');
       onPush(`[ -f "${dir}/failed-once" ] || { : > "${dir}/failed-once"; exit 1; }`);
-      const result = publish();
+      const result = release('deploy');
       expect(result.status, result.stderr).toBe(0);
-      expect(files()).toHaveLength(2);
-      expect(count()).toBe(2);
     });
 
-    it('needs the commit it records', () => {
-      expect(publish({ SHA: '' }).status).not.toBe(0);
+    it('fails when there is no cluster, no commit to release or no such command', () => {
+      setup({ clusters: [] });
+      expect(release('record').stderr).toContain('no cluster');
+      mkdirSync(path.join(repo, 'deploy/gke/clusters', LIVE));
+      release('record');
+      expect(release('deploy', { SHA: '' }).status).not.toBe(0);
+      for (const command of ['destroy', 'publish', 'prune']) expect(release(command).status).toBe(1);
       expect(head()).toBe('');
+    });
+
+    describe('a drill', () => {
+      it('rolls out a version of its own, passes every check, then fails', () => {
+        setup();
+        release('record');
+        const result = release('deploy', { RELEASE_DRILL: '4242' });
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('drill');
+        expect(smokes()).toHaveLength(2);
+        for (const name of [LIVE, OTHER]) {
+          const file = path.join(dir, 'drill.yaml');
+          writeFileSync(file, content(name));
+          const read = (expression: string) => spawnSync('yq', ['-N', expression, file], { encoding: 'utf8' }).stdout.trim();
+          expect(read('select(.kind == "Deployment") | .spec.template.metadata.annotations."cashight.nghuy.link/drill" | tag + " " + .')).toBe('!!str 4242');
+          expect(read('select(.kind != "Deployment") | .spec')).not.toContain('4242');
+        }
+        expect(release('rollback').status).toBe(1);
+        expect(content(LIVE)).toBe(manifest(`old-${LIVE}`));
+      });
+
+      it('that fails its checks does not pass for a good one', () => {
+        setup({ smokeFails: true });
+        release('record');
+        const result = release('deploy', { RELEASE_DRILL: '4242' });
+        expect(result.status).toBe(1);
+        expect(result.stderr).not.toContain('drill');
+      });
+
+      it('needs the number of a run', () => {
+        setup();
+        release('record');
+        const before = head();
+        expect(release('deploy', { RELEASE_DRILL: 'yes' }).status).toBe(1);
+        expect(head()).toBe(before);
+      });
     });
   });
 

@@ -176,6 +176,8 @@
   - a failing revert still lets the Lambda step run (`if: failure()` on both steps);
   - with `RELEASE_DRILL=<run-id>`, the rendered pod template gets the annotation `cashight.nghuy.link/drill: <run-id>`, and `deploy` exits 1 with `drill` in its message only after the smoke tests passed;
   - the workflow has a boolean input `drill`, default false, that only a manual start can set.
+  - `deploy-branch.sh` refuses a manifest that lacks one of the kinds the API needs: with prune on, Argo CD would remove it (added 2026-12-31);
+  - the Deployment has `progressDeadlineSeconds: 300`: with `PruneLast` a sync lasts until the new pods are healthy, and Argo CD starts no other sync before that, so a release that cannot start would hold up its own rollback for 10 minutes (added 2026-12-31).
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement.** Remove the steps for recording revisions, pruning and stage 2's separate recording. **Step 4: Run** `pnpm test scripts` and `shellcheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(gke): release and roll back through Git`
 
