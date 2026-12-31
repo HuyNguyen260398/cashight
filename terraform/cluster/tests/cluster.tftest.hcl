@@ -542,7 +542,7 @@ run "argocd_opens_behind_the_sign_in" {
       helm_release.argocd_access[0].namespace == "argocd" &&
       kubernetes_secret_v1.argocd_iap_client[0].metadata[0].namespace == "argocd" &&
       kubernetes_secret_v1.argocd_iap_client[0].metadata[0].name == "argocd-iap-client" &&
-      kubernetes_secret_v1.argocd_iap_client[0].data_wo_revision == 1
+      kubernetes_secret_v1.argocd_iap_client[0].data_wo_revision == local.argocd_iap_secret_revision
     )
     error_message = "the client secret, in a write-only field"
   }
