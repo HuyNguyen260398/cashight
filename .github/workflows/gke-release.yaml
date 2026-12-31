@@ -4,18 +4,17 @@ name: GKE Release
 # docs/superpowers/specs/2026-12-01-cashight-v2-gke-design.md) from main: since
 # docs/superpowers/specs/2026-12-15-cashight-gke-main-domain-design.md it is
 # the main app, and this is the only workflow a merge to main runs
-# (scripts/gke/check-release-triggers.sh). This workflow pushes the release
-# and proves it worked, then records it on the branch deploy. Argo CD will take
-# over the pushing in stage 3 of
-# docs/superpowers/plans/2026-12-30-gitops-argocd.md.
+# (scripts/gke/check-release-triggers.sh). It commits the release to the branch
+# deploy, Argo CD applies it, and this workflow proves it worked or goes back
+# (docs/superpowers/specs/2026-12-30-gitops-argocd-design.md).
 #   image  - builds the amd64 backend image into Artifact Registry and
 #            resolves its digest.
 #   deploy - deploys both cashight-gcp worker Lambdas and the shared auth guard
-#            (the Cognito pool's trigger, terraform/shared), applies
-#            deploy/gke pinned to the digest to every cluster in
-#            deploy/gke/clusters, then gates each on rollout status, the
+#            (the Cognito pool's trigger, terraform/shared), commits
+#            deploy/gke pinned to the digest for every cluster in
+#            deploy/gke/clusters, then gates each on Argo CD's status, the
 #            /health revision and the smoke suite's API checks. On any failure
-#            it rolls every cluster and the Lambda aliases back and fails.
+#            it undoes the commits and the Lambda aliases, and fails.
 #   spa    - builds the SPA with AI summaries off and deploys it, only after
 #            the API checks pass, then runs the smoke suite's web app checks.
 #            Harmless before go-live: nothing resolves to the distribution
@@ -50,6 +49,11 @@ on:
       - 'deploy/gke/**'
       - '.github/workflows/gke-release.yaml'
   workflow_dispatch:
+    inputs:
+      drill:
+        description: Fail on purpose after every check has passed, to prove the rollback
+        type: boolean
+        default: false
 
 # One release at a time; a rollback must not race the next deploy.
 concurrency:
@@ -136,7 +140,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # The job's token may write; only the step that records the release gets it.
+        # The job's token may write; only the steps that commit to deploy get it.
         with:
           persist-credentials: false
 
@@ -187,9 +191,9 @@ jobs:
         with:
           install_components: gke-gcloud-auth-plugin
 
-      # Before anything changes: every cluster's Deployment revision, so a
-      # rollback restores exactly the pre-release state. The control planes have
-      # no IP endpoint; CI's rights are the namespace-scoped RBAC of
+      # Before anything changes: the head of the branch deploy, so a rollback
+      # restores exactly the pre-release state. The control planes have no IP
+      # endpoint; CI's rights are the namespace-scoped RBAC of
       # terraform/cluster/kubernetes.tf.
       - name: Record the rollback state (every cluster)
         run: bash scripts/gke/release-clusters.sh record "${RUNNER_TEMP}/clusters"
@@ -200,8 +204,8 @@ jobs:
 
       # version-release.sh stamps the app-version annotation (every commit
       # makes a new ReplicaSet, so even a config-only release rolls a pod with
-      # fresh env) and gives the ConfigMap a per-release name (so a rollout
-      # undo restores the old config too).
+      # fresh env) and gives the ConfigMap a per-release name (so going back
+      # restores the old config too).
       - name: Pin the image and version the release
         run: |
           set -euo pipefail
@@ -228,26 +232,16 @@ jobs:
           SMOKE_NATIVE_ACCESS_TOKEN: ${{ steps.token.outputs.token }}
           SMOKE_REQUIRE_NATIVE_AUTH: 'true'
           SMOKE_EXPECT_AI_SUMMARY_DISABLED: 'true'
-
-      # After the checks, so the branch only ever names what really runs. Last
-      # step that can fail a release: whatever follows must not, or the branch
-      # would keep a release that was rolled back.
-      - name: Record the release on the deploy branch
-        run: bash scripts/gke/release-clusters.sh publish "${RUNNER_TEMP}/clusters"
-        env:
           GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_DRILL: ${{ inputs.drill && github.run_id || '' }}
 
-      # Keeps the ConfigMaps the retained ReplicaSets use; a failure here
-      # does not fail a release that already passed its checks.
-      - name: Prune unused release ConfigMaps
-        continue-on-error: true
-        run: bash scripts/gke/release-clusters.sh prune "${RUNNER_TEMP}/clusters"
-
-      # Any failure above: restore every cluster that changed, then the Lambda
+      # Any failure above: go back on every cluster that changed, then the Lambda
       # aliases they share. Both steps exit 1, and the second runs regardless.
       - name: Roll back every cluster
         if: failure()
         run: bash scripts/gke/release-clusters.sh rollback "${RUNNER_TEMP}/clusters"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Roll back the Lambdas
         if: failure()

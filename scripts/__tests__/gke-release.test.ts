@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -52,7 +52,8 @@ describe('gke-release workflow', () => {
     const { on } = workflow();
     expect(Object.keys(on).sort()).toEqual(['push', 'workflow_dispatch']);
     expect(on.push!.branches).toEqual(['main']);
-    expect(on.workflow_dispatch ?? null).toBeNull();
+    // Only a manual start can be a drill, and only when asked.
+    expect(on.workflow_dispatch).toEqual({ inputs: { drill: { description: expect.any(String), type: 'boolean', default: false } } });
     expect(on.push!.paths).toEqual(
       expect.arrayContaining([
         'backend/**',
@@ -160,7 +161,7 @@ describe('gke-release workflow', () => {
     expect(setup?.with).toEqual({ install_components: 'gke-gcloud-auth-plugin' });
   });
 
-  it('records, deploys the workers, pins, deploys to every cluster and prunes, in that order', () => {
+  it('records, deploys the workers, pins, and releases to every cluster, in that order', () => {
     const steps = workflow().jobs.deploy.steps;
     const order = [
       'google-github-actions/setup-gcloud@',
@@ -169,8 +170,6 @@ describe('gke-release workflow', () => {
       'pin-image.sh',
       'mint-smoke-token.sh',
       'release-clusters.sh deploy',
-      'release-clusters.sh publish',
-      'release-clusters.sh prune',
       'release-clusters.sh rollback',
       'scripts/gke/rollback.sh',
     ].map((f) => stepIndex(steps, f));
@@ -194,6 +193,8 @@ describe('gke-release workflow', () => {
       SMOKE_NATIVE_ACCESS_TOKEN: `\${{ steps.${token.id}.outputs.token }}`,
       SMOKE_REQUIRE_NATIVE_AUTH: 'true',
       SMOKE_EXPECT_AI_SUMMARY_DISABLED: 'true',
+      GITHUB_TOKEN: '${{ github.token }}',
+      RELEASE_DRILL: "${{ inputs.drill && github.run_id || '' }}",
     });
   });
 
@@ -205,16 +206,26 @@ describe('gke-release workflow', () => {
     expect(script).toContain('HEALTH_TIMEOUT:-600');
   });
 
-  it('on any failure restores every cluster, then the Lambdas; pruning never fails a release', () => {
+  it('on any failure restores every cluster, then the Lambdas, even when the first of the two fails', () => {
     const steps = workflow().jobs.deploy.steps;
     const clusters = steps[stepIndex(steps, 'release-clusters.sh rollback')];
     const lambdas = steps[stepIndex(steps, 'scripts/gke/rollback.sh')];
     expect([clusters.if, lambdas.if]).toEqual(['failure()', 'failure()']);
     const recorded = steps[stepIndex(steps, 'scripts/gke/deploy-workers.sh')].run!.match(/dist\/lambdas (\S+)/)![1];
     expect(lambdas.run).toContain(`rollback.sh ${recorded}`);
-    const prune = steps[stepIndex(steps, 'release-clusters.sh prune')];
-    expect(prune.if).toBeUndefined();
-    expect(prune['continue-on-error']).toBe(true);
+  });
+
+  // Argo CD is the only one that changes the cluster.
+  it('changes nothing on a cluster itself', () => {
+    const scripts = ['release-clusters.sh', 'rollback.sh', 'deploy-branch.sh', 'wait-argocd.sh', 'wait-revision.sh', 'pin-image.sh', 'version-release.sh', 'api-endpoint.sh', 'cluster-credentials.sh'];
+    for (const body of [text(), ...scripts.map((name) => readFileSync(path.join(root, 'scripts/gke', name), 'utf8'))]) {
+      const code = body.replace(/^\s*#.*$/gm, '');
+      expect(code).not.toMatch(/kubectl\s+(apply|create|delete|patch|replace|scale|annotate|edit|rollout\s+(undo|restart))/);
+    }
+    for (const gone of ['record-revision.sh', 'prune-config.sh']) {
+      expect(existsSync(path.join(root, 'scripts/gke', gone)), gone).toBe(false);
+      expect(text()).not.toContain(gone);
+    }
   });
 
   it('deploys the SPA only after the API checks, with the main origins and the dedicated client', () => {
@@ -269,16 +280,17 @@ describe('gke-release workflow', () => {
     expect(JSON.stringify(access)).not.toMatch(/secrets\.|auth@|configure-aws/);
   });
 
-  it('pushes to git only through deploy-branch.sh, and a failure there fails the release', () => {
+  it('pushes to git only through deploy-branch.sh, in the two steps that hold the write token', () => {
     expect(text()).not.toContain('git push');
     const steps = workflow().jobs.deploy.steps;
-    const publish = steps[stepIndex(steps, 'release-clusters.sh publish')];
-    expect(publish['continue-on-error']).toBeUndefined();
-    expect(publish.if).toBeUndefined();
-    // The write token reaches that step alone: installs, builds and downloads run in this job too.
+    const deploy = steps[stepIndex(steps, 'release-clusters.sh deploy')];
+    const goBack = steps[stepIndex(steps, 'release-clusters.sh rollback')];
+    expect(deploy['continue-on-error']).toBeUndefined();
+    expect(deploy.if).toBeUndefined();
+    // Installs, builds and downloads run in this job too.
     expect(steps.find((s: { uses?: string }) => s.uses?.startsWith('actions/checkout@'))?.with).toEqual({ 'persist-credentials': false });
     const holders = steps.filter((s: object) => /github\.token|GITHUB_TOKEN/.test(JSON.stringify(s)));
-    expect(holders).toEqual([publish]);
+    expect(holders).toEqual([deploy, goBack]);
     const release = readFileSync(path.join(root, 'scripts/gke/release-clusters.sh'), 'utf8');
     expect(release).toContain('scripts/gke/deploy-branch.sh');
     expect(release).not.toContain('git push');
@@ -312,7 +324,7 @@ describe('rollback.sh (cashight-gcp workers)', () => {
 
   it('restores the cashight-gcp live aliases deploy-workers.sh recorded, and fails', () => {
     const state = path.join(dir, 'state');
-    writeFileSync(state, 'deployment=4\ncashight-gcp-parser-worker=1\ncashight-gcp-invoice-parser-worker=1\n');
+    writeFileSync(state, 'cashight-gcp-parser-worker=1\ncashight-gcp-invoice-parser-worker=1\n');
     const result = spawnSync('bash', [rollback, state], {
       cwd: root,
       encoding: 'utf8',
@@ -320,14 +332,14 @@ describe('rollback.sh (cashight-gcp workers)', () => {
     });
     expect(result.status).toBe(1);
     const log = readFileSync(calls, 'utf8');
-    expect(log).toContain('rollout undo deployment/cashight-api -n cashight --to-revision=4');
+    expect(log).not.toContain('kubectl');
     expect(log).toContain('update-alias --function-name cashight-gcp-parser-worker --name live --function-version 1');
     expect(log).toContain('update-alias --function-name cashight-gcp-invoice-parser-worker --name live --function-version 1');
   });
 
   it('also restores the shared auth guard, and no other function', () => {
     const state = path.join(dir, 'state');
-    writeFileSync(state, 'deployment=4\ncashight-auth-guard=7\ncashight-statements-api=9\ncashight-old-parser-worker=3\n');
+    writeFileSync(state, 'cashight-auth-guard=7\ncashight-statements-api=9\ncashight-old-parser-worker=3\n');
     const result = spawnSync('bash', [rollback, state], {
       cwd: root,
       encoding: 'utf8',
