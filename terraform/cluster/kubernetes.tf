@@ -1,6 +1,5 @@
-# Cluster-scoped and RBAC objects CI cannot create itself: CI's rights are
-# namespace-scoped. Everything else in `cashight` is applied by
-# the release workflow from deploy/gke.
+# The namespace `cashight` and what the release may read in it. Everything else
+# there is applied by Argo CD from the branch deploy (argocd.tf).
 
 resource "kubernetes_namespace_v1" "cashight" {
   metadata {
@@ -39,16 +38,18 @@ locals {
   ci_kubernetes_user = local.gke.ci_service_account_email
 }
 
-resource "kubernetes_role_binding_v1" "ci_edit" {
+# The release only looks: at the ReplicaSets here, at the Gateway below, and at
+# Argo CD's status (argocd.tf). `view` leaves out Secrets.
+resource "kubernetes_role_binding_v1" "ci_view" {
   metadata {
-    name      = "cashight-ci-edit"
+    name      = "cashight-ci-view"
     namespace = kubernetes_namespace_v1.cashight.metadata[0].name
   }
 
   role_ref {
     api_group = "rbac.authorization.k8s.io"
     kind      = "ClusterRole"
-    name      = "edit"
+    name      = "view"
   }
 
   subject {
@@ -58,7 +59,7 @@ resource "kubernetes_role_binding_v1" "ci_edit" {
   }
 }
 
-# ClusterRole `edit` covers only CRDs that opt into aggregation, which the
+# ClusterRole `view` covers only CRDs that opt into aggregation, which the
 # Gateway API and GKE's own policies may not.
 resource "kubernetes_role_v1" "ci_gateway" {
   metadata {
@@ -69,13 +70,13 @@ resource "kubernetes_role_v1" "ci_gateway" {
   rule {
     api_groups = ["gateway.networking.k8s.io"]
     resources  = ["gateways", "httproutes"]
-    verbs      = ["get", "list", "watch", "create", "update", "patch", "delete"]
+    verbs      = ["get", "list", "watch"]
   }
 
   rule {
     api_groups = ["networking.gke.io"]
     resources  = ["gcpgatewaypolicies", "healthcheckpolicies"]
-    verbs      = ["get", "list", "watch", "create", "update", "patch", "delete"]
+    verbs      = ["get", "list", "watch"]
   }
 }
 

@@ -241,7 +241,7 @@ run "namespace_and_release_rights" {
   }
 
   assert {
-    condition = alltrue([for b in [kubernetes_role_binding_v1.ci_edit, kubernetes_role_binding_v1.ci_gateway] :
+    condition = alltrue([for b in [kubernetes_role_binding_v1.ci_view, kubernetes_role_binding_v1.ci_gateway] :
       [for s in b.subject : { kind = s.kind, name = s.name }] == [{ kind = "User", name = "cashight-gke-ci@cashight.iam.gserviceaccount.com" }]
     ])
     error_message = "only the release account"
@@ -249,11 +249,18 @@ run "namespace_and_release_rights" {
 
   assert {
     condition = (
-      kubernetes_role_binding_v1.ci_edit.role_ref[0].name == "edit" &&
+      kubernetes_role_binding_v1.ci_view.role_ref[0].kind == "ClusterRole" &&
+      kubernetes_role_binding_v1.ci_view.role_ref[0].name == "view" &&
       kubernetes_role_binding_v1.ci_gateway.role_ref[0].name == "cashight-ci-gateway" &&
       [for r in kubernetes_role_v1.ci_gateway.rule : toset(r.resources)] == [toset(["gateways", "httproutes"]), toset(["gcpgatewaypolicies", "healthcheckpolicies"])]
     )
-    error_message = "edit, plus the Gateway kinds it does not cover"
+    error_message = "view, plus the Gateway kinds it does not cover"
+  }
+
+  # Argo CD applies the release.
+  assert {
+    condition     = alltrue([for r in kubernetes_role_v1.ci_gateway.rule : toset(r.verbs) == toset(["get", "list", "watch"])])
+    error_message = "the release changes nothing on the cluster"
   }
 }
 
