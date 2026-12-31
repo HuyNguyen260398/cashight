@@ -74,7 +74,7 @@
 |---|---|
 | `none` | No application |
 | `manual` | No `automated` block |
-| `auto` | `automated: { prune: false, selfHeal: false }` |
+| `auto` | `automated: { prune: true, selfHeal: false }`, `syncOptions: [PruneLast=true]` |
 | `heal` | `automated: { prune: true, selfHeal: true }`, `syncOptions: [PruneLast=true]` |
 
 - [ ] **Step 1: Write the failing Terraform tests**, with `mock_provider "helm" {}`. Assert:
@@ -157,6 +157,7 @@
 
 - [ ] The owner reviews the difference in the UI and presses **Sync**, without prune. **Expected:** the pods are not restarted (same names and ages), and the Gateway keeps its address.
 - [ ] Pull request: `argocd_mode = "auto"`. Plan: 1 to change. With a yes, apply. Releases still use `kubectl`; run one and confirm it passes.
+- [ ] **Found on 2026-12-31:** `auto` first had no prune. After the first release the application stayed `OutOfSync`, because the previous release's ConfigMap was no longer in Git, and `wait-argocd.sh` would never have passed. Prune is now part of `auto`. Pull request; plan: 1 to change; with a yes, apply **before** Task 6 is merged.
 
 ### Task 6: Release and roll back through Git
 

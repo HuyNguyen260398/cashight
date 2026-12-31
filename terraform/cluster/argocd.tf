@@ -30,9 +30,11 @@ locals {
   argocd_sync = {
     none   = {}
     manual = {}
-    auto   = { automated = { prune = false, selfHeal = false } }
-    # With PruneLast (below), old objects go last, so a pod of the previous
-    # release keeps its ConfigMap until the new pods are healthy.
+    # Each release brings a ConfigMap with a new name. Without prune the previous
+    # one stays, and the application is never in sync again. With PruneLast
+    # (below) it goes last, so a pod of the previous release keeps it until the
+    # new pods are healthy.
+    auto = { automated = { prune = true, selfHeal = false } }
     heal = { automated = { prune = true, selfHeal = true } }
   }
 }
@@ -110,7 +112,7 @@ resource "helm_release" "argocd_app" {
           jsonPointers = ["/metadata/annotations/cloud.google.com~1neg"]
         }]
         syncPolicy = merge(local.argocd_sync[var.argocd_mode], {
-          syncOptions = concat(["RespectIgnoreDifferences=true"], var.argocd_mode == "heal" ? ["PruneLast=true"] : [])
+          syncOptions = concat(["RespectIgnoreDifferences=true"], contains(["auto", "heal"], var.argocd_mode) ? ["PruneLast=true"] : [])
           retry       = { limit = 3, backoff = { duration = "5s", factor = 2, maxDuration = "1m" } }
         })
       }
