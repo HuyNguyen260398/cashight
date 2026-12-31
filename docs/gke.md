@@ -109,10 +109,13 @@ bash scripts/gke/deploy-branch.sh revert <full SHA of that commit>
 kubectl get application cashight -n argocd                       # Synced, Healthy
 ```
 
-If Argo CD does not work, apply that release yourself, on every cluster in `deploy/gke/clusters`. The branch then still names the release you undid, so revert it too before Argo CD is back.
+If Argo CD does not work, pause it and apply that release yourself, on every cluster in `deploy/gke/clusters`. Without the pause it undoes what you do as soon as it is back. Revert the branch too before you end the pause.
 
 ```bash
+kubectl patch application cashight -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":{"enabled":false}}}}'
 git show <SHA>:clusters/<cluster>/manifests.yaml | kubectl apply -f -
+# Later, end the pause:
+kubectl patch application cashight -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":{"enabled":true}}}}'
 ```
 
 The workers:
