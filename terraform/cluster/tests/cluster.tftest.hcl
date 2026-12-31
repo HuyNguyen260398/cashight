@@ -391,8 +391,11 @@ run "argocd_auto" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.automated == { prune = false, selfHeal = false }
-    error_message = "auto: follows Git, leaves manual changes alone"
+    condition = (
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.automated == { prune = true, selfHeal = false } &&
+      yamldecode(helm_release.argocd_app[0].values[0]).applications.cashight.syncPolicy.syncOptions == ["RespectIgnoreDifferences=true", "PruneLast=true"]
+    )
+    error_message = "auto: follows Git and removes old objects last, or it is never in sync after a release; leaves manual changes alone"
   }
 }
 

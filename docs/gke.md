@@ -103,11 +103,23 @@ Not run in production. Two kinds, both from the workstation with the credentials
 
 **Back to another cluster.** While two clusters run, `bash scripts/gke/switch-cluster.sh <name>` moves users to either one ([runbook](./runbooks/gke-cluster-migration.md#4-switch)).
 
-**Manual undo of the API or a worker.** Do the `kubectl` part on every cluster in `deploy/gke/clusters`. The branch `deploy` then still names the release you undid, until the next release.
+**Manual undo of the API or a worker.** Undo the API on the branch `deploy`: Argo CD applies it within about a minute, on every cluster. Do not use `kubectl rollout undo`: Argo CD removes the ConfigMap of an earlier release, and its pods cannot start without it.
 
 ```bash
-kubectl rollout history deployment/cashight-api -n cashight
-kubectl rollout undo deployment/cashight-api -n cashight --to-revision=<N>
+git fetch origin deploy && git log --oneline origin/deploy       # find the good release
+bash scripts/gke/deploy-branch.sh revert <full SHA of that commit>
+kubectl get application cashight -n argocd                       # Synced, Healthy
+```
+
+If Argo CD does not work, apply that release yourself, on every cluster in `deploy/gke/clusters`. The branch then still names the release you undid, so revert it too before Argo CD is back.
+
+```bash
+git show <SHA>:clusters/<cluster>/manifests.yaml | kubectl apply -f -
+```
+
+The workers:
+
+```bash
 aws lambda list-versions-by-function --function-name cashight-gcp-parser-worker --query 'Versions[].Version'
 aws lambda update-alias --function-name cashight-gcp-parser-worker --name live --function-version <V>
 aws lambda update-alias --function-name cashight-gcp-invoice-parser-worker --name live --function-version <V>
