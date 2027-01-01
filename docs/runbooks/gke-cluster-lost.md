@@ -53,7 +53,7 @@ Users notice nothing. Releases fail and go back, because nothing applies them.
    bash scripts/gke/apply-cluster.sh <name>                # with the owner's yes
    ```
 
-   Then [set the admin password again](#6-put-back-what-is-not-in-git).
+   Then [set the admin password again](#6-put-back-what-is-not-in-git). The login for the emails stays.
 
 4. **Check:** the application is `Synced` and `Healthy`, and not paused.
 
@@ -173,7 +173,9 @@ Connect `kubectl` to `<new>` ([`gke-local-access.md`](./gke-local-access.md)).
    kubectl -n argocd delete secret argocd-initial-admin-secret
    ```
 
-2. **Alerts and dashboards.** By pull request, replace `<lost>` with `<new>` in `monitored_clusters` (`terraform/gke/variables.tf`) and in the dashboards (`terraform/monitoring`). After the merge, plan, show and, with a yes, apply both.
+2. **The login for Argo CD's emails:** [`gke.md` §16](../gke.md#16-monitoring), *Emails from Argo CD*, step 3. Until then it sends nothing.
+
+3. **Alerts and dashboards.** By pull request, replace `<lost>` with `<new>` in `monitored_clusters` (`terraform/gke/variables.tf`) and in the dashboards (`terraform/monitoring`). After the merge, plan, show and, with a yes, apply both.
 
 The Google sign-in client comes back by itself: its secret is in Secret Manager.
 
