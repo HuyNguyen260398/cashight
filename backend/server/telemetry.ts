@@ -12,12 +12,13 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { metrics } from '@opentelemetry/api';
+import { context, metrics, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-import { BatchSpanProcessor, NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
+import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
 
 export interface Telemetry {
   enabled: boolean;
@@ -68,13 +69,17 @@ export function startTelemetry(serviceName: string, env: Environment = process.e
 
   const resource = resourceFromAttributes(telemetryResourceAttributes(serviceName, env));
 
-  const tracerProvider = new NodeTracerProvider({
+  const tracerProvider = new TracerProvider({
     resource,
     spanProcessors: [
-      new BatchSpanProcessor(new OTLPTraceExporter({ url: otlpSignalUrl(endpoint, 'traces') })),
+      new BatchSpanProcessor({
+        exporter: new OTLPTraceExporter({ url: otlpSignalUrl(endpoint, 'traces') }),
+      }),
     ],
   });
-  tracerProvider.register();
+  trace.setGlobalTracerProvider(tracerProvider);
+  // Keeps the active span across awaits; without it log lines lose trace_id.
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 
   const meterProvider = new MeterProvider({
     resource,
