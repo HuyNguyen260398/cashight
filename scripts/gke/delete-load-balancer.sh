@@ -84,8 +84,33 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export KUBECONFIG="$work/kubeconfig"
 
-if bash scripts/gke/cluster-credentials.sh "$name" "$KUBECONFIG" >/dev/null 2>&1 &&
-  kubectl get --raw /readyz >/dev/null 2>&1; then
+# Prints what is still there, one item per line; nothing when clear. The
+# endpoint groups are named alike on every cluster, so filter by its network.
+leftovers() {
+  local ip which
+  for which in api argocd; do
+    ip=$(static_ip "$which") || return 1
+    [[ "$ip" != *IN_USE* ]] || echo "static IP $name-$which is IN_USE"
+  done
+  gcloud compute network-endpoint-groups list --project "$PROJECT" \
+    --filter "network~/$name$ AND (name~-cashight-cashight-api- OR name~-argocd-argocd-server-)" --format 'value(name)' || return 1
+}
+
+answers() {
+  bash scripts/gke/cluster-credentials.sh "$name" "$KUBECONFIG" >/dev/null 2>&1 &&
+    kubectl get --raw /readyz >/dev/null 2>&1
+}
+# More than once: a short network problem here is not a broken cluster.
+reachable=false
+for try in 1 2 3; do
+  [ "$try" = 1 ] || sleep "$POLL_SECONDS"
+  if answers; then
+    reachable=true
+    break
+  fi
+done
+
+if $reachable; then
   # First, or Argo CD creates the Gateway again while it is being deleted. The
   # application has no finalizer, so deleting it leaves its objects in place.
   argocd=$(kubectl get crd applications.argoproj.io --ignore-not-found -o name) ||
@@ -108,20 +133,13 @@ if bash scripts/gke/cluster-credentials.sh "$name" "$KUBECONFIG" >/dev/null 2>&1
     gcpbackendpolicies.networking.gke.io,gcpgatewaypolicies.networking.gke.io,healthcheckpolicies.networking.gke.io
   kubectl delete -n argocd --ignore-not-found --wait=true --timeout=5m service argocd-server
 else
-  log "$name is not reachable; skipping the in-cluster cleanup"
+  # Only the cluster itself removes its load balancers, so waiting is no use.
+  remaining=$(leftovers) || die "cannot list what is left of $name"
+  [ -z "$remaining" ] || die "$name does not answer, and its load balancers are still there. Nothing was deleted.
+$remaining
+Check your own network and run this again. If the cluster is really broken, follow docs/runbooks/gke-cluster-lost.md, section 7."
+  log "$name does not answer, and has no load balancer left"
 fi
-
-# Prints what is still there, one item per line; nothing when clear. The
-# endpoint groups are named alike on every cluster, so filter by its network.
-leftovers() {
-  local ip which
-  for which in api argocd; do
-    ip=$(static_ip "$which") || return 1
-    [[ "$ip" != *IN_USE* ]] || echo "static IP $name-$which is IN_USE"
-  done
-  gcloud compute network-endpoint-groups list --project "$PROJECT" \
-    --filter "network~/$name$ AND (name~-cashight-cashight-api- OR name~-argocd-argocd-server-)" --format 'value(name)' || return 1
-}
 
 log "Waiting until the load balancer and its backends are gone"
 deadline=$((SECONDS + LB_TIMEOUT_SECONDS))

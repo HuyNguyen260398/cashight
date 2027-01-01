@@ -234,9 +234,9 @@
 
 Costs about $4 a day while it runs. **Ask the owner for a yes to build, and later for one to delete.** Users stay on `cashight-gke` throughout.
 
-- [ ] Check the SSD quota: at least 500 GB must be free. Otherwise the owner asks Google for 1,000 GB first.
-- [ ] Follow `gke-cluster-lost.md` with `<new>` = `cashight-gke-2`, with two differences: keep the folder `cashight-gke`, and stop before the DNS switch. Note the time of every step.
-- [ ] **Expected:** Argo CD on `cashight-gke-2` deploys the API from `deploy` without a manual step; `switch-cluster.sh cashight-gke-2 --check` passes; `/health` answers through its address.
-- [ ] Pull request: remove its folder in `deploy/gke/clusters`. With a yes: `delete-cluster.sh "destroy cashight-gke-2"`. **Expected:** the Gateway does not come back, and production stays healthy. Then remove its `.tfvars`, and its file on `deploy`.
-- [ ] Correct the runbook, write down the measured time, and commit `docs: recovery drill record`.
+- [x] Check the SSD quota: at least 500 GB must be free. Otherwise the owner asks Google for 1,000 GB first.
+- [x] Follow `gke-cluster-lost.md` with `<new>` = `cashight-gke-2`, with two differences: keep the folder `cashight-gke`, and stop before the DNS switch. Note the time of every step.
+- [x] **Expected:** Argo CD on `cashight-gke-2` deploys the API from `deploy` without a manual step; `switch-cluster.sh cashight-gke-2 --check` passes; `/health` answers through its address.
+- [x] Pull request: remove its folder in `deploy/gke/clusters`. With a yes: `delete-cluster.sh "destroy cashight-gke-2"`. **Expected:** the Gateway does not come back, and production stays healthy. Then remove its `.tfvars`. (Its file on `deploy` stays: only releases write there, and nothing reads it.)
+- [x] Correct the runbook, write down the measured time, and commit `docs: recovery drill record`.
 - [ ] **Seven full days after stage 4:** compare the bill with the spec's cost table. Above $60 a month: tell the owner, with sizes to reduce.
