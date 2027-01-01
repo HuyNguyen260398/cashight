@@ -1,6 +1,6 @@
 # Runbook: replace the GKE cluster
 
-Moves production from one GKE cluster to a new one, side by side, without downtime. Use it when a cluster must be replaced rather than changed: Google cannot rename a cluster, and some settings are fixed when it is created.
+Moves production from one GKE cluster to a new one, side by side, without downtime. If the cluster is already broken or gone, follow [the recovery runbook](./gke-cluster-lost.md) instead. Use it when a cluster must be replaced rather than changed: Google cannot rename a cluster, and some settings are fixed when it is created.
 
 Replace `<old>` and `<new>` in every command with the two cluster names. The next name after `cashight-gke` is `cashight-gke-2`.
 
@@ -10,7 +10,7 @@ The steps that only the first move needs (`cashight-v2-gke` to `cashight-gke`) a
 
 - A cluster and everything that goes with it (network, IP address, certificate, AWS role, namespace) is one Terraform state, made by `terraform/cluster`. The web app, sign-in, image registry, DNS and alerts are in `terraform/gke` and are not touched.
 - The cluster stores nothing. All data is on AWS, and both clusters use it at the same time.
-- The folders in `deploy/gke/clusters` are the list of clusters a release deploys to. A release passes on all of them, or is rolled back on all of them.
+- The folders in `deploy/gke/clusters` are the list of clusters a release deploys to. A release passes on all of them, or is rolled back on all of them. It commits each cluster's manifests to the branch `deploy`, and the Argo CD on that cluster applies them; a rollback is one more commit there ([`gke.md` §4](../gke.md#4-deploy-and-how-the-gate-works)).
 - Users move when one DNS record changes: `api.cashight.nghuy.link`, with a TTL of 60 seconds.
 - If Argo CD's name is live, `argocd.cashight.nghuy.link` moves in the same step. Set `argocd_public = true` in the new cluster's `.tfvars` before the switch, and check it with `bash scripts/gke/check-argocd-access.sh <its address>` (`gcloud compute addresses describe <new>-argocd --global --project cashight --format 'value(address)'`). Without that the name leads nowhere after the switch; the tunnel still works on both clusters.
 
@@ -59,7 +59,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
    bash scripts/gke/apply-cluster.sh <new> --plan-only
    ```
 
-   Expected: **only additions, 0 to change, 0 to destroy** (about 30 since Argo CD; the first move had 19).
+   Expected: **only additions, 0 to change, 0 to destroy** (31 with Argo CD, 32 with `argocd_public = true`, counted by the Terraform tests on 2027-01-01; the first move had 19).
 
 2. **With the owner's yes, build.** This plans again and applies without asking. Note the time: the 7 days start now.
 
@@ -76,7 +76,9 @@ Every command runs from the repository root on `main`, with both clouds' credent
 
    This can take from 5 to 40 minutes, with no error shown meanwhile. If it stays `PROVISIONING` for longer than an hour, check that the approval's record still exists: `terraform -chdir=terraform/gke plan` must show no changes.
 
-4. **Prove the identities.** The API's account can assume its AWS role, and no other account can:
+4. **Argo CD is already there,** with automatic sync on. Until stage 3 its application reports an error, because the branch `deploy` has no `clusters/<new>` yet. That is expected. Its `admin` password is new: [set it](./gke-cluster-lost.md#6-put-back-what-is-not-in-git).
+
+5. **Prove the identities.** The API's account can assume its AWS role, and no other account can:
 
    ```bash
    bash scripts/gke/prove-identity.sh <new>
@@ -96,7 +98,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
    bash scripts/gke/check-manifests.sh && bash scripts/gke/check-overlay.sh <new>
    ```
 
-2. **The owner merges.** The release deploys to the live cluster first, then to `<new>`, which it reaches by address. Both must pass. The first deploy to a new cluster is slower: Google starts machines and builds the load balancer.
+2. **The owner merges.** The release deploys to the live cluster first, then to `<new>`, which it reaches by address. Both must pass. The first deploy to a new cluster is slower: Argo CD syncs there for the first time, and Google starts machines and builds the load balancer.
 
 3. **Look at the new cluster** with credentials in a file of their own, so your usual context stays where it is:
 
@@ -194,7 +196,7 @@ If `<new>` caused a failure: switch back, fix it, and start the 7 days again.
    curl -sS https://api.cashight.nghuy.link/health
    ```
 
-5. **Check the bill** a week later: one cluster, about $41 a month before credits ([`gke.md` §10](../gke.md#10-cost)).
+5. **Check the bill** a week later: one cluster, about $58 a month with Argo CD (estimated) ([`gke.md` §10](../gke.md#10-cost)).
 
 6. **Correct this runbook** from what happened, and fill in the record.
 
@@ -202,12 +204,14 @@ If `<new>` caused a failure: switch back, fix it, and start the 7 days again.
 
 | What you see | What to do |
 |---|---|
-| A release fails on one cluster | Nothing by hand: it rolled back on both. Read the failed step, fix it, and merge again. On the first release to a new cluster there is nothing to go back to, so the failed version stays there; users are not on it |
+| A release fails on one cluster | Nothing by hand: one commit on `deploy` took both back. Read the failed step, fix it, and merge again. On the first release to a new cluster there is nothing to go back to, so the failed version stays there; users are not on it |
 | Users are on `<new>` and it is broken | `bash scripts/gke/switch-cluster.sh <old> --emergency` |
 | A release fails on `<new>` and you need to release now | Remove `deploy/gke/clusters/<new>` by pull request. Only if users are on `<old>` |
 | `switch-cluster.sh`: the clusters run different versions | Dispatch the GKE Release workflow and wait until it is green |
 | `switch-cluster.sh`: the plan does more than move the record | Someone's change is not applied yet. Apply it by itself with `scripts/gke/apply.sh`, then switch |
 | `delete-*.sh`: still there after 900 s | Read the Gateway's events, wait, and run it again |
+| Argo CD on `<new>` does not apply the release | `kubectl -n argocd get application cashight`, then its message: `kubectl -n argocd describe application cashight`. Argo CD itself broken: [recovery runbook, Case A](./gke-cluster-lost.md#case-a-only-argo-cd-is-broken) |
+| `<old>` or `<new>` is lost during the move | [Recovery runbook](./gke-cluster-lost.md) |
 | Pods on `<new>` stay `ImagePullBackOff` with a 403 | The machine account `<new>-nodes` has lost its read access to the image registry. `apply-cluster.sh <new> --plan-only` shows it |
 
 ## This move only

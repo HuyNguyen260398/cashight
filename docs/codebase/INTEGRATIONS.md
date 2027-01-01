@@ -16,7 +16,8 @@ Reviewed 2026-12-25.
 | AWS Cost Explorer and Billing | AWS cost dashboard | API role | Only that dashboard fails |
 | Google BigQuery | GCP billing export | GKE workload identity | Only that dashboard fails |
 | Google Gemini | AI summaries | API key | Off in production |
-| GitHub Actions | CI and releases | OIDC to both clouds, `main` only for releases | No releases |
+| GitHub Actions | CI and releases | OIDC to both clouds, `main` only for releases; read-only in the cluster | No releases |
+| Argo CD, reading the branch `deploy` on GitHub | Applies the API's manifests | None to read the public repository; in the cluster it writes only the API's kinds in `cashight` | The API keeps running; releases fail and go back |
 
 ### 2) Data Stores
 
@@ -40,7 +41,7 @@ The first two were created for v1 and are shared, so retiring v1 did not move an
 - **Queues:** 360 s visibility timeout, three attempts. Bad PDFs end the job as `FAILED`; only infrastructure errors are retried.
 - **API:** 29 s request timeout. On shutdown a pod stops reporting ready but serves for another 45 s, while the load balancer drains it.
 - **Cost queries:** cached, with a five-minute refresh cooldown.
-- **Releases:** failed smoke tests roll the API, workers and auth guard back.
+- **Releases:** failed smoke tests roll the API (a revert commit on `deploy`), workers and auth guard back. A lost cluster: [`gke-cluster-lost.md`](../runbooks/gke-cluster-lost.md).
 
 ### 5) Observability for Integrations
 

@@ -21,7 +21,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 4. Persists statements to S3 keyed by `statements/{cardLast4}/{year}/{year}-{mm}.json`.
 5. Aggregates across statements for month / quarter / year views, with the period in the URL (`?period=quarter&year=2026&quarter=2`).
 6. Gates all access behind single-user authentication (Auth.js v5: Google + AWS Cognito, one allowlisted email), with an AWS-console-style UI built on the Cloudscape Design System (light/dark modes).
-7. Runs in production on GKE: the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/gke.md`](./docs/gke.md)). Every merge to `main` releases it. v1 (the serverless app in `terraform/legacy/`) was retired on 2026-12-19; its code stays so it can be recreated (bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
+7. Runs in production on GKE: the API on GKE Autopilot in `asia-southeast1`, the web app on AWS CloudFront, data on AWS in `ap-southeast-1`, at `https://cashight.nghuy.link` and `https://api.cashight.nghuy.link` (see [`docs/gke.md`](./docs/gke.md)). Every merge to `main` releases it. The API is released with GitOps: the release commits to the branch `deploy` (written only by `scripts/gke/deploy-branch.sh`), and Argo CD applies it and undoes manual `kubectl` changes. v1 (the serverless app in `terraform/legacy/`) was retired on 2026-12-19; its code stays so it can be recreated (bring back: [`docs/v1-bring-back.md`](./docs/v1-bring-back.md)).
 
 ## Commands
 
@@ -45,6 +45,7 @@ A personal Next.js 16 (App Router, React 19) web app that:
 | Production (GKE): is Argo CD's name closed to strangers? | `bash scripts/gke/check-argocd-access.sh [address]` — see [`docs/gke.md` §9](./docs/gke.md#9-security-notes-and-domains) |
 | Production (GKE): go-live / off DNS | `bash scripts/gke/go-live.sh [--check]` · `dns_live = false` in `terraform/gke/terraform.tfvars`, then `bash scripts/gke/apply.sh` |
 | Production (GKE): build / switch to / delete a cluster | `bash scripts/gke/apply-cluster.sh <name> [--plan-only]` · `bash scripts/gke/switch-cluster.sh <name> [--check \| --emergency]` · `bash scripts/gke/delete-cluster.sh "destroy <name>"` — follow [`docs/runbooks/gke-cluster-migration.md`](./docs/runbooks/gke-cluster-migration.md); a release deploys to every folder in `deploy/gke/clusters` |
+| Production (GKE): the cluster or Argo CD is broken or gone | follow [`docs/runbooks/gke-cluster-lost.md`](./docs/runbooks/gke-cluster-lost.md) |
 
 `pnpm` is pinned to `11.2.2` via `packageManager` in `package.json` so Amplify uses the same version — keep it in sync.
 

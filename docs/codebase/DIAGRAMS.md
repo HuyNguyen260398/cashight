@@ -1,6 +1,6 @@
 # Architecture Diagrams
 
-Mermaid diagrams of production as of 2026-12-25. GitHub renders them; edit the text to change them. The README uses pictures of the same stack from [`docs/diagrams/production/`](../diagrams/production/). The other files in [`docs/diagrams/`](../diagrams/) show v1, which was retired on 2026-12-19.
+Mermaid diagrams of production as of 2026-12-25. GitHub renders them; edit the text to change them. The README uses pictures of the same stack from [`docs/diagrams/production/`](../diagrams/production/) and [`docs/diagrams/gitops/`](../diagrams/gitops/). The other files in [`docs/diagrams/`](../diagrams/) show v1, which was retired on 2026-12-19.
 
 ## 1. System architecture
 
@@ -218,7 +218,11 @@ flowchart LR
     ci --> merge(["Merge to main"])
     merge -->|"app or release files changed"| image["Build API image"]
     merge -->|"docs or other files"| none(["No release"])
-    image --> deploy["Update workers,<br/>roll out API,<br/>smoke tests"]
-    deploy -->|fail| rollback["Roll back"]
-    deploy -->|pass| web["Build and publish<br/>web app, smoke tests"]
+    image --> workers["Update workers"]
+    workers --> commit["Commit manifests<br/>to branch deploy"]
+    commit --> argocd["Argo CD syncs<br/>the cluster"]
+    argocd --> verify["Wait for health,<br/>smoke tests"]
+    verify -->|fail| rollback["Revert commit,<br/>move Lambdas back"]
+    rollback --> argocd
+    verify -->|pass| web["Build and publish<br/>web app, smoke tests"]
 ```

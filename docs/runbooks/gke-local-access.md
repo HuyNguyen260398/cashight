@@ -130,7 +130,7 @@ kubectl -n cashight exec deploy/cashight-api -- /nodejs/bin/node -e 'console.log
 
 ## Open Argo CD
 
-**By name:** <https://argocd.cashight.nghuy.link>, once it is live
+**By name:** <https://argocd.cashight.nghuy.link>
 ([`gke.md` §9](../gke.md#9-security-notes-and-domains)). Sign in with Google,
 then with Argo CD's own `admin` login.
 
@@ -156,12 +156,12 @@ because Argo CD made it itself; that is expected here, and only here.
 - **Check the context first:** `kubectl config current-context`. In scripts,
   pass `--context gke_cashight_asia-southeast1_cashight-gke` instead of
   relying on the current one.
-- **Do not change the cluster by hand.** The release workflow applies
-  `deploy/gke` on every release, and Terraform
-  (`terraform/gke`) owns the namespace and access rules. Manual edits are
-  overwritten or cause drift. Change the files and open a PR.
-- **The exception is a rollback.** Follow
-  [`gke.md` §5](../gke.md#5-rollback).
+- **Do not change the cluster by hand.** Argo CD undoes manual
+  changes to the API within seconds, and Terraform (`terraform/cluster`) owns
+  the namespaces and access rules. Change the files and open a PR.
+- **To undo a release,** revert it on the branch `deploy`
+  ([`gke.md` §5](../gke.md#5-rollback)). Only if Argo CD is broken, pause it
+  and use `kubectl` ([recovery runbook](./gke-cluster-lost.md)).
 - Do not paste logs, ConfigMaps or `describe` output into public issues or PRs
   without reading them first.
 
