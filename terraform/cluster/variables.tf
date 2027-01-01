@@ -58,3 +58,15 @@ variable "argocd_public" {
   type        = bool
   default     = false
 }
+
+variable "alert_email" {
+  description = "Address that Argo CD emails about a problem (argocd_email.tf). Set locally in terraform.tfvars, never committed. Empty means no email."
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.alert_email == "" || can(regex("^[^@:,[:space:]]+@[^@:,[:space:]]+\\.[^@:,[:space:]]+$", var.alert_email))
+    error_message = "alert_email must be one email address, or empty for no email."
+  }
+}

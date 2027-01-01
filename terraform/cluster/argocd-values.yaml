@@ -80,7 +80,7 @@ redisSecretInit:
     limits:
       memory: 128Mi
 
-# Off: no sign-in through another service, one application, no email yet.
+# Off: no sign-in through another service, and one application only.
 dex:
   enabled: false
 
@@ -94,5 +94,17 @@ applicationSet:
     limits:
       memory: 128Mi
 
+# Emails the owner. The settings are in argocd_email.tf; the owner makes the
+# Secret with the mail login by hand.
 notifications:
-  enabled: false
+  enabled: true
+  cm:
+    create: false
+  secret:
+    create: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi

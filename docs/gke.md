@@ -353,6 +353,7 @@ Designs: [the overview](./superpowers/specs/2026-12-26-gke-grafana-dashboard-des
 | Google access | `terraform/gke/grafana_reader.tf` | Service account `cashight-grafana-reader`, Monitoring Viewer only. Its key exists only in the Grafana data source |
 | AWS access | `terraform/data/grafana_reader.tf` | IAM role `cashight-grafana-reader`, which can only list and read CloudWatch metrics. Grafana assumes it with an external ID, so there is no AWS key |
 | Alerts | `terraform/gke/monitoring.tf` | Google alert policies, emailed to `alert_email` like the API-down alert (§9), so they work without Grafana |
+| Argo CD's emails | `terraform/cluster/argocd_email.tf` | Sent by Argo CD itself through Gmail, when it cannot do its work. See *Emails from Argo CD* |
 | Upload alarms | `terraform/data/alarms.tf` | CloudWatch alarms on the parse queues, emailed through the SNS topic `cashight-security-alerts` (`terraform/shared`) |
 
 Start with the overview. The links at the top of each dashboard lead to the others:
@@ -445,6 +446,40 @@ aws sqs start-message-move-task --source-arn "$(aws sqs get-queue-attributes --q
 ```
 
 The alarm goes back to OK by itself once the queue is empty. A file the app itself rejects, such as one from an unsupported bank, shows its error in the app and raises no alarm.
+
+### Emails from Argo CD
+
+| The subject says | Meaning | Check first |
+|---|---|---|
+| could not be updated | Applying a commit of the branch `deploy` failed. Sent once per commit | The release's run on GitHub, which goes back by itself; then `kubectl -n argocd describe application cashight` |
+| is not healthy | The API is degraded, for example because new pods do not start | `kubectl -n cashight get pods`, then their events |
+| cannot be compared with Git | Argo CD cannot read GitHub or the cluster | <https://www.githubstatus.com>; it recovers by itself. Until then no release gets through |
+
+If the whole cluster or Argo CD is down, no such email comes: the API-down alert (§9) covers the API.
+
+**Setup,** once per cluster. Without it Argo CD works, but sends nothing.
+
+1. Create `terraform/cluster/terraform.tfvars` (gitignored) with the address that gets the emails: `alert_email = "<address>"`.
+2. In the Google account that sends them, create an app password at <https://myaccount.google.com/apppasswords>. This needs 2-Step Verification.
+3. Store the login, in a terminal. It asks for both values, so neither ends up in the shell history:
+
+   ```bash
+   printf 'Gmail address: '; read -r MAIL_USER; printf 'App password (not shown): '; read -rs MAIL_PASS; echo
+   kubectl -n argocd create secret generic argocd-notifications-secret \
+     --from-file=email-username=<(printf %s "$MAIL_USER") \
+     --from-file=email-password=<(printf %s "$MAIL_PASS" | tr -d '[:space:]')
+   unset MAIL_USER MAIL_PASS
+   ```
+
+4. Plan, show and, with a yes, apply: `bash scripts/gke/apply-cluster.sh <name>`.
+5. Send a test email:
+
+   ```bash
+   kubectl -n argocd exec deploy/argocd-notifications-controller -- \
+     argocd admin notifications template notify health-degraded cashight -n argocd --recipient email:<address>
+   ```
+
+**To change the password,** delete the Secret (`kubectl -n argocd delete secret argocd-notifications-secret`) and repeat step 3; Argo CD notices by itself. Revoke the old app password in the Google account. **To stop the emails,** set `alert_email = ""` and apply.
 
 ### Rotating the Google key
 

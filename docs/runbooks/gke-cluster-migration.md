@@ -59,7 +59,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
    bash scripts/gke/apply-cluster.sh <new> --plan-only
    ```
 
-   Expected: **only additions, 0 to change, 0 to destroy** (31 with Argo CD, 32 with `argocd_public = true`, counted by the Terraform tests on 2027-01-01; the first move had 19).
+   Expected: **only additions, 0 to change, 0 to destroy** (33 with `argocd_public = true`, 32 without, as of 2027-01-01; the first move had 19).
 
 2. **With the owner's yes, build.** This plans again and applies without asking. Note the time: the 7 days start now.
 
@@ -76,7 +76,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
 
    This can take from 5 to 40 minutes, with no error shown meanwhile. If it stays `PROVISIONING` for longer than an hour, check that the approval's record still exists: `terraform -chdir=terraform/gke plan` must show no changes.
 
-4. **Argo CD is already there,** with automatic sync on. Until stage 3 its application reports an error, because the branch `deploy` has no `clusters/<new>` yet. That is expected. Its `admin` password is new: [set it](./gke-cluster-lost.md#6-put-back-what-is-not-in-git).
+4. **Argo CD is already there,** with automatic sync on. Until stage 3 its application reports an error, because the branch `deploy` has no `clusters/<new>` yet. That is expected. Its `admin` password is new, and it has no login for emails: [set both](./gke-cluster-lost.md#6-put-back-what-is-not-in-git).
 
 5. **Prove the identities.** The API's account can assume its AWS role, and no other account can:
 

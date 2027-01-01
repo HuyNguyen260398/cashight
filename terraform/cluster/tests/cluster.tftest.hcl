@@ -621,3 +621,83 @@ run "no_client_secret_before_there_is_a_client" {
     error_message = "the owner has stored nothing yet; reading it would fail"
   }
 }
+
+run "argocd_emails_three_problems" {
+  command = plan
+
+  variables {
+    alert_email = "owner@example.com"
+  }
+
+  assert {
+    condition = toset([for key in keys(nonsensitive(kubernetes_config_map_v1.argocd_notifications.data)) : key if startswith(key, "trigger.")]) == toset([
+      "trigger.on-sync-failed", "trigger.on-health-degraded", "trigger.on-sync-status-unknown"
+    ])
+    error_message = "exactly three reasons to email"
+  }
+
+  # A trigger that names a missing template would never send.
+  assert {
+    condition = alltrue([
+      for key, value in nonsensitive(kubernetes_config_map_v1.argocd_notifications.data) :
+      alltrue([for template in yamldecode(value)[0].send : contains(keys(nonsensitive(kubernetes_config_map_v1.argocd_notifications.data)), "template.${template}")])
+      if startswith(key, "trigger.")
+    ])
+    error_message = "every trigger has its template"
+  }
+
+  assert {
+    condition = (
+      yamldecode(nonsensitive(kubernetes_config_map_v1.argocd_notifications.data["service.email"])).username == "$email-username" &&
+      yamldecode(nonsensitive(kubernetes_config_map_v1.argocd_notifications.data["service.email"])).password == "$email-password" &&
+      yamldecode(nonsensitive(kubernetes_config_map_v1.argocd_notifications.data["service.email"])).from == "$email-username"
+    )
+    error_message = "the login comes from argocd-notifications-secret"
+  }
+
+  assert {
+    condition = (
+      yamldecode(nonsensitive(kubernetes_config_map_v1.argocd_notifications.data["subscriptions"]))[0].recipients == ["email:owner@example.com"] &&
+      toset(yamldecode(nonsensitive(kubernetes_config_map_v1.argocd_notifications.data["subscriptions"]))[0].triggers) == toset(["on-sync-failed", "on-health-degraded", "on-sync-status-unknown"])
+    )
+    error_message = "alert_email gets all three"
+  }
+
+  assert {
+    condition     = issensitive(kubernetes_config_map_v1.argocd_notifications.data["subscriptions"]) && !issensitive(kubernetes_config_map_v1.argocd_notifications.data["service.email"])
+    error_message = "a plan hides the address, and only the address"
+  }
+
+  # Both are made elsewhere: the settings in argocd_email.tf, the Secret by hand.
+  assert {
+    condition = (
+      yamldecode(helm_release.argocd.values[0]).notifications.enabled &&
+      !yamldecode(helm_release.argocd.values[0]).notifications.secret.create &&
+      !yamldecode(helm_release.argocd.values[0]).notifications.cm.create
+    )
+    error_message = "the chart runs notifications, but makes neither the Secret nor the settings"
+  }
+}
+
+run "argocd_emails_nobody_by_default" {
+  command = plan
+
+  variables {
+    alert_email = ""
+  }
+
+  assert {
+    condition     = length(yamldecode(nonsensitive(kubernetes_config_map_v1.argocd_notifications.data["subscriptions"]))) == 0
+    error_message = "no address, no email"
+  }
+}
+
+run "argocd_bad_address_is_refused" {
+  command = plan
+
+  variables {
+    alert_email = "owner"
+  }
+
+  expect_failures = [var.alert_email]
+}
