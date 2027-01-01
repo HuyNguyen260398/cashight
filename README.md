@@ -231,18 +231,26 @@ Backend values are read at runtime. In production the PDF password lives in **SS
 
 `infrastructure-deploy.yaml` (manual) applies `terraform/shared`. `application-deploy.yaml` (manual) belongs to v1.
 
-The release runs in three stages:
+The API is deployed with **GitOps**: the branch `deploy` holds exactly what runs, and [Argo CD](https://argo-cd.readthedocs.io) in the cluster keeps the cluster equal to it. GitHub Actions only reads the cluster.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/diagrams/production/release-pipeline-dark.png">
-  <img alt="A merge to main starts three GitHub Actions jobs: build the API image and push it to Artifact Registry; deploy the API to GKE and new versions of the Lambdas, then verify; and publish the web app to S3 and CloudFront." src="./docs/diagrams/production/release-pipeline.png">
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/diagrams/gitops/gitops-architecture-dark.png">
+  <img alt="GitHub Actions builds from main, pushes the image to Artifact Registry, deploys the Lambdas and web app to AWS, and commits finished manifests to the deploy branch. Argo CD in the GKE cluster reads that branch and syncs the API." src="./docs/diagrams/gitops/gitops-architecture.png">
 </picture>
 
-1. Build the API image and push it to Artifact Registry.
-2. Update the worker Lambdas, roll out the API, then run smoke tests. A failure rolls both back.
-3. Build the web app, upload it to S3, invalidate CloudFront and smoke-test it.
+A release:
 
-GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy keys. To roll back a release that passed its checks, revert the commit through a PR. See [`docs/gke.md`](./docs/gke.md) for the full runbook.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/diagrams/gitops/gitops-release-flow-dark.png">
+  <img alt="The workflow builds the image and deploys the workers, commits to the deploy branch, and Argo CD syncs the cluster with a rolling update. If the checks pass, the web app is published; if not, a revert commit takes the cluster back." src="./docs/diagrams/gitops/gitops-release-flow.png">
+</picture>
+
+1. Build the API image and push it to Artifact Registry. Update the worker Lambdas.
+2. Commit the new manifests to `deploy`. Argo CD applies them within about a minute.
+3. Wait until Argo CD and the new version are healthy, then run smoke tests. A failure reverts the commit and moves the Lambdas back.
+4. Build the web app, upload it to S3, invalidate CloudFront and smoke-test it.
+
+GitHub authenticates to both clouds with OIDC, so there are no long-lived deploy keys. To roll back a release that passed its checks, revert the commit through a PR. See [`docs/gke.md`](./docs/gke.md) for the full runbook. If the cluster itself is lost: [`docs/runbooks/gke-cluster-lost.md`](./docs/runbooks/gke-cluster-lost.md).
 
 ## Project structure
 

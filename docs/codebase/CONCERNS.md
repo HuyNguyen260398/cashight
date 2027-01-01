@@ -41,7 +41,7 @@ Reviewed 2026-12-25 against `main` and the production stack in [`docs/gke.md`](.
 
 ### 5) Cost
 
-The Google run rate was about $40.77 a month in the 2026-12-15 review (`docs/gke.md` §10). Bills show ₫0 until the welcome credit runs out or expires on 2027-03-02, and no budget alert fires before then. A second cluster on the same billing account would add about $73 a month, because the free-tier credit covers only one.
+The Google run rate was about $40.77 a month in the 2026-12-15 review (`docs/gke.md` §10). Argo CD adds an estimated $17 since 2026-12-30. Bills show ₫0 until the welcome credit runs out or expires on 2027-03-02, and no budget alert fires before then. A second cluster on the same billing account would add about $73 a month, because the free-tier credit covers only one.
 
 ### 6) Fragile/High-Churn Areas
 

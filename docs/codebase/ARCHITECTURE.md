@@ -8,6 +8,7 @@ Reviewed 2026-12-25. Production is the GKE stack; its runbook is [`docs/gke.md`]
 
 - **Static SPA, one API container, two queue-driven workers.** The Next.js app is a static export on S3 behind CloudFront. The API is a Node 22 container on GKE Autopilot. Statement and invoice PDFs are parsed by Lambdas fed from SQS.
 - **Two clouds.** The API runs on Google Cloud; the web app, data, queues, workers and sign-in run on AWS. The API reaches AWS by exchanging its Kubernetes token for a short-lived IAM role, so no cloud keys are stored.
+- **GitOps for the API.** A release commits finished manifests to the branch `deploy`; Argo CD in the cluster applies them and undoes manual changes. GitHub Actions only reads the cluster. The Lambdas and the web app are still pushed by the release.
 - **One set of handlers.** `backend/functions/*/handler.ts` keep a Lambda-style signature. The container server (`backend/server/`) routes HTTP requests to them, and the local dev stack runs the same code.
 
 Constraints that shape the code:
