@@ -1,6 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { metrics } from '@opentelemetry/api';
+import { context, metrics, trace } from '@opentelemetry/api';
 import { describe, expect, it } from 'vitest';
 
 import { otlpSignalUrl, startTelemetry, telemetryResourceAttributes } from '../server/telemetry';
@@ -50,6 +50,42 @@ describe('startTelemetry', () => {
     } finally {
       await telemetry.shutdown();
       metrics.disable();
+      await new Promise((resolve) => collector.close(resolve));
+    }
+  });
+
+  // The logger reads trace_id from the active span, so the span must still be
+  // active after an await. That needs a context manager, which the SDK does
+  // not set up by itself.
+  it('keeps a span active across an await and exports it', async () => {
+    const posts: string[] = [];
+    const collector = http.createServer((request, response) => {
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => {
+        posts.push(`${request.url} ${body}`);
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end('{}');
+      });
+    });
+    await new Promise<void>((resolve) => collector.listen(0, '127.0.0.1', resolve));
+    const { port } = collector.address() as AddressInfo;
+
+    const reset = () => [trace, context, metrics].forEach((api) => api.disable());
+    reset();
+    const telemetry = startTelemetry('cashight-api', { OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${port}` });
+    try {
+      await trace.getTracer('test').startActiveSpan('test.span', async (span) => {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        expect(span.spanContext().traceId).toMatch(/[1-9a-f]/);
+        expect(trace.getActiveSpan()?.spanContext()).toEqual(span.spanContext());
+        span.end();
+      });
+      await telemetry.shutdown();
+      expect(posts.find((post) => post.startsWith('/v1/traces'))).toContain('test.span');
+    } finally {
+      await telemetry.shutdown();
+      reset();
       await new Promise((resolve) => collector.close(resolve));
     }
   });

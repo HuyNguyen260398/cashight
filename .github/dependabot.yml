@@ -11,6 +11,10 @@ updates:
       aws-sdk:
         patterns:
           - "@aws-sdk/*"
+      # One release train: a 0.300 exporter needs the 3.x SDK packages (#279).
+      opentelemetry:
+        patterns:
+          - "@opentelemetry/*"
     ignore:
       # Must stay pinned to exactly what pdf-parse depends on internally
       # (see node_modules/pdf-parse/package.json). scripts/build-lambdas.mjs
