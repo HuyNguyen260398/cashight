@@ -40,7 +40,7 @@ Every command runs from the repository root on `main`, with both clouds' credent
 
    On 2026-12-28, with one cluster: SSD 200 of 500 GB, networks 2 of 5, static addresses 1 of 8, addresses in use 2 of 8.
 
-   **500 GB of SSD is too little for two clusters.** On 2026-12-28 they reached it with five nodes, and a release could not add a sixth (`Quota 'SSD_TOTAL_GB' exceeded`, shown in the console as "Can't scale up due to exceeded quota"). Before building, ask Google to raise `SSD_TOTAL_GB` in `asia-southeast1` to 1,000 GB (console: **IAM & Admin → Quotas & System Limits**), and wait until the command above shows the new limit. A higher limit costs nothing by itself.
+   **500 GB of SSD is too little for two clusters.** On 2026-12-28 they reached it with five nodes, and a release could not add a sixth (`Quota 'SSD_TOTAL_GB' exceeded`, shown in the console as "Can't scale up due to exceeded quota"). The limit has been 1,000 GB since 2027-01-01, and two clusters used 491 GB that day. To raise it: console, **IAM & Admin → Quotas & System Limits**, where it is called **Total SSD disk reserved (GB)**, region `asia-southeast1`. Wait until the command above shows the new limit. A higher limit costs nothing by itself.
 
 2. **Check that nothing is half done.** The latest release is green, and `terraform/gke` plans no changes:
 

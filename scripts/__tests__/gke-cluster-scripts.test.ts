@@ -773,6 +773,19 @@ exit 0`,
     expect(terraform().some((l) => / (plan|apply) /.test(l))).toBe(false);
   });
 
+  // 2027-01-01: the workstation fell asleep, and the script took a healthy
+  // cluster for a broken one and waited for what nobody had deleted.
+  it('delete-load-balancer.sh asks again when the cluster does not answer, then stops at once if its load balancer is there', () => {
+    setup({ reachable: false, address: '192.0.2.2 IN_USE' });
+    const result = deleteLb();
+    expect(result.status).toBe(1);
+    expect(recorded().filter((l) => l.includes(`get-credentials ${NAME} `))).toHaveLength(3);
+    expect(result.stderr).toContain('does not answer');
+    expect(result.stderr).toContain(`${NAME}-api`);
+    expect(result.stdout).not.toContain('Waiting');
+    expect(recorded().some((l) => l.startsWith('kubectl delete'))).toBe(false);
+  });
+
   it("delete-load-balancer.sh refuses while Argo CD's name points at the cluster", () => {
     setup({ argocd: 'installed', argocdDnsAnswer: '192.0.2.12' });
     const result = deleteLb();

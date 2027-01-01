@@ -2,7 +2,7 @@
 
 Gets the API back when the cluster, or Argo CD on it, no longer works. To replace a cluster that still works, use the [migration runbook](./gke-cluster-migration.md) instead: it has no downtime.
 
-**Not tried yet.** The recovery drill (stage 5 of the [GitOps plan](../superpowers/plans/2026-12-30-gitops-argocd.md)) will try [Case C](#case-c-the-whole-cluster-is-gone) up to the switch. Steps marked **untried** are not part of that drill either.
+**Tried on 2027-01-01:** a drill built a second cluster beside production and followed [Case C](#case-c-the-whole-cluster-is-gone) up to the switch, which it only checked ([Record](#record)). Steps marked **untried** were not part of it.
 
 ## What is safe
 
@@ -84,7 +84,7 @@ If it cannot be repaired, continue with Case C.
 
 `<lost>` is the broken cluster. `<new>` is a name that was never used: after `cashight-gke` comes `cashight-gke-2`. Do not reuse the old name: its address, certificate and roles may still exist.
 
-**Expect 30 to 65 minutes without the API.** That is an estimate from the move of 2026-12-28: build 8 minutes, certificate 5 to 40, first release 14.
+**Expect 30 to 65 minutes without the API.** Measured: build 8 and 11 minutes, first release 14 and 18 (to two clusters). The certificate took 5 to 40 minutes in 2026 and was ready with the build in the drill. Time to write and merge the pull requests comes on top.
 
 Building, switching and deleting each need the owner's yes. Every command runs from the repository root on `main`, with both clouds' credentials ([`gke.md`](../gke.md)).
 
@@ -95,7 +95,7 @@ gcloud compute regions describe asia-southeast1 --project cashight --format json
   jq -r '.quotas[] | select(.metric == "SSD_TOTAL_GB") | "\(.metric) \(.usage)/\(.limit)"'
 ```
 
-A cluster needs 200 to 300 GB, and the machines of `<lost>` may still count. If too little is free, ask Google for 1,000 GB at once ([migration runbook](./gke-cluster-migration.md#1-prepare)) and continue meanwhile: the cluster itself can be built.
+A cluster needs 200 to 300 GB, and the machines of `<lost>` may still count. The limit has been 1,000 GB since 2027-01-01. If too little is free, ask Google for more at once ([migration runbook](./gke-cluster-migration.md#1-prepare)) and continue meanwhile: the cluster itself can be built.
 
 ### 2. Name the new cluster
 
@@ -189,7 +189,9 @@ It costs money for as long as Google has any part of it. **Ask the owner for a y
 bash scripts/gke/delete-cluster.sh "destroy <lost>"
 ```
 
-**If it does not answer (untried),** that command stops after 15 minutes: nothing in the cluster removes the load balancers, and Terraform cannot reach the objects inside. Prepare it by hand.
+Keep the computer awake until it ends (about 20 minutes; `caffeinate -ims` before the command helps on a Mac, but not with the lid closed).
+
+**If it does not answer (untried),** that command tries three times, then stops and deletes nothing: only the cluster removes its load balancers, and Terraform cannot reach the objects inside. First make sure that it is not your own network. Then prepare it by hand.
 
 1. **List its load balancers.** Google names their parts `gkegw1-<id>-…`, with one `<id>` per cluster:
 
@@ -252,4 +254,8 @@ Write down in [Record](#record) how long each step took and what was different.
 
 | Date | What | Duration | Result | Surprise |
 |---|---|---|---|---|
-| | | | | |
+| 2027-01-01 13:40 | Drill: build `cashight-gke-2` beside production | 11 min | 33 added; both certificates `ACTIVE` by the end; `prove-identity.sh` passed | Two clusters used 491 GB of SSD: the old limit of 500 GB was too low |
+| 2027-01-01 13:57 | First release, to both clusters | 18 min | Argo CD set up the API on the empty cluster without a manual step, 2 min after the commit; `switch-cluster.sh --check` passed | None |
+| 2027-01-01 14:31 | A release whose pods never start, broken on the new cluster only | 16 min | The old pods kept serving; the alert emails arrived; both clusters and the Lambdas went back by themselves; 69 of 69 health checks of production passed | Argo CD gave up 6 min after the commit, before the 10 min limit |
+| 2027-01-01 15:08 | Delete the cluster, first try | 41 min | Stopped; nothing was deleted | The computer fell asleep, and the script took the cluster for a broken one. Now it tries again, then stops at once |
+| 2027-01-02 05:21 | Delete the cluster, second try | 14 min | 33 destroyed; nothing left in Google Cloud or AWS | None |
