@@ -85,7 +85,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
-    "jsdom": "^29.1.1",
+    "jsdom": "^31.3.0",
     "sharp": "0.35.6",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
