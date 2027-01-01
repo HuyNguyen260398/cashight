@@ -16,6 +16,11 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/env/1/value
         value: arn:aws:iam::010382427026:role/cashight-gke-2-api
+      # RECOVERY DRILL: broken on purpose, so that the new pods never start on
+      # this temporary cluster. Production's folder is untouched.
+      - op: add
+        path: /spec/template/spec/containers/0/command
+        value: [/drill-no-such-program]
   - target:
       kind: Gateway
       name: cashight
